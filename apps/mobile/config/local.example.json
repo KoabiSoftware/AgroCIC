@@ -1,0 +1,6 @@
+{
+  "SUPABASE_URL": "https://your-project.supabase.co",
+  "SUPABASE_PUBLISHABLE_KEY": "your-publishable-key",
+  "API_BASE_URL": "http://10.0.2.2:4000/v1",
+  "AUTH_REDIRECT_URL": "io.agrocic.app://login-callback/"
+}

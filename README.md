@@ -1,0 +1,226 @@
+# AgroCIC — Centro de Inteligencia del Cultivo
+
+Aplicación para organizar cultivos y parcelas, registrar observaciones y labores, preparar planes y solicitar revisión agronómica.
+
+Este repositorio contiene una landing en **Next.js**, un espacio web para agricultores y profesionales, una API en **NestJS** y la app del agricultor en **Flutter/Dart**. La autenticación, PostgreSQL y los archivos privados utilizan **Supabase**. No contiene Firebase ni Firestore.
+
+## Qué incluye
+
+| Aplicación | Funciones |
+|---|---|
+| Web pública | Landing de la referencia: barra flotante redondeada, hero editorial, carrusel de cultivos, funciones, agronomía, pasos, roles, FAQ y fotografía de cierre. Responsive. |
+| Web autenticada | Cuenta, múltiples cultivos, observaciones, fotos, tareas, labores, planes, documentos, clima, CSV, formación y perfil. |
+| Panel profesional | Revisión de reportes y planes, asignaciones de agrónomos, usuarios y roles, catálogo de especies, cursos, lecciones y guías. |
+| Flutter | Flujo del agricultor: acceso, alta de cultivos, ubicación, inicio, observaciones, cámara/galería, seguimiento, agenda, fertilización, labores, cola local, historial, progreso, perfil y cursos. |
+| Backend | Validación, autorización, RLS, archivos privados convertidos a WebP, URLs firmadas, historial transaccional, revisión profesional, exportación y clima. |
+
+La landing conserva la paleta crema/verde/naranja. La app utiliza carbón, **verde lima `#B7F34B`** y naranja `#F07926`.
+
+## Requisitos
+
+- Node.js **22.18 o superior** y npm. Las versiones resueltas quedan fijadas en `package-lock.json`.
+- Flutter estable. Verificación de esta entrega: **Flutter 3.47.9 / Dart 3.13.7**. Las dependencias móviles quedan fijadas en `apps/mobile/pubspec.lock`.
+- Para Android: Android Studio, SDK de Android, emulador o dispositivo y Java compatible con el proyecto generado.
+- Para iOS: macOS, Xcode y configuración de firma propia.
+- Un proyecto Supabase nuevo, o una base dedicada a AgroCIC.
+
+## Inicio rápido
+
+### 1. Instalar el proyecto y crear la configuración
+
+Desde la carpeta `agrocic`:
+
+```bash
+npm ci
+npm run setup
+```
+
+La primera ejecución crea `.env` a partir de `.env.example`. Edita ese archivo y completa:
+
+```dotenv
+SUPABASE_URL=https://TU_PROYECTO.supabase.co
+SUPABASE_PUBLISHABLE_KEY=TU_CLAVE_PUBLICA
+API_PORT=4000
+WEB_URL=http://localhost:3000
+API_URL=http://localhost:4000/v1
+MOBILE_API_URL=http://10.0.2.2:4000/v1
+AUTH_REDIRECT_URL=io.agrocic.app://login-callback/
+```
+
+Usa la clave **publishable** o la antigua **anon**, nunca una clave secreta en la web o el teléfono. El script rechaza claves `service_role` en la configuración pública. `SUPABASE_SERVICE_ROLE_KEY` es opcional y se utiliza únicamente en el backend para eliminar una cuenta y sus archivos; sin ella, esa operación responde con un error explícito.
+
+Ejecuta de nuevo:
+
+```bash
+npm run setup
+npm run check:config
+```
+
+Se generan `apps/api/.env`, `apps/web/.env.local` y `apps/mobile/config/local.json`. No se incluyen claves reales en esta entrega. No subas estos archivos a un repositorio público. Si ya creaste archivos `.env` manualmente, el script los conserva; `npm run setup -- --force` permite regenerarlos desde la configuración raíz.
+
+### 2. Instalar la base de datos
+
+Opción recomendada, desde la raíz:
+
+```bash
+npx supabase login
+npx supabase link --project-ref TU_PROJECT_REF
+npx supabase db push --remote --dry-run
+npx supabase db push --remote
+```
+
+Con Supabase CLI 3, `--remote` selecciona el proyecto alojado vinculado; sin ese indicador, `db push` apunta a PostgreSQL local. Revisa primero el resultado de `--dry-run` antes de aplicar las migraciones.
+
+Las migraciones crean las tablas, restricciones, funciones, permisos, bucket privado y catálogos iniciales. El catálogo y las lecciones iniciales vienen en la segunda migración; no hace falta crear registros manualmente.
+
+Alternativa: abre el SQL Editor de tu proyecto y ejecuta, en orden, los dos archivos de `supabase/migrations/`. También se incluye `supabase/bootstrap.sql` con ambos concatenados para instalar una base nueva. Utiliza **una sola** de estas rutas. El bootstrap no es un script para reiniciar datos y no debe ejecutarse repetidamente sobre una instalación existente.
+
+### 3. Configurar Supabase Auth
+
+En **Authentication → URL Configuration**:
+
+- Site URL: `http://localhost:3000` durante el desarrollo.
+- Redirect URLs: `http://localhost:3000/auth/callback`, `http://localhost:3000/auth/restablecer` y `io.agrocic.app://login-callback/`.
+- Si pruebas Flutter en web: añade `http://localhost:8080/`.
+- Al publicar, añade las direcciones HTTPS definitivas y actualiza la configuración local.
+
+Activa correo y contraseña. La interfaz contempla confirmación de correo y recuperación de contraseña. Configura SMTP en Supabase para enviar correos a usuarios reales fuera de las limitaciones del servicio de prueba. Esta versión no requiere Google OAuth.
+
+### 4. Ejecutar web y API
+
+```bash
+npm run dev
+```
+
+| Dirección local | Uso |
+|---|---|
+| `http://localhost:3000` | Landing |
+| `http://localhost:3000/app` | Espacio del agricultor |
+| `http://localhost:3000/panel` | Panel de agrónomos y administradores |
+| `http://localhost:4000/v1/health` | Estado del proceso API |
+| `http://localhost:4000/v1/health/ready` | Comprueba la conexión y catálogo de Supabase |
+| `http://localhost:4000/docs` | Documentación Swagger en desarrollo |
+
+Para iniciarlos por separado: `npm run dev:api` y `npm run dev:web` en dos terminales. La landing funciona sin credenciales. Las pantallas que necesitan una cuenta muestran la configuración pendiente en lugar de simular una sesión.
+
+### 5. Ejecutar Flutter
+
+```bash
+cd apps/mobile
+flutter pub get
+flutter run --dart-define-from-file=config/local.json
+```
+
+**La URL de la API depende del dispositivo:**
+
+| Entorno | `API_BASE_URL` |
+|---|---|
+| Emulador Android | `http://10.0.2.2:4000/v1` |
+| Simulador iOS en la misma Mac | `http://localhost:4000/v1` |
+| Teléfono físico | `http://IP_LOCAL_DE_TU_PC:4000/v1` en la misma red |
+| Producción | `https://tu-api.example/v1` |
+
+`localhost` dentro de un teléfono apunta al propio teléfono. Para un dispositivo físico, actualiza `MOBILE_API_URL` y ejecuta `npm run setup` nuevamente; comprueba además que el firewall local permita llegar al puerto 4000.
+
+Los proyectos Android/iOS incluyen cámara, ubicación y el enlace de retorno de autenticación. HTTP local está habilitado sólo para desarrollo; las compilaciones de distribución requieren HTTPS. Los permisos se solicitan al usar cada función. Los mapas y el clima necesitan conexión.
+
+Para probar la versión web de Flutter, cambia `API_BASE_URL` a `http://localhost:4000/v1`, añade `http://localhost:8080` a `CORS_ORIGINS` de la API y ejecuta:
+
+```bash
+flutter run -d chrome --web-port 8080 --dart-define-from-file=config/local.json
+```
+
+### 6. Crear el primer administrador
+
+Registra primero tu cuenta mediante la web o la app. Cuando su perfil exista, ejecuta en el SQL Editor, sustituyendo el correo:
+
+```sql
+update public.profiles
+set role = 'admin'
+where id = (
+  select id from auth.users
+  where email = 'TU_CORREO_REAL'
+);
+```
+
+Actualiza la sesión y abre `/panel`. Desde allí puedes asignar roles y vincular agrónomos a cultivos. Un registro nuevo recibe siempre `farmer`; el cliente no puede elegir su rol. El sistema impide quitar o eliminar al último administrador mediante sus operaciones normales.
+
+## Organización
+
+```text
+agrocic/
+  apps/
+    web/       Next.js: landing, acceso, agricultor y panel
+    api/       NestJS: controladores, validación, dominio y permisos
+    mobile/    Flutter: Android, iOS y web de prueba
+  assets/      Fotografías y logos WebP, manifiesto y prompts
+  supabase/    Migraciones SQL, catálogos y configuración CLI
+  scripts/     Configuración compartida y comprobación de recursos
+  docs/        Arquitectura, API, flujos y pruebas
+```
+
+## Decisiones que mantienen los datos consistentes
+
+1. **Una cuenta, múltiples unidades de cultivo.** Cada registro representa una especie cultivada en una parcela con nombre. Puedes tener dos parcelas de café y una de cacao, con historiales separados. El catálogo de especies es una entidad distinta y admite nuevas entradas desde el panel.
+2. **Supabase Auth identifica; NestJS valida; PostgreSQL autoriza.** La API consulta usando el token del usuario. Las políticas de filas siguen aplicándose aunque alguien intente acceder directamente a la API de Supabase.
+3. **Información incompleta y salud son conceptos separados.** Completar una ficha no incrementa una supuesta precisión ni mejora artificialmente el estado del cultivo.
+4. **Registrar lo realizado requiere una acción explícita.** La guía de una labor no la marca como terminada. Un registro parcial se conserva como parcial. La tarea y su actividad se actualizan en una transacción.
+5. **Los reintentos conservan el mismo UUID.** La cola local admite observaciones y labores. Un reenvío del mismo evento no crea otro registro. Un conflicto se muestra para resolverlo, sin afirmar que se sincronizó.
+6. **Una revisión profesional se distingue del borrador.** El agricultor conserva sus notas y la respuesta del agrónomo se guarda por separado, con responsable y fecha.
+7. **Las fotos son privadas.** La API valida los archivos y convierte fotografías a WebP; las vistas usan URLs firmadas de duración limitada.
+8. **Los puntos son opcionales.** No desbloquean diagnósticos, dosis, alertas ni funciones esenciales.
+
+## Imágenes
+
+Hay **12 recursos WebP**, con un peso conjunto aproximado de **3 MB**, almacenados en `assets/images/`. Se copian a `apps/web/public/images/` y `apps/mobile/assets/images/`. `npm run check:assets` verifica el formato y la coincidencia de las tres ubicaciones mediante SHA-256.
+
+Las fotos son imágenes ilustrativas generadas para AgroCIC, no registros reales de parcelas o agricultores. La imagen aérea de la landing se identifica como ejemplo; el mapa de una parcela real utiliza las coordenadas del usuario. Los prompts y el inventario están en `assets/prompts.json` y `assets/manifest.json`. Los iconos de instalación nativos utilizan PNG porque es el formato exigido por sus plantillas de plataforma; los recursos fotográficos y de marca de las interfaces permanecen en WebP.
+
+```bash
+npm run assets:sync
+npm run check:assets
+```
+
+## Verificación y compilación
+
+```bash
+npm test
+npm run typecheck
+npm run build
+npm run check:config -- --online
+```
+
+En `apps/mobile`:
+
+```bash
+flutter analyze
+flutter test
+flutter build web --dart-define-from-file=config/local.json
+flutter build apk --release --dart-define-from-file=config/local.json
+```
+
+Para iOS, abre `ios/Runner.xcworkspace` en Xcode, configura tu equipo/firma y compila en macOS. Android release queda sin una clave privada de distribución: configura tu propio keystore para publicar. No se suministran firmas ni credenciales inventadas.
+
+El workflow de `.github/workflows/ci.yml` comprueba web, API, políticas SQL y Flutter. Consulta **`docs/VALIDATION.md`** para distinguir las pruebas ejecutadas en esta entrega de las que debes ejecutar contra tu Supabase.
+
+## Docker opcional
+
+Si prefieres contenedores para web/API, tras completar `.env` y las migraciones:
+
+```bash
+docker compose up --build
+```
+
+Usa el mismo Supabase externo. Las variables `NEXT_PUBLIC_*` de Next.js se incorporan durante el build: si cambias la URL o la clave pública, reconstruye la imagen web. El teléfono necesita una dirección de API accesible desde su red. Al usar un dominio real, actualiza también `CORS_ORIGINS` en el archivo raíz `.env` con los orígenes de navegador autorizados. Los Dockerfiles se incluyen como configuración reproducible; la disponibilidad de Docker y sus compilaciones se indica en el informe de validación.
+
+## Alcance y límites de esta entrega
+
+- La orientación implementada utiliza reglas descriptivas y revisión humana. **No se presenta una foto como diagnóstico confirmado ni se calculan dosis automáticamente por clima.** Un proveedor de IA generativa no está conectado ni se exige una clave de IA para ejecutar el sistema.
+- Las notificaciones son internas a la aplicación. El envío push con APNs/FCM no está implementado; FCM no es una dependencia de este proyecto.
+- La cola sin conexión trabaja al abrir/volver a la app y mediante sincronización manual. No se promete ejecución de sincronización con la aplicación cerrada. Conserva la sesión hasta enviar los pendientes.
+- Los cursos iniciales son lecciones de texto con imágenes. Puedes gestionar el contenido desde el panel; no incluyen videos o certificaciones inventados.
+- Reglas y planes avanzados requieren el contenido validado de tus agrónomos. Agregar una especie al catálogo permite registrar su manejo, pero no crea automáticamente un protocolo agronómico específico.
+- El funcionamiento de correo, Auth y Storage de **tu** proyecto necesita una comprobación final con tus credenciales y configuración. El repositorio no crea ni configura una cuenta Supabase en tu nombre.
+- Las páginas legales son una base editable. Antes de una publicación pública, completa los datos del responsable y el canal de contacto (`CONTACT_EMAIL` en `.env`).
+
+Más detalle: `docs/ARCHITECTURE.md`, `docs/API.md`, `docs/FLOWS.md` y `docs/VALIDATION.md`.

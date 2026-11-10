@@ -1,0 +1,146 @@
+"use client";
+import {
+  createContext,
+  useContext,
+  useState,
+  useEffect,
+  useCallback,
+  useMemo,
+  useRef,
+  ReactNode,
+} from "react";
+import type { Session } from "@supabase/supabase-js";
+import { configured, supabase } from "@/lib/supabase";
+import { createApiClient, ApiClient } from "@/lib/api";
+import { sessionBoundary, SessionScope } from "@/lib/session-scope";
+import type { Profile } from "@/lib/types";
+
+type Context = {
+  session: Session | null;
+  scope: SessionScope;
+  client: ApiClient;
+  profile: Profile | null;
+  loading: boolean;
+  error: string;
+  configured: boolean;
+  refreshProfile: () => Promise<void>;
+  signOut: () => Promise<void>;
+};
+const initialScope = sessionBoundary.current();
+const AuthContext = createContext<Context>({
+  session: null,
+  scope: initialScope,
+  client: createApiClient(initialScope),
+  profile: null,
+  loading: true,
+  error: "",
+  configured,
+  refreshProfile: async () => {},
+  signOut: async () => {},
+});
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [session, setSession] = useState<Session | null>(null),
+    [scope, setScope] = useState(initialScope),
+    [profile, setProfile] = useState<Profile | null>(null),
+    [loading, setLoading] = useState(true),
+    [error, setError] = useState("");
+  const mounted = useRef(false);
+  const client = useMemo(() => createApiClient(scope), [scope]);
+  const refreshProfile = useCallback(async () => {
+    if (!scope.userId || !scope.isCurrent()) return;
+    try {
+      const value = await client.api<Profile>("/me");
+      if (mounted.current && scope.isCurrent() && value.id === scope.userId) {
+        setProfile(value);
+        setError("");
+      }
+    } catch (e) {
+      if (mounted.current && scope.isCurrent()) setError((e as Error).message);
+    }
+  }, [scope, client]);
+
+  useEffect(() => {
+    mounted.current = true;
+    if (!configured) {
+      setLoading(false);
+      return () => {
+        mounted.current = false;
+      };
+    }
+    let active = true,
+      authEventVersion = 0;
+    const applySession = (next: Session | null) => {
+      if (!active) return;
+      const previous = sessionBoundary.current(),
+        nextScope = sessionBoundary.transition(next?.user.id ?? null);
+      if (previous !== nextScope) {
+        setProfile(null);
+        setError("");
+      }
+      setScope(nextScope);
+      setSession(next);
+      setLoading(false);
+    };
+    const { data } = supabase().auth.onAuthStateChange((_event, next) => {
+      authEventVersion += 1;
+      applySession(next);
+    });
+    const startedAt = authEventVersion;
+    supabase()
+      .auth.getSession()
+      .then(({ data, error }) => {
+        if (!active || startedAt !== authEventVersion) return;
+        applySession(data.session);
+        if (error) setError(error.message);
+      })
+      .catch((e) => {
+        if (active && startedAt === authEventVersion) {
+          setError(e.message);
+          setLoading(false);
+        }
+      });
+    return () => {
+      active = false;
+      mounted.current = false;
+      data.subscription.unsubscribe();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (scope.userId) void refreshProfile();
+  }, [scope, refreshProfile]);
+
+  const signOut = useCallback(async () => {
+    if (!scope.isCurrent()) return;
+    const result = await supabase().auth.getSession();
+    if (!scope.isCurrent() || result.data.session?.user.id !== scope.userId)
+      return;
+    const { error } = await supabase().auth.signOut();
+    if (error) throw error;
+    // SIGNED_OUT handles state synchronously; do not clear a subsequent account here.
+  }, [scope]);
+
+  // A profile is never rendered with another account, even before effect cleanup runs.
+  const visibleProfile =
+    profile?.id === session?.user.id && scope.isCurrent() ? profile : null;
+  return (
+    <AuthContext.Provider
+      value={{
+        session,
+        scope,
+        client,
+        profile: visibleProfile,
+        loading,
+        error,
+        configured,
+        refreshProfile,
+        signOut,
+      }}
+    >
+      {children}
+    </AuthContext.Provider>
+  );
+}
+export const useAuth = () => useContext(AuthContext);
+export const useApi = () => useAuth().client;

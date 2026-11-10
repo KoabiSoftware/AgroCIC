@@ -1,0 +1,688 @@
+import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:provider/provider.dart';
+
+import '../core/api.dart';
+import '../core/app_state.dart';
+import '../core/models.dart';
+import '../core/theme.dart';
+import '../widgets/ui.dart';
+import 'auth.dart';
+import 'crops.dart';
+import 'learning.dart';
+import 'reports.dart';
+
+class ProfileTab extends StatelessWidget {
+  const ProfileTab({super.key});
+  @override
+  Widget build(BuildContext context) {
+    final state = context.watch<AppState>();
+    final name = stringOf(state.profile['full_name'], 'Agricultor');
+    final initials =
+        name
+            .split(' ')
+            .where((part) => part.isNotEmpty)
+            .take(2)
+            .map((part) => part[0])
+            .join()
+            .toUpperCase();
+    return RefreshIndicator(
+      onRefresh: state.refresh,
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 10, 20, 90),
+        children: [
+          const SectionTitle('Mi perfil'),
+          Center(
+            child: Container(
+              width: 88,
+              height: 88,
+              decoration: const BoxDecoration(
+                color: AgroColors.lime,
+                shape: BoxShape.circle,
+              ),
+              alignment: Alignment.center,
+              child:
+                  state.profile['avatar_path'] is String
+                      ? ClipOval(
+                        child: SignedPhoto(
+                          state.profile['avatar_path'] as String,
+                          key: ValueKey(state.profile['avatar_path']),
+                          height: 88,
+                        ),
+                      )
+                      : Text(
+                        initials.isEmpty ? 'A' : initials,
+                        style: const TextStyle(
+                          color: AgroColors.background,
+                          fontSize: 30,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+            ),
+          ),
+          gap,
+          Text(
+            name,
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.headlineMedium,
+          ),
+          smallGap,
+          Text(
+            state.client.auth.currentUser?.email ?? '',
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: AgroColors.muted),
+          ),
+          gap,
+          Center(
+            child: StatusPill('${state.crops.length} cultivos en tu cuenta'),
+          ),
+          const SizedBox(height: 24),
+          ActionRow(
+            icon: Icons.edit_outlined,
+            title: 'Editar mi perfil',
+            subtitle: 'Nombre, foto y contacto',
+            onTap: () => pushPage(context, const EditProfilePage()),
+          ),
+          gap,
+          ActionRow(
+            icon: Icons.grass_outlined,
+            title: 'Mis cultivos',
+            subtitle: 'Cambia o añade un cultivo',
+            onTap: () => pushPage(context, const CropListPage()),
+          ),
+          const SectionTitle('Sigue aprendiendo'),
+          ActionRow(
+            icon: Icons.school_outlined,
+            title: 'Capacitaciones',
+            subtitle: 'Conocimientos útiles para tu campo',
+            orange: true,
+            onTap: () => pushPage(context, const CoursesPage()),
+          ),
+          const SectionTitle('Tu cuenta'),
+          ActionRow(
+            icon: Icons.notifications_none,
+            title: 'Notificaciones',
+            subtitle: 'Respuestas y novedades de tus registros',
+            onTap: () => pushPage(context, const NotificationsPage()),
+          ),
+          gap,
+          ActionRow(
+            icon: Icons.settings_outlined,
+            title: 'Configuración',
+            subtitle: 'Preferencias, sincronización y acceso',
+            onTap: () => pushPage(context, const SettingsPage()),
+          ),
+          gap,
+          ActionRow(
+            icon: Icons.help_outline,
+            title: 'Ayuda para empezar',
+            onTap: () => pushPage(context, const HelpPage()),
+          ),
+          gap,
+          ActionRow(
+            icon: Icons.privacy_tip_outlined,
+            title: 'Tu información y privacidad',
+            onTap: () => pushPage(context, const PrivacyPage()),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class EditProfilePage extends StatefulWidget {
+  const EditProfilePage({super.key});
+  @override
+  State<EditProfilePage> createState() => _EditProfilePageState();
+}
+
+class _EditProfilePageState extends State<EditProfilePage> {
+  final form = GlobalKey<FormState>();
+  late final TextEditingController name;
+  late final TextEditingController phone;
+  String? avatar;
+  bool busy = false;
+  String? error;
+  @override
+  void initState() {
+    super.initState();
+    final profile = context.read<AppState>().profile;
+    name = TextEditingController(text: stringOf(profile['full_name']));
+    phone = TextEditingController(text: stringOf(profile['phone']));
+    avatar = profile['avatar_path'] as String?;
+  }
+
+  @override
+  void dispose() {
+    name.dispose();
+    phone.dispose();
+    super.dispose();
+  }
+
+  Future<void> photo() async {
+    final state = context.read<AppState>();
+    try {
+      final image = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        maxHeight: 900,
+        maxWidth: 900,
+        imageQuality: 85,
+      );
+      if (image == null) return;
+      if (mounted) setState(() => busy = true);
+      final result = await state.api.upload(
+        await image.readAsBytes(),
+        image.name,
+      );
+      if (mounted) setState(() => avatar = result['path'] as String);
+    } catch (failure) {
+      if (mounted) setState(() => error = errorMessage(failure));
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> save() async {
+    if (!form.currentState!.validate()) return;
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    final state = context.read<AppState>();
+    try {
+      await state.api.patch('/me', {
+        'full_name': name.text.trim(),
+        'phone': phone.text.trim(),
+        if (avatar != null) 'avatar_path': avatar,
+      });
+      await state.refresh();
+      if (mounted) {
+        showMessage(context, 'Perfil actualizado.');
+        Navigator.pop(context);
+      }
+    } catch (failure) {
+      if (mounted) setState(() => error = errorMessage(failure));
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AgroPage(
+    title: 'Tu información personal',
+    bottom: PrimaryButton(
+      'Guardar cambios',
+      orange: true,
+      busy: busy,
+      onPressed: save,
+    ),
+    child: Form(
+      key: form,
+      child: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          if (avatar != null)
+            SignedPhoto(avatar!, key: ValueKey(avatar), height: 160)
+          else
+            const Center(
+              child: CircleAvatar(
+                radius: 45,
+                backgroundColor: AgroColors.elevated,
+                child: Icon(
+                  Icons.person_outline,
+                  color: AgroColors.lime,
+                  size: 46,
+                ),
+              ),
+            ),
+          gap,
+          OutlinedButton.icon(
+            onPressed: busy ? null : photo,
+            icon: const Icon(Icons.add_a_photo_outlined),
+            label: const Text('Cambiar foto'),
+          ),
+          const SizedBox(height: 28),
+          formField('Nombre completo', name, required: true),
+          formField(
+            'Teléfono (opcional)',
+            phone,
+            keyboardType: TextInputType.phone,
+          ),
+          Surface(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Correo de la cuenta',
+                  style: TextStyle(color: AgroColors.muted),
+                ),
+                smallGap,
+                Text(
+                  context.read<AppState>().client.auth.currentUser?.email ?? '',
+                ),
+              ],
+            ),
+          ),
+          gap,
+          ActionRow(
+            icon: Icons.lock_outline,
+            title: 'Cambiar contraseña',
+            onTap:
+                () => pushPage(context, const AuthPage(mode: AuthMode.reset)),
+          ),
+          if (error != null) ...[gap, ErrorPanel(error!)],
+        ],
+      ),
+    ),
+  );
+}
+
+class SettingsPage extends StatefulWidget {
+  const SettingsPage({super.key});
+  @override
+  State<SettingsPage> createState() => _SettingsPageState();
+}
+
+class _SettingsPageState extends State<SettingsPage> {
+  bool saving = false;
+  Future<void> preference(String key, bool value) async {
+    setState(() => saving = true);
+    final state = context.read<AppState>();
+    try {
+      await state.api.patch('/me', {
+        'notification_preferences': {
+          ...asJson(state.profile['notification_preferences']),
+          key: value,
+        },
+      });
+      await state.refresh();
+    } catch (failure) {
+      if (mounted) showMessage(context, errorMessage(failure));
+    } finally {
+      if (mounted) setState(() => saving = false);
+    }
+  }
+
+  Future<void> signOut() async {
+    final state = context.read<AppState>();
+    if (state.queue.busy) {
+      showMessage(context, 'Espera a que termine la sincronización.');
+      return;
+    }
+    final yes = await confirmAction(
+      context,
+      title: 'Cerrar sesión',
+      message:
+          state.queue.count > 0
+              ? 'Tienes ${state.queue.count} registro(s) sin sincronizar. Si cierras sesión, se borrarán de este dispositivo. Puedes cancelar y sincronizar primero.'
+              : 'Podrás volver a entrar con tu correo y contraseña.',
+      confirm: 'Cerrar sesión',
+    );
+    if (!yes) return;
+    try {
+      await state.signOut();
+      if (mounted) Navigator.of(context).popUntil((route) => route.isFirst);
+    } catch (failure) {
+      if (mounted) showMessage(context, errorMessage(failure));
+    }
+  }
+
+  Future<void> deleteAccount() async {
+    final state = context.read<AppState>();
+    final confirmation = TextEditingController();
+    final yes = await showDialog<bool>(
+      context: context,
+      builder:
+          (context) => AlertDialog(
+            title: const Text('Eliminar mi cuenta'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  'Esta acción elimina tu cuenta y sus registros. Escribe ELIMINAR para confirmar. Exporta antes la información que quieras conservar.',
+                ),
+                gap,
+                TextField(
+                  controller: confirmation,
+                  decoration: const InputDecoration(
+                    labelText: 'Escribe ELIMINAR',
+                  ),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Cancelar'),
+              ),
+              TextButton(
+                onPressed: () {
+                  if (confirmation.text.trim() == 'ELIMINAR') {
+                    Navigator.pop(context, true);
+                  }
+                },
+                child: const Text(
+                  'Eliminar cuenta',
+                  style: TextStyle(color: AgroColors.error),
+                ),
+              ),
+            ],
+          ),
+    );
+    confirmation.dispose();
+    if (yes != true) return;
+    try {
+      await state.api.delete('/me', {'confirmation': 'ELIMINAR'});
+      await state.signOut();
+      if (mounted) Navigator.of(context).popUntil((route) => route.isFirst);
+    } catch (failure) {
+      if (mounted) showMessage(context, errorMessage(failure));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = context.watch<AppState>();
+    final prefs = asJson(state.profile['notification_preferences']);
+    return AgroPage(
+      title: 'Configuración',
+      child: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          const SectionTitle('Apariencia'),
+          const ActionRow(
+            icon: Icons.dark_mode_outlined,
+            title: 'Modo oscuro',
+            subtitle: 'Carbón, verde lima y naranja',
+            trailing: Icon(Icons.check, color: AgroColors.lime),
+          ),
+          const SectionTitle('Notificaciones en la app'),
+          Surface(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            child: SwitchListTile(
+              value: prefs['reviews'] != false,
+              onChanged:
+                  saving ? null : (value) => preference('reviews', value),
+              title: const Text('Revisiones agronómicas'),
+              subtitle: const Text('Respuestas de reportes y planes'),
+            ),
+          ),
+          smallGap,
+          const Text(
+            'Las respuestas también se conservan en el historial de cada cultivo.',
+            style: TextStyle(color: AgroColors.muted, fontSize: 12),
+          ),
+          const SectionTitle('Tus registros'),
+          ActionRow(
+            icon: Icons.sync,
+            title: 'Sincronización',
+            subtitle:
+                state.queue.count == 0
+                    ? 'Sin registros pendientes en este dispositivo'
+                    : '${state.queue.count} registro(s) pendiente(s)',
+            orange: state.queue.count > 0,
+            onTap: () => pushPage(context, const SyncPage()),
+          ),
+          const SectionTitle('Acceso y privacidad'),
+          ActionRow(
+            icon: Icons.lock_outline,
+            title: 'Cambiar contraseña',
+            onTap:
+                () => pushPage(context, const AuthPage(mode: AuthMode.reset)),
+          ),
+          gap,
+          ActionRow(
+            icon: Icons.privacy_tip_outlined,
+            title: 'Información de privacidad',
+            onTap: () => pushPage(context, const PrivacyPage()),
+          ),
+          gap,
+          OutlinedButton.icon(
+            onPressed: signOut,
+            icon: const Icon(Icons.logout),
+            label: const Text('Cerrar sesión'),
+          ),
+          gap,
+          TextButton(
+            onPressed: deleteAccount,
+            child: const Text(
+              'Eliminar mi cuenta',
+              style: TextStyle(color: AgroColors.error),
+            ),
+          ),
+          const SizedBox(height: 20),
+          const Text(
+            'AgroCIC · 1.0.0',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: AgroColors.muted, fontSize: 12),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class SyncPage extends StatelessWidget {
+  const SyncPage({super.key});
+  @override
+  Widget build(BuildContext context) {
+    final state = context.watch<AppState>();
+    final queue = state.queue;
+    return AgroPage(
+      title: 'Sincronización',
+      subtitle:
+          'Los registros locales se envían con su identificador original para evitar duplicados.',
+      bottom: PrimaryButton(
+        'Sincronizar ahora',
+        icon: Icons.sync,
+        busy: queue.busy,
+        onPressed: state.sync,
+      ),
+      child: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          if (queue.storageError != null) ...[
+            ErrorPanel(queue.storageError!),
+            gap,
+          ],
+          if (queue.items.isEmpty)
+            const EmptyState(
+              title: 'Todo está al día',
+              message: 'No quedan registros pendientes en este dispositivo.',
+              icon: Icons.cloud_done_outlined,
+            ),
+          for (final item in queue.items) ...[
+            Surface(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const StatusPill('Pendiente de envío', orange: true),
+                  gap,
+                  Text(
+                    stringOf(asJson(item['body'])['title']),
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  smallGap,
+                  Text(
+                    dateLabel(item['created_at']),
+                    style: const TextStyle(color: AgroColors.muted),
+                  ),
+                  if (item['error'] != null) ...[
+                    gap,
+                    Text(
+                      item['error'] as String,
+                      style: const TextStyle(color: AgroColors.error),
+                    ),
+                  ],
+                  TextButton.icon(
+                    onPressed:
+                        queue.busy
+                            ? null
+                            : () async {
+                              final approved = await confirmAction(
+                                context,
+                                title: 'Descartar registro local',
+                                message:
+                                    'Este registro pendiente se eliminará de este dispositivo.',
+                                confirm: 'Descartar',
+                              );
+                              if (approved) {
+                                try {
+                                  await queue.discard(item['id'] as String);
+                                } catch (failure) {
+                                  if (context.mounted) {
+                                    showMessage(context, errorMessage(failure));
+                                  }
+                                }
+                              }
+                            },
+                    icon: const Icon(Icons.delete_outline),
+                    label: const Text('Descartar'),
+                  ),
+                ],
+              ),
+            ),
+            gap,
+          ],
+          const Text(
+            'La sincronización se intenta al volver a la app y también puedes iniciarla desde aquí. Las fotografías adjuntas pueden tardar más.',
+            style: TextStyle(color: AgroColors.muted),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class NotificationsPage extends StatelessWidget {
+  const NotificationsPage({super.key});
+  @override
+  Widget build(BuildContext context) {
+    final api = context.read<AppState>().api;
+    return AgroPage(
+      title: 'Tus notificaciones',
+      child: RemoteBody(
+        load: () => api.get('/notifications'),
+        builder: (data, reload) {
+          final items = asList(data);
+          return ListView(
+            padding: const EdgeInsets.all(20),
+            children: [
+              if (items.isEmpty)
+                const EmptyState(
+                  title: 'No hay novedades por ahora',
+                  message:
+                      'Aquí aparecerán las respuestas y avisos de tus cultivos.',
+                  icon: Icons.notifications_none,
+                ),
+              for (final item in items) ...[
+                Surface(
+                  onTap: () async {
+                    try {
+                      await api.patch('/notifications/${item['id']}/read', {});
+                      if (!context.mounted) return;
+                      final reportId = asJson(item['data'])['report_id'];
+                      if (reportId is String) {
+                        await pushPage(context, ReportDetailPage(id: reportId));
+                      }
+                      reload();
+                    } catch (failure) {
+                      if (context.mounted) {
+                        showMessage(context, errorMessage(failure));
+                      }
+                    }
+                  },
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(
+                            item['read_at'] == null
+                                ? Icons.notifications_active_outlined
+                                : Icons.notifications_none,
+                            color:
+                                item['read_at'] == null
+                                    ? AgroColors.orange
+                                    : AgroColors.muted,
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              stringOf(item['title'], 'Novedad de tu cultivo'),
+                              style: Theme.of(context).textTheme.titleMedium,
+                            ),
+                          ),
+                        ],
+                      ),
+                      gap,
+                      Text(stringOf(item['body'] ?? item['message'])),
+                      smallGap,
+                      Text(
+                        dateLabel(item['created_at']),
+                        style: const TextStyle(
+                          color: AgroColors.muted,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                gap,
+              ],
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class HelpPage extends StatelessWidget {
+  const HelpPage({super.key});
+  @override
+  Widget build(BuildContext context) => AgroPage(
+    title: 'Tu campo, paso a paso',
+    child: ListView(
+      padding: const EdgeInsets.all(20),
+      children: const [
+        ActionRow(
+          icon: Icons.add_circle_outline,
+          title: '1. Registra un cultivo',
+          subtitle:
+              'Elige la especie y nombra la parcela. Puedes completar los demás datos después.',
+          trailing: SizedBox.shrink(),
+        ),
+        gap,
+        ActionRow(
+          icon: Icons.photo_camera_outlined,
+          title: '2. Cuéntanos qué observas',
+          subtitle:
+              'Añade una foto y describe lo que ves. No necesitas conocer el diagnóstico.',
+          trailing: SizedBox.shrink(),
+        ),
+        gap,
+        ActionRow(
+          icon: Icons.calendar_today_outlined,
+          title: '3. Organiza tus labores',
+          subtitle: 'Anota las tareas y confirma lo que realmente realizaste.',
+          trailing: SizedBox.shrink(),
+        ),
+        gap,
+        ActionRow(
+          icon: Icons.people_outline,
+          title: '4. Consulta una revisión',
+          subtitle:
+              'Las respuestas de los agrónomos aparecen en tus reportes y planes.',
+          trailing: SizedBox.shrink(),
+        ),
+        gap,
+        Surface(
+          child: Text(
+            'Cada cultivo tiene su propio historial. El selector de Inicio te permite cambiar entre parcelas sin mezclar sus registros.',
+          ),
+        ),
+      ],
+    ),
+  );
+}

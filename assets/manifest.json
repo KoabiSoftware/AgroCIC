@@ -1,0 +1,86 @@
+[
+  {
+    "file": "app-preview.webp",
+    "width": 887,
+    "height": 1774,
+    "bytes": 145038,
+    "sha256": "7d2995b802c77ea83a58d199da8d109f4b95946ed9eab912dd87b40e2f8fc7f4"
+  },
+  {
+    "file": "cacao.webp",
+    "width": 1254,
+    "height": 1254,
+    "bytes": 331972,
+    "sha256": "e785475dfb1679d5113693dcb6806415f1a7c7207e9a4a27e9f341ddfdc6c27e"
+  },
+  {
+    "file": "cafe.webp",
+    "width": 1254,
+    "height": 1254,
+    "bytes": 224032,
+    "sha256": "f9a10c83a255976c09fce6d852bd712b329e58d72aa3573fdfcf5644e863475b"
+  },
+  {
+    "file": "farmer.webp",
+    "width": 1536,
+    "height": 1024,
+    "bytes": 247964,
+    "sha256": "bf570288ab0a7db77b40341830d76db98a49ee046e63b91ab2ede4247948a19c"
+  },
+  {
+    "file": "field-aerial.webp",
+    "width": 1448,
+    "height": 1086,
+    "bytes": 729002,
+    "sha256": "c5ebf005e2ee33919c4177c00fadcefda4afe62a7d2fc4cd4e198e51f172a1d8"
+  },
+  {
+    "file": "hero-farm.webp",
+    "width": 1672,
+    "height": 941,
+    "bytes": 283860,
+    "sha256": "d7ec770183c8f9856432a48d83074d1588e9184c28d9ecc124ae8274a2e53c7f"
+  },
+  {
+    "file": "leaf-report.webp",
+    "width": 1254,
+    "height": 1254,
+    "bytes": 156962,
+    "sha256": "74239869f432a3f35ff1088e75c848c35d5ff159d9b50b91b415a77aafcdf7ea"
+  },
+  {
+    "file": "logo-mark-lime.webp",
+    "width": 512,
+    "height": 512,
+    "bytes": 61174,
+    "sha256": "ca15ff74bde2cdff25641cc6276cd7e3a2cd8c3c92ec06b4256606eecbdef4aa"
+  },
+  {
+    "file": "logo-mark.webp",
+    "width": 512,
+    "height": 512,
+    "bytes": 61606,
+    "sha256": "8ef561c4d7c6e69cb96d19850ef86e588eca867a54cfe68904c140193d4a446b"
+  },
+  {
+    "file": "maiz.webp",
+    "width": 1254,
+    "height": 1254,
+    "bytes": 274542,
+    "sha256": "43fcf04c1416ecd02ad4f715540004780e2c9423d29a105512adc56477915019"
+  },
+  {
+    "file": "soil.webp",
+    "width": 1254,
+    "height": 1254,
+    "bytes": 251008,
+    "sha256": "ff284f2fdecbbfe6fa87f28a2efde06149105c2a36b5df95a1743aaa30713a78"
+  },
+  {
+    "file": "tools.webp",
+    "width": 1254,
+    "height": 1254,
+    "bytes": 278458,
+    "sha256": "6ce4dc9f0449362a40bbee42b70146842be384d19c22f2f434e51136b6ce703b"
+  }
+]

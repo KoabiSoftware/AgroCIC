@@ -1,0 +1,17 @@
+node_modules
+**/node_modules
+**/.next
+**/dist
+**/build
+**/.dart_tool
+**/.env
+**/.env.local
+**/.env.*
+!**/.env.example
+!**/.env.*.example
+.env
+.git
+apps/mobile
+docs
+tooling
+*.zip

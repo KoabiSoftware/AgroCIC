@@ -1,0 +1,565 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../core/api.dart';
+import '../core/app_state.dart';
+import '../core/models.dart';
+import '../core/theme.dart';
+
+const gap = SizedBox(height: 16);
+const smallGap = SizedBox(height: 8);
+
+class Brand extends StatelessWidget {
+  const Brand({super.key, this.small = false});
+  final bool small;
+  @override
+  Widget build(BuildContext context) => FittedBox(
+    fit: BoxFit.scaleDown,
+    alignment: Alignment.centerLeft,
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Image.asset(
+          'assets/images/logo-mark-lime.webp',
+          width: small ? 32 : 44,
+          height: small ? 32 : 44,
+          fit: BoxFit.contain,
+          errorBuilder:
+              (_, __, ___) => Icon(
+                Icons.eco,
+                color: AgroColors.lime,
+                size: small ? 30 : 40,
+              ),
+        ),
+        const SizedBox(width: 7),
+        Text(
+          'AgroCIC',
+          style: TextStyle(
+            fontSize: small ? 23 : 29,
+            fontWeight: FontWeight.w800,
+            letterSpacing: -1,
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class AgroPage extends StatelessWidget {
+  const AgroPage({
+    super.key,
+    required this.title,
+    required this.child,
+    this.actions,
+    this.bottom,
+    this.subtitle,
+  });
+  final String title;
+  final String? subtitle;
+  final Widget child;
+  final List<Widget>? actions;
+  final Widget? bottom;
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Brand(small: true), actions: actions),
+    bottomNavigationBar:
+        bottom == null
+            ? null
+            : SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+                child: bottom,
+              ),
+            ),
+    body: SafeArea(
+      top: false,
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 640),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: Theme.of(context).textTheme.headlineMedium,
+                    ),
+                    if (subtitle != null) ...[
+                      smallGap,
+                      Text(
+                        subtitle!,
+                        style: const TextStyle(color: AgroColors.muted),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              Expanded(child: child),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+class Surface extends StatelessWidget {
+  const Surface({
+    super.key,
+    required this.child,
+    this.color,
+    this.padding = const EdgeInsets.all(18),
+    this.onTap,
+  });
+  final Widget child;
+  final Color? color;
+  final EdgeInsetsGeometry padding;
+  final VoidCallback? onTap;
+  @override
+  Widget build(BuildContext context) => Material(
+    color: color ?? AgroColors.surface,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(19),
+      side: const BorderSide(color: AgroColors.border),
+    ),
+    clipBehavior: Clip.antiAlias,
+    child: InkWell(
+      onTap: onTap,
+      child: Padding(padding: padding, child: child),
+    ),
+  );
+}
+
+class SectionTitle extends StatelessWidget {
+  const SectionTitle(this.text, {super.key, this.trailing});
+  final String text;
+  final Widget? trailing;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 16),
+    child: Row(
+      children: [
+        Container(
+          width: 5,
+          height: 24,
+          margin: const EdgeInsets.only(right: 10),
+          decoration: BoxDecoration(
+            color: AgroColors.orange,
+            borderRadius: BorderRadius.circular(3),
+          ),
+        ),
+        Expanded(
+          child: Text(text, style: Theme.of(context).textTheme.titleLarge),
+        ),
+        if (trailing != null) trailing!,
+      ],
+    ),
+  );
+}
+
+class StatusPill extends StatelessWidget {
+  const StatusPill(this.label, {super.key, this.orange = false});
+  final String label;
+  final bool orange;
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+    decoration: BoxDecoration(
+      color: (orange ? AgroColors.orange : AgroColors.lime).withValues(
+        alpha: .13,
+      ),
+      borderRadius: BorderRadius.circular(99),
+    ),
+    child: Text(
+      label,
+      style: TextStyle(
+        color: orange ? AgroColors.orange : AgroColors.lime,
+        fontSize: 12,
+        fontWeight: FontWeight.w600,
+      ),
+    ),
+  );
+}
+
+class PrimaryButton extends StatelessWidget {
+  const PrimaryButton(
+    this.label, {
+    super.key,
+    required this.onPressed,
+    this.busy = false,
+    this.orange = false,
+    this.icon,
+  });
+  final String label;
+  final VoidCallback? onPressed;
+  final bool busy;
+  final bool orange;
+  final IconData? icon;
+  @override
+  Widget build(BuildContext context) => FilledButton(
+    onPressed: busy ? null : onPressed,
+    style:
+        orange
+            ? FilledButton.styleFrom(
+              backgroundColor: AgroColors.orange,
+              foregroundColor: AgroColors.background,
+            )
+            : null,
+    child: Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        if (busy)
+          const SizedBox(
+            width: 20,
+            height: 20,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          )
+        else if (icon != null)
+          Icon(icon, size: 21),
+        if (busy || icon != null) const SizedBox(width: 9),
+        Flexible(child: Text(label, textAlign: TextAlign.center)),
+      ],
+    ),
+  );
+}
+
+class ActionRow extends StatelessWidget {
+  const ActionRow({
+    super.key,
+    required this.icon,
+    required this.title,
+    this.subtitle,
+    this.onTap,
+    this.trailing,
+    this.orange = false,
+  });
+  final IconData icon;
+  final String title;
+  final String? subtitle;
+  final VoidCallback? onTap;
+  final Widget? trailing;
+  final bool orange;
+  @override
+  Widget build(BuildContext context) => Surface(
+    onTap: onTap,
+    child: Row(
+      children: [
+        Container(
+          width: 46,
+          height: 46,
+          decoration: BoxDecoration(
+            color: (orange ? AgroColors.orange : AgroColors.lime).withValues(
+              alpha: .12,
+            ),
+            borderRadius: BorderRadius.circular(13),
+          ),
+          child: Icon(
+            icon,
+            color: orange ? AgroColors.orange : AgroColors.lime,
+          ),
+        ),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title, style: Theme.of(context).textTheme.titleMedium),
+              if (subtitle != null) ...[
+                const SizedBox(height: 3),
+                Text(
+                  subtitle!,
+                  style: const TextStyle(color: AgroColors.muted, fontSize: 13),
+                ),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(width: 8),
+        trailing ??
+            Icon(
+              Icons.arrow_forward_rounded,
+              color: orange ? AgroColors.orange : AgroColors.lime,
+              size: 22,
+            ),
+      ],
+    ),
+  );
+}
+
+class CropContext extends StatelessWidget {
+  const CropContext({super.key, this.crop, this.onTap});
+  final Json? crop;
+  final VoidCallback? onTap;
+  @override
+  Widget build(BuildContext context) {
+    final current = crop ?? context.watch<AppState>().crop;
+    if (current == null) return const SizedBox.shrink();
+    return Surface(
+      padding: const EdgeInsets.all(12),
+      onTap: onTap,
+      child: Row(
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(28),
+            child: Image.asset(
+              'assets/images/${cropImage(current)}',
+              width: 50,
+              height: 50,
+              fit: BoxFit.cover,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  cropTitle(current),
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  stringOf(
+                    current['location_label'],
+                    'Ubicación por completar',
+                  ),
+                  style: const TextStyle(fontSize: 13, color: AgroColors.muted),
+                ),
+              ],
+            ),
+          ),
+          if (onTap != null)
+            const Icon(Icons.expand_more, color: AgroColors.lime),
+        ],
+      ),
+    );
+  }
+}
+
+class EmptyState extends StatelessWidget {
+  const EmptyState({
+    super.key,
+    required this.title,
+    required this.message,
+    this.icon = Icons.eco_outlined,
+    this.action,
+  });
+  final String title;
+  final String message;
+  final IconData icon;
+  final Widget? action;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 32),
+    child: Column(
+      children: [
+        Icon(icon, color: AgroColors.lime, size: 48),
+        gap,
+        Text(
+          title,
+          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.titleLarge,
+        ),
+        smallGap,
+        Text(
+          message,
+          textAlign: TextAlign.center,
+          style: const TextStyle(color: AgroColors.muted),
+        ),
+        if (action != null) ...[const SizedBox(height: 24), action!],
+      ],
+    ),
+  );
+}
+
+class ErrorPanel extends StatelessWidget {
+  const ErrorPanel(this.message, {super.key, this.onRetry});
+  final String message;
+  final VoidCallback? onRetry;
+  @override
+  Widget build(BuildContext context) => Surface(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Icon(Icons.info_outline, color: AgroColors.orange),
+        smallGap,
+        Text(message, style: const TextStyle(color: AgroColors.muted)),
+        if (onRetry != null)
+          TextButton(
+            onPressed: onRetry,
+            child: const Text('Volver a intentar'),
+          ),
+      ],
+    ),
+  );
+}
+
+class RemoteBody extends StatefulWidget {
+  const RemoteBody({super.key, required this.load, required this.builder});
+  final Future<dynamic> Function() load;
+  final Widget Function(dynamic data, VoidCallback reload) builder;
+  @override
+  State<RemoteBody> createState() => _RemoteBodyState();
+}
+
+class _RemoteBodyState extends State<RemoteBody> {
+  late Future<dynamic> future;
+  @override
+  void initState() {
+    super.initState();
+    future = widget.load();
+  }
+
+  Future<void> reload() async {
+    setState(() => future = widget.load());
+    await future;
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<dynamic>(
+    future: future,
+    builder: (context, snapshot) {
+      if (snapshot.connectionState == ConnectionState.waiting) {
+        return const Center(child: CircularProgressIndicator());
+      }
+      if (snapshot.hasError) {
+        return ListView(
+          padding: const EdgeInsets.all(20),
+          children: [
+            ErrorPanel(
+              errorMessage(snapshot.error!),
+              onRetry: () {
+                reload();
+              },
+            ),
+          ],
+        );
+      }
+      return RefreshIndicator(
+        onRefresh: reload,
+        child: widget.builder(snapshot.data, () {
+          reload();
+        }),
+      );
+    },
+  );
+}
+
+Widget formField(
+  String label,
+  TextEditingController controller, {
+  bool required = false,
+  int maxLines = 1,
+  TextInputType? keyboardType,
+  String? hint,
+  String? Function(String?)? validator,
+}) => Padding(
+  padding: const EdgeInsets.only(bottom: 16),
+  child: TextFormField(
+    controller: controller,
+    maxLines: maxLines,
+    keyboardType: keyboardType,
+    decoration: InputDecoration(labelText: label, hintText: hint),
+    validator:
+        validator ??
+        (value) =>
+            required && (value == null || value.trim().isEmpty)
+                ? 'Completa este campo.'
+                : null,
+  ),
+);
+
+Future<void> pushPage(BuildContext context, Widget page) async {
+  await Navigator.of(
+    context,
+  ).push(MaterialPageRoute<void>(builder: (_) => page));
+}
+
+void showMessage(BuildContext context, String message) {
+  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+}
+
+Future<bool> confirmAction(
+  BuildContext context, {
+  required String title,
+  required String message,
+  String confirm = 'Confirmar',
+}) async =>
+    await showDialog<bool>(
+      context: context,
+      builder:
+          (context) => AlertDialog(
+            title: Text(title),
+            content: Text(message),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Cancelar'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: Text(confirm),
+              ),
+            ],
+          ),
+    ) ??
+    false;
+
+class SignedPhoto extends StatefulWidget {
+  const SignedPhoto(this.path, {super.key, this.height = 200});
+  final String path;
+  final double height;
+  @override
+  State<SignedPhoto> createState() => _SignedPhotoState();
+}
+
+class _SignedPhotoState extends State<SignedPhoto> {
+  late Future<String> url;
+  @override
+  void initState() {
+    super.initState();
+    url = context.read<AppState>().api.signedUrl(widget.path);
+  }
+
+  @override
+  Widget build(BuildContext context) => ClipRRect(
+    borderRadius: BorderRadius.circular(16),
+    child: FutureBuilder<String>(
+      future: url,
+      builder: (context, snapshot) {
+        if (snapshot.hasData && snapshot.data!.isNotEmpty) {
+          return Image.network(
+            snapshot.data!,
+            height: widget.height,
+            width: double.infinity,
+            fit: BoxFit.cover,
+            errorBuilder:
+                (_, __, ___) => SizedBox(
+                  height: widget.height,
+                  child: const Center(
+                    child: Text('No se pudo cargar la imagen.'),
+                  ),
+                ),
+          );
+        }
+        return SizedBox(
+          height: widget.height,
+          child: Center(
+            child:
+                snapshot.hasError
+                    ? const Icon(Icons.broken_image_outlined)
+                    : const CircularProgressIndicator(),
+          ),
+        );
+      },
+    ),
+  );
+}

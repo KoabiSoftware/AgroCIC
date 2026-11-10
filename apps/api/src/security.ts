@@ -1,0 +1,52 @@
+import { CanActivate, ExecutionContext, ForbiddenException, Injectable, ServiceUnavailableException, SetMetadata, UnauthorizedException, createParamDecorator, Inject } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
+import { createClient, SupabaseClient, User } from '@supabase/supabase-js';
+import type { Request } from 'express';
+export type Role = 'farmer' | 'agronomist' | 'admin';
+export interface AuthRequest extends Request { user: User; db: SupabaseClient; role: Role; token: string; }
+export const Public = () => SetMetadata('public', true);
+export const Roles = (...roles: Role[]) => SetMetadata('roles', roles);
+export const Context = createParamDecorator((_data: unknown, context: ExecutionContext) => context.switchToHttp().getRequest<AuthRequest>());
+@Injectable()
+export class SupabaseFactory {
+ get configured(): boolean {
+  const url=process.env.SUPABASE_URL??'';
+  const key=process.env.SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_ANON_KEY || '';
+  if(key.length<24 || /^(your|replace|changeme|example|<)/i.test(key)) return false;
+  try {
+   const parsed=new URL(url);
+   return ['http:','https:'].includes(parsed.protocol) && !/(your[-_]?project|example|placeholder|<)/i.test(parsed.hostname);
+  }catch{return false;}
+ }
+ client(token?: string): SupabaseClient {
+  if (!this.configured) throw new ServiceUnavailableException('Configura SUPABASE_URL y SUPABASE_PUBLISHABLE_KEY en la API.');
+  return createClient(process.env.SUPABASE_URL!, (process.env.SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_ANON_KEY)!, {
+   auth: {persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},
+   global: {headers: token ? {Authorization:`Bearer ${token}`} : {}, fetch: (url,init) => fetch(url,{...init,signal:init?.signal ?? AbortSignal.timeout(15000)})}
+  });
+ }
+ admin(): SupabaseClient {
+  if (!this.configured || !process.env.SUPABASE_SERVICE_ROLE_KEY) throw new ServiceUnavailableException('La eliminación de cuentas requiere configurar la clave de servicio sólo en la API.');
+  return createClient(process.env.SUPABASE_URL!,process.env.SUPABASE_SERVICE_ROLE_KEY,{auth:{persistSession:false,autoRefreshToken:false}});
+ }
+}
+@Injectable()
+export class AuthGuard implements CanActivate {
+ constructor(@Inject(Reflector) private readonly reflector: Reflector,@Inject(SupabaseFactory) private readonly factory: SupabaseFactory) {}
+ async canActivate(context: ExecutionContext): Promise<boolean> {
+  if (this.reflector.getAllAndOverride<boolean>('public',[context.getHandler(),context.getClass()])) return true;
+  const req=context.switchToHttp().getRequest<AuthRequest>();
+  const match=/^Bearer\s+([^\s]+)$/i.exec(req.headers.authorization ?? '');
+  if (!match) throw new UnauthorizedException('Inicia sesión para continuar.');
+  req.token=match[1]; req.db=this.factory.client(req.token);
+  const {data,error}=await req.db.auth.getUser(req.token);
+  if (error || !data.user) throw new UnauthorizedException('Tu sesión ha vencido. Vuelve a iniciar sesión.');
+  req.user=data.user;
+  const profile=await req.db.from('profiles').select('role').eq('id',data.user.id).single();
+  if (profile.error || !profile.data) throw new ServiceUnavailableException('No se pudo cargar el perfil. Comprueba las migraciones de Supabase.');
+  req.role=profile.data.role as Role;
+  const roles=this.reflector.getAllAndOverride<Role[]>('roles',[context.getHandler(),context.getClass()]);
+  if (roles && !roles.includes(req.role)) throw new ForbiddenException('No tienes permiso para esta acción.');
+  return true;
+ }
+}

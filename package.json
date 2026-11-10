@@ -1,0 +1,21 @@
+{
+  "name": "agrocic",
+  "version": "1.0.0",
+  "private": true,
+  "description": "AgroCIC — Centro de Inteligencia del Cultivo",
+  "engines": { "node": ">=22.18.0" },
+  "workspaces": ["apps/web", "apps/api"],
+  "scripts": {
+    "dev": "concurrently -n API,WEB -c green,yellow \"npm run dev:api\" \"npm run dev:web\"",
+    "dev:web": "npm run dev --workspace apps/web",
+    "dev:api": "npm run dev --workspace apps/api",
+    "build": "npm run build --workspace apps/api && npm run build --workspace apps/web",
+    "test": "node --test scripts/config.test.mjs && npm run test --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "setup": "node scripts/setup.mjs",
+    "assets:sync": "node scripts/sync-assets.mjs",
+    "check:config": "node scripts/check-config.mjs",
+    "check:assets": "node scripts/check-assets.mjs"
+  },
+  "devDependencies": { "concurrently": "^9.2.1" }
+}

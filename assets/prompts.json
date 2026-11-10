@@ -1,0 +1,50 @@
+{
+  "generator": "Built-in imagegen",
+  "format": "WebP — converted from generated PNG, preserving original source images outside this package",
+  "prompts": [
+    {
+      "name": "hero-farm",
+      "prompt": "Use case: photorealistic-natural. Asset type: premium agricultural website hero background, wide 16:9 landscape photograph. A verdant Peruvian high jungle farming valley at morning, layered green foothills, a thin bank of soft white mist between distant mountains, sunlit coffee terraces in the foreground, natural deep green foliage and a few red coffee berries, generous pale warm ivory sky in the upper third. Refined editorial travel agriculture photography, realistic textures, exquisite natural light, no people, no buildings in focus, no text, no labels, no watermark, no interface. Composition full bleed landscape suitable for the AgroCIC website."
+    },
+    {
+      "name": "cacao",
+      "prompt": "Use case: photorealistic-natural. Asset type: crop card and mobile agriculture application image. Close editorial photograph of ripe red and golden-yellow cacao pods growing directly on a cacao tree trunk in a lush Peruvian farm, glossy natural dark green leaves, warm daylight, botanical realism, beautiful textured pods, rich yet restrained colors, portrait-friendly center composition in a square photo. No text, no logos, no interface, no frame. Premium agriculture brand photography."
+    },
+    {
+      "name": "cafe",
+      "prompt": "Use case: photorealistic-natural. Asset type: crop card and mobile agriculture application image. Close editorial macro photograph of a branch of coffee with glossy ripe red coffee cherries and rich green leaves, tiny natural water droplets, soft lush farm bokeh background, realistic natural light, beautifully detailed plant textures, premium agricultural brand image. Square full bleed composition. No text, no logo, no interface, no border."
+    },
+    {
+      "name": "maiz",
+      "prompt": "Use case: photorealistic-natural. Asset type: crop card and mobile agriculture application image. A beautiful mature yellow ear of maize on a living corn plant, partially opened green husk, golden kernels, long green leaves, cultivated field in soft morning sunlight, restrained natural colors, exquisite realistic editorial farm photography. Square full bleed composition with centered ear. No people, no text, no logos, no interface, no watermark."
+    },
+    {
+      "name": "farmer",
+      "prompt": "Use case: photorealistic-natural. Asset type: AgroCIC website call to action and mobile welcome background. Authentic adult Peruvian farmer wearing a straw hat and simple checked long sleeve work shirt, standing in a healthy cacao and maize smallholding, holding and using a modest dark tablet to record field observations, natural confident focused expression, warm morning sunlight, lush rural background, premium editorial photographic quality, realistic anatomy. Landscape 3:2 composition with person in right third and softly defocused crops on left for copy. No text, logos or interface overlays."
+    },
+    {
+      "name": "field-aerial",
+      "prompt": "Use case: photorealistic-natural. Asset type: agricultural parcel overview photo in AgroCIC landing and app. True top-down aerial photograph of a green Peruvian cacao and coffee farm, organized but organic plantation rows, dirt footpaths forming boundaries, diverse shade trees, natural realistic dense green canopy, bright soft daylight, incredibly detailed crop textures. Landscape 4:3, no labels, no map lines, no invented GPS text, no interface, no border. This is illustrative imagery not actual satellite data."
+    },
+    {
+      "name": "leaf-report",
+      "prompt": "Use case: photorealistic-natural. Asset type: crop observation illustration photo, AgroCIC application. Close-up photograph of a single cacao leaf on its living branch with several small irregular brown spots and slightly yellowish edges, held gently by an adult farmer's hand, natural veins clearly visible, lush defocused green background, realistic daylight, restrained documentary agricultural image. Square full bleed. No diagnosis text, no labels, no logos, no UI, no watermark."
+    },
+    {
+      "name": "soil",
+      "prompt": "Use case: photorealistic-natural. Asset type: agriculture learning course cover in AgroCIC. Close crop of adult farmer's hands holding a loose mound of rich crumbly brown soil with fine roots, cultivated green field blurred behind, natural textures, warm natural daylight, premium realistic editorial photography. Square full bleed composition, no face needed. No text, no logo, no border, no icons."
+    },
+    {
+      "name": "tools",
+      "prompt": "Use case: photorealistic-natural. Asset type: AgroCIC agricultural learning course cover. Authentic adult Peruvian woman farmer wearing a straw hat and checked work shirt, calmly inspecting and cleaning a pair of closed pruning shears with a cloth, green cacao farm in soft background, safe natural hand position, documentary photographic realism, tasteful editorial colors, natural daylight. Square full bleed composition. No text, no logos, no frame, no watermarks."
+    },
+    {
+      "name": "logo-mark-lime",
+      "prompt": "Use case: background-extraction and identity-preserve. Asset type: production app logo mark with true transparent alpha background. Reference is the AgroCIC dark mobile screen. Extract/recreate ONLY the angular capital A emblem containing the flowing agricultural leaf/field stripes from the top-left of the reference, preserving its exact recognizable shape, angles, leaf contour and stripe layout. Do NOT include the AgroCIC lettering, do NOT include any other content from the screen. One crisp flat solid-color logo on a transparent square canvas, emblem filling 85% of canvas with balanced small padding, hard clean antialiased edges, no shadows, no gradient, no glow, no background. Logo color: vivid lime green #B7F34B, faithfully match the emblem in reference."
+    },
+    {
+      "name": "logo-mark",
+      "prompt": "Use case: background-extraction and identity-preserve. Asset type: production app logo mark with true transparent alpha background. Reference is the AgroCIC dark mobile screen. Extract/recreate ONLY the angular capital A emblem containing the flowing agricultural leaf/field stripes from the top-left of the reference, preserving its exact recognizable shape, angles, leaf contour and stripe layout. Do NOT include the AgroCIC lettering, do NOT include any other content from the screen. One crisp flat solid-color logo on a transparent square canvas, emblem filling 85% of canvas with balanced small padding, hard clean antialiased edges, no shadows, no gradient, no glow, no background. Logo color: natural medium green #4A7F24, the SAME angular A/leaf silhouette and stripes as reference, colored green for the cream website."
+    }
+  ]
+}
