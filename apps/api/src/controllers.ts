@@ -19,7 +19,7 @@ export class FarmerController {
  @Get('me') async me(@Context()ctx:AuthRequest){return unwrap(await ctx.db.from('profiles').select('*').eq('id',ctx.user.id).single());}
  @Patch('me') async updateMe(@Context()ctx:AuthRequest,@Body()body:ProfileDto){if(body.notification_preferences && Object.entries(body.notification_preferences).some(([key,value])=>!['tasks','reviews','learning'].includes(key)||typeof value!=='boolean')) throw new BadRequestException('Preferencias de notificación inválidas.');return unwrap(await ctx.db.from('profiles').update(body).eq('id',ctx.user.id).select('*').single());}
  @Delete('me') @HttpCode(200) async deleteMe(@Context()ctx:AuthRequest,@Body()body:DeleteMeDto){return this.service.deleteAccount(ctx);}
- @Get('crops') crops(@Context()ctx:AuthRequest){return this.service.crops(ctx);}
+ @Get('crops') crops(@Context()ctx:AuthRequest,@Query('scope')scope?:string){return this.service.crops(ctx,scope==='own');}
  @Post('crops') createCrop(@Context()ctx:AuthRequest,@Body()body:CreateCropDto){return this.service.createCrop(ctx,body);}
  @Get('crops/:id') crop(@Context()ctx:AuthRequest,@Param('id',uuid)id:string){return this.service.crop(ctx,id);}
  @Patch('crops/:id') updateCrop(@Context()ctx:AuthRequest,@Param('id',uuid)id:string,@Body()body:UpdateCropDto){return this.service.updateOwned(ctx,'crops',id,body as Record<string,unknown>);}

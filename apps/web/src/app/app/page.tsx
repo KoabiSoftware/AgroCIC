@@ -1,4 +1,5 @@
-import Workspace from "@/components/workspace";
+import ProfessionalPanel from "@/components/professional-panel";
+
 export default function AppPage() {
-  return <Workspace />;
+  return <ProfessionalPanel initialModule="field" />;
 }

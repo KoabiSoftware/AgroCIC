@@ -660,7 +660,7 @@ export default function Landing() {
           </div>
         </div>
         <div className="roles-grid">
-          <Link className="role-card" href="/auth/registro">
+          <article className="role-card">
             <img
               src="/images/farmer.webp"
               alt="Agricultor observando su cultivo"
@@ -672,12 +672,9 @@ export default function Landing() {
               <p>
                 Parcelas, labores, reportes y orientación en un mismo lugar.
               </p>
-              <span>
-                Conocer mi campo <ArrowUpRight size={18} />
-              </span>
             </div>
-          </Link>
-          <Link className="role-card" href="/auth/ingresar?next=/panel">
+          </article>
+          <article className="role-card">
             <div className="role-admin-art">
               <div className="admin-art-top">
                 <span />
@@ -710,11 +707,8 @@ export default function Landing() {
                 Revisa cultivos asignados y gestiona el conocimiento de la
                 plataforma.
               </p>
-              <span>
-                Ir al panel <ArrowUpRight size={18} />
-              </span>
             </div>
-          </Link>
+          </article>
         </div>
       </section>
       <section className="section faq-section">

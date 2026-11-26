@@ -1,7 +1,6 @@
 "use client";
 import "./farmer-workspace.css";
 import { useState, useEffect, useCallback, FormEvent } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   LayoutDashboard,
@@ -51,7 +50,7 @@ import {
   FormActions,
 } from "./workspace-ui";
 
-const menus = [
+export const fieldSections = [
   { id: "home", title: "Inicio", icon: LayoutDashboard },
   { id: "crops", title: "Mis cultivos", icon: Leaf },
   { id: "tasks", title: "Aplicar", icon: CalendarDays },
@@ -62,15 +61,17 @@ const menus = [
   { id: "profile", title: "Perfil", icon: UserRound },
 ];
 type ModalState = { type: string; row?: Row; kind?: string };
-export default function Workspace() {
+type WorkspaceProps = { embedded?: { view: string; onViewChange: (view: string) => void } };
+
+export default function Workspace(props: WorkspaceProps) {
   const { scope } = useAuth();
-  return <WorkspaceSession key={scope.epoch} />;
+  return <WorkspaceSession key={scope.epoch} {...props} />;
 }
-function WorkspaceSession() {
+function WorkspaceSession({ embedded }: WorkspaceProps) {
   const { api, post, patch, upload, exportCsv } = useApi();
   const auth = useAuth(),
     router = useRouter();
-  const [view, setView] = useState("home"),
+  const [localView, setLocalView] = useState("home"),
     [revision, setRevision] = useState(0),
     [selectedId, setSelectedId] = useState(""),
     [modal, setModal] = useState<ModalState | null>(null),
@@ -78,7 +79,9 @@ function WorkspaceSession() {
     [failure, setFailure] = useState(""),
     [busy, setBusy] = useState(false),
     [reportFilter, setReportFilter] = useState("all");
-  const crops = useResource<Crop[]>(auth.session && auth.profile ? "/crops" : null, revision),
+  const view = embedded?.view ?? localView;
+  const setView = embedded?.onViewChange ?? setLocalView;
+  const crops = useResource<Crop[]>(auth.session && auth.profile ? (embedded ? "/crops?scope=own" : "/crops") : null, revision),
     types = useResource<CropType[]>(
       auth.session && auth.profile ? "/catalog/crop-types" : null,
     );
@@ -175,11 +178,11 @@ function WorkspaceSession() {
       <div className="setup-card">
         <Brand dark />
         {auth.error ? <>
-          <h1>Tu cuenta está conectada. Falta preparar tu espacio.</h1>
+          <h1>No pudimos abrir tu espacio.</h1>
           <ErrorNotice message={auth.error} />
-          <p>No vuelvas a registrarte. Tu cuenta de autenticación ya existe; falta completar la configuración del perfil y de la base de datos.</p>
+          {failure && <ErrorNotice message={failure} />}
           <button className="button button-lime" disabled={busy} onClick={async () => { setBusy(true); try { await auth.refreshProfile(); } finally { setBusy(false); } }}>{busy ? "Comprobando…" : "Volver a comprobar"}</button>
-          <button className="button button-outline" onClick={() => void logout()}>Cerrar sesión</button>
+          <button className="button button-outline setup-sign-out" onClick={() => void logout()}>Cerrar sesión</button>
         </> : <Loading />}
       </div>
     </main>
@@ -327,33 +330,27 @@ function WorkspaceSession() {
         : post(`/crops/${selected.id}/plans`, body);
     }, "Borrador del plan guardado. Puedes solicitar su revisión.");
   }
-  return (
-    <div className="workspace farmer-workspace">
-      <aside className="workspace-sidebar">
+  const sections =
+    fieldSections.map((item) => (
+      <button
+        className={view === item.id ? "active" : ""}
+        onClick={() => {
+          setView(item.id);
+          setNotice("");
+        }}
+        key={item.id}
+        data-section={item.id}
+      >
+        <item.icon />
+        {item.title}
+      </button>
+    ));
+  const content = (
+    <>
+      {!embedded && <aside className="workspace-sidebar">
         <Brand dark />
         <p className="sidebar-title">MI CAMPO</p>
-        <nav>
-          {menus.map((item) => (
-            <button
-              className={view === item.id ? "active" : ""}
-              onClick={() => {
-                setView(item.id);
-                setNotice("");
-              }}
-              key={item.id}
-              data-section={item.id}
-            >
-              <item.icon />
-              {item.title}
-            </button>
-          ))}
-          {auth.profile && auth.profile.role !== "farmer" && (
-            <Link href="/panel">
-              <Settings2 />
-              Panel profesional
-            </Link>
-          )}
-        </nav>
+        <nav>{sections}</nav>
         <div className="sidebar-bottom">
           <div className="sidebar-user">
             <span className="avatar">
@@ -374,13 +371,13 @@ function WorkspaceSession() {
             Cerrar sesión
           </button>
         </div>
-      </aside>
+      </aside>}
       <main className="workspace-main">
         <header className="workspace-topbar">
           <div>
             <span className="breadcrumb">
               Mi campo <span style={{ opacity: 0.4, padding: "0 9px" }}>/</span>{" "}
-              {menus.find((m) => m.id === view)?.title || "Notificaciones"}
+              {fieldSections.find((m) => m.id === view)?.title || "Notificaciones"}
             </span>
           </div>
           <div>
@@ -1347,8 +1344,8 @@ function WorkspaceSession() {
           )}
         </div>
       </main>
-      <nav className="mobile-workspace-nav" aria-label="Navegación móvil">
-        {menus
+      {!embedded && <nav className="mobile-workspace-nav" aria-label="Navegación móvil">
+        {fieldSections
           .filter((m) =>
             ["home", "crops", "tasks", "reports", "profile"].includes(m.id),
           )
@@ -1362,7 +1359,7 @@ function WorkspaceSession() {
               {item.title}
             </button>
           ))}
-      </nav>
+      </nav>}
       {modal && (
         <Modal
           title={modalTitle(modal)}
@@ -1855,6 +1852,11 @@ function WorkspaceSession() {
           )}
         </Modal>
       )}
+    </>
+  );
+  return (
+    <div className={embedded ? "workspace-main farmer-workspace" : "workspace farmer-workspace"}>
+      {content}
     </div>
   );
 }

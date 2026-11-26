@@ -51,3 +51,8 @@
 .farmer-workspace .alert-info { background: #202020; border-color: #444; color: #ddd; }
 .farmer-workspace .alert-success { background: #171d0d; color: var(--lime); border-color: #526d24; }
 .farmer-workspace .mobile-workspace-nav { background: #101010; border-color: #383838; }
+
+.setup-card .setup-sign-out {
+  color: inherit;
+  margin-inline-start: 0.5rem;
+}

@@ -311,3 +311,38 @@ export function FormActions({
     </div>
   );
 }
+
+export type WorkspaceModule = "field" | "manage";
+
+export function WorkspaceModules({
+  active,
+  field,
+  manage,
+}: {
+  active: WorkspaceModule;
+  field: ReactNode;
+  manage: ReactNode;
+}) {
+  const [expanded, setExpanded] = useState({ field: active === "field", manage: active === "manage" });
+  return (
+    <nav className="sidebar-modules" aria-label="Módulos del espacio de trabajo">
+      {([
+        ["field", "Mi campo", field],
+        ["manage", "Gestionar", manage],
+      ] as const).map(([module, title, sections]) => (
+        <div className="sidebar-module" key={module}>
+          <button
+            type="button"
+            className={active === module ? "active" : ""}
+            aria-expanded={expanded[module]}
+            onClick={() => setExpanded((current) => ({ ...current, [module]: !current[module] }))}
+          >
+            {title}
+            <span className="sidebar-module-chevron" aria-hidden="true" />
+          </button>
+          {expanded[module] && <div className="sidebar-module-sections">{sections}</div>}
+        </div>
+      ))}
+    </nav>
+  );
+}

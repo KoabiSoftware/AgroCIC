@@ -44,8 +44,10 @@ export class DomainService {
   if(crop.owner_id!==ctx.user.id || crop.archived_at) throw new ForbiddenException('El cultivo debe ser tuyo y estar activo.');
   return crop;
  }
- async crops(ctx:AuthRequest) {
-  return unwrap(await ctx.db.from('crops').select('*,crop_type:crop_types(*)').is('archived_at',null).order('created_at',{ascending:false}).limit(500));
+ async crops(ctx:AuthRequest,ownOnly=false) {
+  const query=ctx.db.from('crops').select('*,crop_type:crop_types(*)').is('archived_at',null);
+  if(ownOnly) query.eq('owner_id',ctx.user.id);
+  return unwrap(await query.order('created_at',{ascending:false}).limit(500));
  }
   async createCrop(ctx:AuthRequest,dto:CreateCropDto) {
    if((dto.latitude==null)!==(dto.longitude==null)) throw new BadRequestException('Latitud y longitud deben guardarse juntas.');

@@ -74,9 +74,11 @@ const modes: Record<
 
 export function AuthForm({ mode }: { mode: string }) {
   const { scope } = useAuth();
-  return <AuthFormSession key={scope.epoch} mode={mode} />;
+  return <AuthFormSession key={`${scope.epoch}:${mode}`} mode={mode} />;
 }
-function AuthFormSession({ mode }: { mode: string }) {
+function AuthFormSession({ mode: initialMode }: { mode: string }) {
+  const [mode, setMode] = useState(initialMode);
+  const isAccessMode = mode === "ingresar" || mode === "registro";
   const { changePassword } = useApi();
   const config = modes[mode] ?? modes.ingresar;
   const router = useRouter();
@@ -93,6 +95,14 @@ function AuthFormSession({ mode }: { mode: string }) {
     if (session && (mode === "ingresar" || mode === "registro"))
       router.replace(destination);
   }, [session, mode, destination, router]);
+  function switchMode(nextMode: "ingresar" | "registro") {
+    if (mode === nextMode) return;
+    setError("");
+    setSuccess("");
+    setShowPassword(false);
+    setMode(nextMode);
+  }
+
   if (!configured) return <SetupNotice />;
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -114,7 +124,7 @@ function AuthFormSession({ mode }: { mode: string }) {
           },
         });
         if (error) throw error;
-        if (result.session) router.replace("/app");
+        if (result.session) router.replace(destination);
         else
           setSuccess(
             "Revisa tu correo y confirma tu cuenta para poder ingresar. Si ya tenías una cuenta, puedes iniciar sesión o recuperar tu acceso.",
@@ -177,11 +187,11 @@ function AuthFormSession({ mode }: { mode: string }) {
       </aside>
       <section className="auth-main" aria-labelledby="auth-title">
         <div className="auth-box">
-          {(mode === "ingresar" || mode === "registro") && (
-            <nav className="auth-tabs" aria-label="Opciones de acceso">
-              <Link href={destination === "/panel" ? "/auth/ingresar?next=/panel" : "/auth/ingresar"} aria-current={mode === "ingresar" ? "page" : undefined}>Iniciar sesión</Link>
-              <Link href="/auth/registro" aria-current={mode === "registro" ? "page" : undefined}>Crear cuenta</Link>
-            </nav>
+          {isAccessMode && (
+            <div className="auth-tabs" role="group" aria-label="Opciones de acceso">
+              <button type="button" disabled={busy} aria-pressed={mode === "ingresar"} onClick={() => switchMode("ingresar")}>Iniciar sesión</button>
+              <button type="button" disabled={busy} aria-pressed={mode === "registro"} onClick={() => switchMode("registro")}>Crear cuenta</button>
+            </div>
           )}
           <div className="kicker">
             <span />
@@ -211,7 +221,7 @@ function AuthFormSession({ mode }: { mode: string }) {
               </span>
             </div>
           )}
-          <form className="form-stack" onSubmit={submit} aria-busy={busy}>
+          <form key={mode} className="form-stack" onSubmit={submit} aria-busy={busy}>
             {mode === "registro" && (
               <label className="field">
                 Nombre completo
@@ -301,19 +311,11 @@ function AuthFormSession({ mode }: { mode: string }) {
               {!busy && <ArrowUpRight size={17} />}
             </button>
           </form>
-          <p className="form-footer">
-            {mode === "ingresar" ? (
-              <>
-                ¿Aún no tienes cuenta?{" "}
-                <Link href="/auth/registro">Comenzar</Link>
-              </>
-            ) : (
-              <>
-                ¿Ya tienes cuenta?{" "}
-                <Link href="/auth/ingresar">Iniciar sesión</Link>
-              </>
-            )}
-          </p>
+          {!isAccessMode && (
+            <p className="form-footer">
+              <Link href="/auth/ingresar">Volver a iniciar sesión</Link>
+            </p>
+          )}
         </div>
       </section>
         </div>

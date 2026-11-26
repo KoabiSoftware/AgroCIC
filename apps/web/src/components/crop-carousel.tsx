@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, ArrowUpRight, Leaf, Pause, Play, Plus } from "lucide-react";
+import { ArrowLeft, ArrowRight, ArrowUpRight, Leaf, Pause, Play } from "lucide-react";
 
 type Crop = { name: string; image: string; detail: string };
 
@@ -13,7 +13,7 @@ export function CropCarousel({ crops }: { crops: readonly Crop[] }) {
   const current = useRef(0);
   const [page, setPage] = useState(0);
   const [paused, setPaused] = useState(false);
-  const count = crops.length + 1;
+  const count = crops.length;
 
   useEffect(() => {
     const element = viewport.current;
@@ -151,19 +151,13 @@ export function CropCarousel({ crops }: { crops: readonly Crop[] }) {
                 </div>
               </Link>
             ))}
-            <Link href="/auth/registro" className="crop-card add-crop" tabIndex={copy !== 1 ? -1 : undefined} draggable={false}>
-              <div className="add-circle"><Plus size={26} /></div>
-              <h3>Lo que venga<br />después.</h3>
-              <p>Tu próximo cultivo también<br />tiene un lugar aquí.</p>
-              <span>Agregar cultivo <ArrowUpRight size={16} /></span>
-            </Link>
           </div>
         ))}
       </div>
       <div className="carousel-controls">
         <div className="carousel-dots" aria-label="Elegir cultivo">
           {Array.from({ length: count }, (_, index) => (
-            <button type="button" key={index} className={page === index ? "active" : ""} aria-label={index < crops.length ? `Ver ${crops[index].name}` : "Ver otros cultivos"} aria-pressed={page === index} aria-controls="crop-track" onClick={() => navigate(0, index)} />
+            <button type="button" key={index} className={page === index ? "active" : ""} aria-label={`Ver ${crops[index].name}`} aria-pressed={page === index} aria-controls="crop-track" onClick={() => navigate(0, index)} />
           ))}
         </div>
         <button type="button" className="carousel-pause" onClick={() => setPaused(!paused)} aria-label={paused ? "Reanudar movimiento de cultivos" : "Pausar movimiento de cultivos"} aria-pressed={paused}>

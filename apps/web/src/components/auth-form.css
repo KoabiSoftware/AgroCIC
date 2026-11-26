@@ -97,7 +97,10 @@
   background: #f3f5ed;
   margin-bottom: 25px;
 }
-.auth-compact .auth-tabs a {
+.auth-compact .auth-tabs button {
+  border: 0;
+  background: transparent;
+  cursor: pointer;
   text-align: center;
   padding: 9px 7px;
   border-radius: 7px;
@@ -106,8 +109,8 @@
   color: #65735c;
   transition: background 220ms, box-shadow 220ms, color 220ms;
 }
-.auth-compact .auth-tabs a[aria-current] { background: #fffefa; color: var(--forest); box-shadow: 0 2px 5px #233d1e0d; }
-.auth-compact .auth-tabs a:hover { color: var(--orange-hover); }
+.auth-compact .auth-tabs button[aria-pressed="true"] { background: #fffefa; color: var(--forest); box-shadow: 0 2px 5px #233d1e0d; }
+.auth-compact .auth-tabs button:hover { color: var(--orange-hover); }
 .auth-compact .auth-box > .kicker { font-size: 8px; letter-spacing: 1.5px; margin-bottom: 10px; }
 .auth-compact .auth-box h1 { font-size: 28px; line-height: 1.13; letter-spacing: -1.1px; margin-bottom: 10px; text-wrap: balance; }
 .auth-compact .auth-box > p:not(.form-footer) { font-size: 12px; line-height: 1.7; margin-bottom: 22px; }

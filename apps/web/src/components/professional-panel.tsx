@@ -10,7 +10,6 @@ import {
   BookOpen,
   SlidersHorizontal,
   LogOut,
-  LayoutDashboard,
   Plus,
   CheckCircle2,
   ChevronRight,
@@ -24,6 +23,7 @@ import {
 } from "lucide-react";
 import { Brand } from "./brand";
 import { useAuth, useApi } from "./auth-provider";
+import Workspace, { fieldSections } from "./workspace";
 import { SetupNotice } from "./auth-form";
 import { Row, Crop, CropType, date, label } from "@/lib/types";
 import {
@@ -38,6 +38,8 @@ import {
   Textarea,
   options,
   FormActions,
+  WorkspaceModules,
+  type WorkspaceModule,
 } from "./workspace-ui";
 
 const entries = [
@@ -60,11 +62,14 @@ const entries = [
   },
 ];
 type Edit = { kind: string; row?: Row };
-export default function ProfessionalPanel() {
-  const { scope } = useAuth();
-  return <ProfessionalPanelSession key={scope.epoch} />;
+export default function ProfessionalPanel({ initialModule = "manage" }: { initialModule?: WorkspaceModule }) {
+  const { scope, profile } = useAuth();
+  if (initialModule === "field" && (!profile || profile.role === "farmer")) return <Workspace />;
+  return <ProfessionalPanelSession key={scope.epoch} initialModule={initialModule} />;
 }
-function ProfessionalPanelSession() {
+function ProfessionalPanelSession({ initialModule }: { initialModule: WorkspaceModule }) {
+  const [module, setModule] = useState(initialModule);
+  const [fieldView, setFieldView] = useState("home");
   const { api, post, patch } = useApi();
   const auth = useAuth(),
     router = useRouter();
@@ -77,33 +82,34 @@ function ProfessionalPanelSession() {
   const authorized =
       !!auth.session && !!auth.profile && auth.profile.role !== "farmer",
     admin = auth.profile?.role === "admin";
+  const managing = authorized && module === "manage";
   const reports = useResource<Row[]>(
-      authorized ? "/agronomy/reports" : null,
+      managing ? "/agronomy/reports" : null,
       revision,
     ),
-    plans = useResource<Row[]>(authorized ? "/agronomy/plans" : null, revision),
+    plans = useResource<Row[]>(managing ? "/agronomy/plans" : null, revision),
     users = useResource<Row[]>(
-      authorized && admin ? "/admin/users" : null,
+      managing && admin ? "/admin/users" : null,
       revision,
     ),
     crops = useResource<Crop[]>(
-      authorized && admin ? "/crops" : null,
+      managing && admin ? "/crops" : null,
       revision,
     ),
     types = useResource<CropType[]>(
-      authorized ? (admin ? "/admin/crop-types" : "/catalog/crop-types") : null,
+      managing ? (admin ? "/admin/crop-types" : "/catalog/crop-types") : null,
       revision,
     ),
     assignments = useResource<Row[]>(
-      authorized && admin ? "/admin/assignments" : null,
+      managing && admin ? "/admin/assignments" : null,
       revision,
     ),
     courses = useResource<Row[]>(
-      authorized && admin ? "/admin/courses" : null,
+      managing && admin ? "/admin/courses" : null,
       revision,
     ),
     rules = useResource<Row[]>(
-      authorized && admin ? "/admin/rules" : null,
+      managing && admin ? "/admin/rules" : null,
       revision,
     );
   const close = useCallback(() => setEdit(null), []);
@@ -302,29 +308,43 @@ function ProfessionalPanelSession() {
       );
     }
   }
+  const sections =
+    entries
+      .filter((m) => !m.admin || admin)
+      .map((m) => (
+        <button
+          className={module === "manage" && view === m.id ? "active" : ""}
+          aria-current={module === "manage" && view === m.id ? "true" : undefined}
+          key={m.id}
+          onClick={() => {
+            setView(m.id);
+            setModule("manage");
+          }}
+        >
+          <m.icon />
+          {m.title}
+        </button>
+      ));
+  const fieldNavigation = fieldSections.map((section) => (
+    <button
+      key={section.id}
+      type="button"
+      className={module === "field" && fieldView === section.id ? "active" : ""}
+      aria-current={module === "field" && fieldView === section.id ? "true" : undefined}
+      onClick={() => {
+        setFieldView(section.id);
+        setModule("field");
+      }}
+    >
+      <section.icon />
+      {section.title}
+    </button>
+  ));
   return (
     <div className="workspace panel-layout">
       <aside className="workspace-sidebar">
         <Brand dark />
-        <p className="sidebar-title">PANEL PROFESIONAL</p>
-        <nav>
-          {entries
-            .filter((m) => !m.admin || admin)
-            .map((m) => (
-              <button
-                className={view === m.id ? "active" : ""}
-                key={m.id}
-                onClick={() => setView(m.id)}
-              >
-                <m.icon />
-                {m.title}
-              </button>
-            ))}
-          <Link href="/app">
-            <LayoutDashboard />
-            Ir a Mi campo
-          </Link>
-        </nav>
+        <WorkspaceModules active={module} field={fieldNavigation} manage={sections} />
         <div className="sidebar-bottom">
           <div className="sidebar-user">
             <span className="avatar">
@@ -345,11 +365,18 @@ function ProfessionalPanelSession() {
           </button>
         </div>
       </aside>
+      <details className="mobile-module-menu">
+        <summary>Módulos</summary>
+        <WorkspaceModules active={module} field={fieldNavigation} manage={sections} />
+      </details>
+      {module === "field" ? (
+        <Workspace embedded={{ view: fieldView, onViewChange: setFieldView }} />
+      ) : (
       <main className="workspace-main">
         <header className="workspace-topbar">
           <div>
             <span className="breadcrumb">
-              Panel profesional / {currentMenu.title}
+              Gestionar / {currentMenu.title}
             </span>
           </div>
           <div>
@@ -357,9 +384,6 @@ function ProfessionalPanelSession() {
               <ShieldCheck size={12} />
               {label(auth.profile.role)}
             </span>
-            <Link className="button button-outline" href="/app">
-              Mi campo <ArrowUpRight size={14} />
-            </Link>
           </div>
         </header>
         <div className="workspace-body">
@@ -733,21 +757,8 @@ function ProfessionalPanelSession() {
           )}
         </div>
       </main>
-      <nav className="mobile-workspace-nav" aria-label="Panel profesional">
-        {entries
-          .filter((e) => !e.admin || admin)
-          .map((m) => (
-            <button
-              key={m.id}
-              className={view === m.id ? "active" : ""}
-              onClick={() => setView(m.id)}
-            >
-              <m.icon />
-              {m.title}
-            </button>
-          ))}
-      </nav>
-      {edit && (
+      )}
+      {module === "manage" && edit && (
         <Modal
           title={
             (
