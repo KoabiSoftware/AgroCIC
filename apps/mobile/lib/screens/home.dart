@@ -42,20 +42,86 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
+    if (state.profile.isEmpty && state.error != null) {
+      return Scaffold(
+        appBar: AppBar(title: const Brand(small: true)),
+        body: SafeArea(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 500),
+              child: ListView(
+                shrinkWrap: true,
+                padding: const EdgeInsets.all(24),
+                children: [
+                  const Icon(
+                    Icons.manage_accounts_outlined,
+                    size: 56,
+                    color: AgroColors.lime,
+                  ),
+                  const SizedBox(height: 22),
+                  Text(
+                    'No pudimos cargar tu espacio',
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.headlineMedium,
+                  ),
+                  gap,
+                  ErrorPanel(state.error!),
+                  gap,
+                  const Text(
+                    'No necesitas crear otra cuenta. Si falta el perfil o la base de datos, el administrador debe completar la instalación de AgroCIC.',
+                    style: TextStyle(color: AgroColors.muted),
+                  ),
+                  const SizedBox(height: 24),
+                  PrimaryButton(
+                    'Volver a comprobar',
+                    orange: true,
+                    onPressed: state.refresh,
+                  ),
+                  smallGap,
+                  TextButton(
+                    onPressed: () async {
+                      if (state.queue.count > 0 &&
+                          !await confirmAction(
+                            context,
+                            title: 'Registros pendientes',
+                            message:
+                                'Cerrar sesión elimina los registros locales que aún no se han sincronizado. ¿Quieres continuar?',
+                          )) {
+                        return;
+                      }
+                      await state.signOut();
+                    },
+                    child: const Text('Cerrar sesión'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     return Scaffold(
       appBar: AppBar(
         title: const Brand(small: true),
         actions: [
-          TextButton.icon(
-            onPressed: () => setState(() => tab = 2),
-            icon: const Icon(
-              Icons.eco_outlined,
-              size: 18,
-              color: AgroColors.orange,
-            ),
-            label: Text(
-              '${state.progress['points'] ?? 0} pts',
-              style: const TextStyle(color: AgroColors.orange),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: TextButton.icon(
+              onPressed: () => setState(() => tab = 2),
+              icon: const Icon(
+                Icons.eco_outlined,
+                size: 18,
+                color: AgroColors.orange,
+              ),
+              label: Text(
+                '${state.progress['points'] ?? 0} pts',
+                style: const TextStyle(color: AgroColors.orange),
+              ),
+              style: TextButton.styleFrom(
+                backgroundColor: AgroColors.orange.withValues(alpha: .14),
+                shape: const StadiumBorder(),
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+              ),
             ),
           ),
           IconButton(
@@ -131,7 +197,7 @@ class HomeTab extends StatefulWidget {
 }
 
 class _HomeTabState extends State<HomeTab> {
-  bool expanded = false;
+  bool expanded = true;
   @override
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
@@ -192,15 +258,29 @@ class _HomeTabState extends State<HomeTab> {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(18, 8, 18, 100),
         children: [
-          CropContext(onTap: () => setState(() => expanded = !expanded)),
           if (expanded) ...[
-            gap,
-            cropStrip(state),
-            TextButton(
-              onPressed: () => pushPage(context, const CropListPage()),
-              child: const Text('Ver todos mis cultivos'),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Mis cultivos',
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Contraer cultivos',
+                  onPressed: () => setState(() => expanded = false),
+                  icon: const Icon(
+                    Icons.keyboard_arrow_up,
+                    color: AgroColors.lime,
+                  ),
+                ),
+              ],
             ),
-          ],
+            smallGap,
+            cropStrip(state),
+          ] else
+            CropContext(onTap: () => setState(() => expanded = true)),
           if (state.error != null) ...[
             gap,
             ErrorPanel(state.error!, onRetry: state.refresh),
@@ -230,62 +310,56 @@ class _HomeTabState extends State<HomeTab> {
               height: 150,
             ),
           const SizedBox(height: 18),
-          Material(
-            color: AgroColors.lime,
-            borderRadius: BorderRadius.circular(19),
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              onTap: () => pushPage(context, const CropDetailsPage()),
-              child: Padding(
-                padding: const EdgeInsets.all(20),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+          LimePanel(
+            onTap: () => pushPage(context, const CropDetailsPage()),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Información del cultivo',
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                    color: AgroColors.background,
+                  ),
+                ),
+                smallGap,
+                Text(
+                  total > 0
+                      ? '$completed de $total datos registrados'
+                      : 'Añade los datos que conoces de tu parcela.',
+                  style: const TextStyle(color: AgroColors.background),
+                ),
+                if (missing.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  const Text(
+                    'Completa la ficha para dar más contexto.',
+                    style: TextStyle(
+                      color: AgroColors.background,
+                      fontSize: 13,
+                    ),
+                  ),
+                ],
+                gap,
+                Row(
                   children: [
-                    Text(
-                      'Información del cultivo',
-                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        color: AgroColors.background,
+                    Expanded(
+                      child: Text(
+                        missing.isEmpty && total > 0
+                            ? 'Ver mi ficha'
+                            : 'Completar ficha',
+                        style: const TextStyle(
+                          color: AgroColors.background,
+                          fontWeight: FontWeight.w800,
+                        ),
                       ),
                     ),
-                    smallGap,
-                    Text(
-                      total > 0
-                          ? '$completed de $total datos registrados'
-                          : 'Añade los datos que conoces de tu parcela.',
-                      style: const TextStyle(color: AgroColors.background),
-                    ),
-                    if (missing.isNotEmpty) ...[
-                      const SizedBox(height: 6),
-                      const Text(
-                        'Completa la ficha para dar más contexto.',
-                        style: TextStyle(
-                          color: AgroColors.background,
-                          fontSize: 13,
-                        ),
-                      ),
-                    ],
-                    gap,
-                    Row(
-                      children: [
-                        Text(
-                          missing.isEmpty && total > 0
-                              ? 'Ver mi ficha'
-                              : 'Completar ficha',
-                          style: const TextStyle(
-                            color: AgroColors.background,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                        const Spacer(),
-                        const Icon(
-                          Icons.arrow_forward,
-                          color: AgroColors.background,
-                        ),
-                      ],
+                    const SizedBox(width: 12),
+                    const Icon(
+                      Icons.arrow_forward,
+                      color: AgroColors.background,
                     ),
                   ],
                 ),
-              ),
+              ],
             ),
           ),
           const SectionTitle('¿Cómo está tu parcela hoy?'),
@@ -439,17 +513,17 @@ class _HomeTabState extends State<HomeTab> {
   }
 
   Widget cropStrip(AppState state) => SizedBox(
-    height: 104,
+    height: 136,
     child: ListView(
       scrollDirection: Axis.horizontal,
       children: [
         for (final item in state.crops)
           Padding(
-            padding: const EdgeInsets.only(right: 17),
+            padding: const EdgeInsets.only(right: 12),
             child: InkWell(
               onTap: () => state.selectCrop(item['id'] as String),
               child: SizedBox(
-                width: 80,
+                width: 76,
                 child: Column(
                   children: [
                     Container(
@@ -460,26 +534,39 @@ class _HomeTabState extends State<HomeTab> {
                           color:
                               item['id'] == state.selectedCropId
                                   ? AgroColors.lime
-                                  : AgroColors.border,
+                                  : Colors.transparent,
                           width: 2,
                         ),
                       ),
                       child: ClipOval(
                         child: Image.asset(
                           'assets/images/${cropImage(item)}',
-                          width: 60,
-                          height: 60,
+                          width: 62,
+                          height: 62,
                           fit: BoxFit.cover,
                         ),
                       ),
                     ),
                     smallGap,
                     Text(
-                      stringOf(item['name']),
+                      stringOf(asJson(item['crop_type'])['name'], 'Cultivo'),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 12),
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
+                    if (item['id'] == state.selectedCropId)
+                      Text(
+                        stringOf(item['name']),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: AgroColors.muted,
+                        ),
+                      ),
                   ],
                 ),
               ),
@@ -491,10 +578,18 @@ class _HomeTabState extends State<HomeTab> {
             width: 76,
             child: Column(
               children: [
-                CircleAvatar(
-                  radius: 34,
-                  backgroundColor: AgroColors.elevated,
-                  child: Icon(Icons.add, color: AgroColors.lime, size: 30),
+                SizedBox(
+                  width: 72,
+                  height: 72,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.fromBorderSide(
+                        BorderSide(color: AgroColors.lime, width: 1.5),
+                      ),
+                    ),
+                    child: Icon(Icons.add, color: AgroColors.lime, size: 32),
+                  ),
                 ),
                 smallGap,
                 Text('Agregar', style: TextStyle(fontSize: 12)),
@@ -576,28 +671,38 @@ class HomeActionCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                title,
-                style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              if (subtitle != null) ...[
-                const SizedBox(height: 6),
+              if (image == null) ...[
                 Text(
-                  subtitle!,
-                  style: const TextStyle(color: AgroColors.muted, fontSize: 12),
+                  title,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
+                const SizedBox(height: 5),
               ],
-              const SizedBox(height: 8),
-              const Align(
-                alignment: Alignment.centerRight,
-                child: Icon(
-                  Icons.arrow_forward,
-                  color: AgroColors.orange,
-                  size: 20,
-                ),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Expanded(
+                    child: Text(
+                      image == null ? subtitle ?? '' : title,
+                      style: TextStyle(
+                        color:
+                            image == null ? AgroColors.muted : AgroColors.text,
+                        fontSize: image == null ? 12 : 16,
+                        fontWeight:
+                            image == null ? FontWeight.w400 : FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  const Icon(
+                    Icons.arrow_forward,
+                    color: AgroColors.orange,
+                    size: 20,
+                  ),
+                ],
               ),
             ],
           ),

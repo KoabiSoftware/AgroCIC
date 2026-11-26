@@ -98,17 +98,18 @@ class AppState extends ChangeNotifier {
     }
     notifyListeners();
     try {
+      final userProfile = await api.get('/me');
+      if (userId != id || _loadedUser != id || epoch != _refreshEpoch) return;
       final results = await Future.wait([
-        api.get('/me'),
         api.get('/crops'),
         api.get('/catalog/crop-types'),
         api.get('/progress'),
       ]);
       if (userId != id || _loadedUser != id || epoch != _refreshEpoch) return;
-      profile = asJson(results[0]);
-      crops = asList(results[1]);
-      cropTypes = asList(results[2]);
-      progress = asJson(results[3]);
+      profile = asJson(userProfile);
+      crops = asList(results[0]);
+      cropTypes = asList(results[1]);
+      progress = asJson(results[2]);
       if (!crops.any((item) => item['id'] == selectedCropId)) {
         selectedCropId = crops.isEmpty ? null : crops.first['id'] as String;
       }

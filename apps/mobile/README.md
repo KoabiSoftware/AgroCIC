@@ -25,7 +25,19 @@ flutter build apk --debug --dart-define-from-file=config/local.json
 flutter build web --dart-define-from-file=config/local.json
 ```
 
-El APK de desarrollo usa la firma de depuración de Android. La firma de distribución y la cuenta de Apple para publicar pertenecen al propietario; el proyecto no incluye claves privadas de firma. Las compilaciones release requieren API HTTPS. Android sólo permite HTTP sin cifrar en debug. iOS utiliza `Info-Debug.plist` únicamente para Debug y conserva restricciones ATS en Release.
+El APK de desarrollo usa la firma de depuración de Android. La firma de distribución y la cuenta de Apple para publicar pertenecen al propietario; el proyecto no incluye claves privadas de firma. Las compilaciones release normales requieren API HTTPS y una firma de distribución configurada. iOS utiliza `Info-Debug.plist` únicamente para Debug y conserva restricciones ATS en Release.
+
+### Release para probar en el teléfono local
+
+Desde la raíz del monorepo:
+
+```powershell
+npm.cmd run build:mobile:local-release
+```
+
+Compila Dart en **release/AOT para ARM64** y firma con el certificado de desarrollo existente para actualizar la app instalada sin desinstalar ni borrar sus datos. **No es una firma para publicar en Play Store**. Genera en `.local/` (ignorado por Git) una excepción de red limitada al host privado de `API_BASE_URL`; el resto sigue exigiendo HTTPS. Rechaza APIs HTTP públicas y URLs con credenciales. Supabase sigue usando HTTPS.
+
+Salida: `apps/mobile/build/app/outputs/flutter-apk/app-release.apk`. Para instalar sobre la app existente, usa `adb install -r` y acepta la autorización del teléfono si aparece. Si el fabricante bloquea instalación USB, copia el APK a Descargas y ábrelo manualmente; no desinstales la app para actualizarla.
 
 ## Variables públicas
 
@@ -41,7 +53,7 @@ Registra el deep link anterior y el origen web de desarrollo en Supabase Auth �
 ## Flujos implementados
 
 - Bienvenida, inicio de sesión, registro con confirmación de correo, recuperación y actualización de contraseña.
-- Alta de cultivo en tres pasos: especie, datos de la parcela, ubicación opcional. GPS a petición del usuario, mapa OpenStreetMap con atribución y selección manual de coordenadas.
+- Alta de cultivo en tres pasos: especie, datos de la parcela, ubicación opcional. GPS a petición del usuario con búsqueda visible, movimiento animado del mapa, marcador pulsante, precisión aproximada y actualizaciones mientras esa pantalla está en primer plano. La edición manual o un toque en el mapa detienen el seguimiento para no sobrescribir el punto elegido. Mapa OpenStreetMap con atribución; no mide el área de la parcela ni solicita ubicación en segundo plano.
 - Múltiples cultivos independientes, selector expandido/compacto, edición de ficha/fotografía y archivo de cultivos.
 - Inicio con datos pendientes, acciones de observación, labores, ficha e historial. Los datos incompletos no se presentan como enfermedad ni como precisión.
 - Estado de parcela y cultivo, incidencia o visita sin novedades, cámara/galería, revisión previa, guardado, orientación basada en reglas, solicitud de revisión, seguimiento y respuesta profesional.

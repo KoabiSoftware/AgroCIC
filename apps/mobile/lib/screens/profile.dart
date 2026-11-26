@@ -32,49 +32,90 @@ class ProfileTab extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(20, 10, 20, 90),
         children: [
           const SectionTitle('Mi perfil'),
-          Center(
-            child: Container(
-              width: 88,
-              height: 88,
-              decoration: const BoxDecoration(
-                color: AgroColors.lime,
-                shape: BoxShape.circle,
-              ),
-              alignment: Alignment.center,
-              child:
-                  state.profile['avatar_path'] is String
-                      ? ClipOval(
-                        child: SignedPhoto(
+          Row(
+            children: [
+              Container(
+                width: 68,
+                height: 68,
+                clipBehavior: Clip.antiAlias,
+                decoration: BoxDecoration(
+                  color: AgroColors.lime,
+                  borderRadius: BorderRadius.circular(23),
+                ),
+                alignment: Alignment.center,
+                child:
+                    state.profile['avatar_path'] is String
+                        ? SignedPhoto(
                           state.profile['avatar_path'] as String,
                           key: ValueKey(state.profile['avatar_path']),
-                          height: 88,
+                          height: 68,
+                        )
+                        : Text(
+                          initials.isEmpty ? 'A' : initials,
+                          style: const TextStyle(
+                            color: AgroColors.background,
+                            fontSize: 28,
+                            fontWeight: FontWeight.w800,
+                          ),
                         ),
-                      )
-                      : Text(
-                        initials.isEmpty ? 'A' : initials,
-                        style: const TextStyle(
-                          color: AgroColors.background,
-                          fontSize: 30,
-                          fontWeight: FontWeight.w800,
-                        ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(name, style: Theme.of(context).textTheme.titleLarge),
+                    const SizedBox(height: 4),
+                    Text(switch (state.profile['role']) {
+                      'admin' => 'Administrador',
+                      'agronomist' => 'Agrónomo',
+                      _ => 'Agricultor',
+                    }, style: const TextStyle(color: AgroColors.muted)),
+                  ],
+                ),
+              ),
+              TextButton(
+                onPressed: () => pushPage(context, const EditProfilePage()),
+                child: const Text('Editar', style: TextStyle(fontSize: 12)),
+              ),
+            ],
+          ),
+          const SizedBox(height: 22),
+          Surface(
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${state.crops.length} cultivos',
+                        style: Theme.of(context).textTheme.titleLarge,
                       ),
+                      smallGap,
+                      const Text(
+                        'Cada uno con su propia historia.',
+                        style: TextStyle(color: AgroColors.muted, fontSize: 12),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                for (final crop in state.crops.take(3))
+                  Padding(
+                    padding: const EdgeInsets.only(left: 5),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(10),
+                      child: Image.asset(
+                        'assets/images/${cropImage(crop)}',
+                        width: 38,
+                        height: 52,
+                        fit: BoxFit.cover,
+                      ),
+                    ),
+                  ),
+              ],
             ),
-          ),
-          gap,
-          Text(
-            name,
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.headlineMedium,
-          ),
-          smallGap,
-          Text(
-            state.client.auth.currentUser?.email ?? '',
-            textAlign: TextAlign.center,
-            style: const TextStyle(color: AgroColors.muted),
-          ),
-          gap,
-          Center(
-            child: StatusPill('${state.crops.length} cultivos en tu cuenta'),
           ),
           const SizedBox(height: 24),
           ActionRow(

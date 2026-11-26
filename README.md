@@ -73,7 +73,7 @@ Con Supabase CLI 3, `--remote` selecciona el proyecto alojado vinculado; sin ese
 
 Las migraciones crean las tablas, restricciones, funciones, permisos, bucket privado y catálogos iniciales. El catálogo y las lecciones iniciales vienen en la segunda migración; no hace falta crear registros manualmente.
 
-Alternativa: abre el SQL Editor de tu proyecto y ejecuta, en orden, los dos archivos de `supabase/migrations/`. También se incluye `supabase/bootstrap.sql` con ambos concatenados para instalar una base nueva. Utiliza **una sola** de estas rutas. El bootstrap no es un script para reiniciar datos y no debe ejecutarse repetidamente sobre una instalación existente.
+Alternativa: abre el SQL Editor de tu proyecto y ejecuta, en orden, los cuatro archivos de `supabase/migrations/`. También se incluye `supabase/bootstrap.sql` con las cuatro migraciones para instalar una base nueva, incluidas las cuentas registradas antes de crear las tablas. Utiliza **una sola** de estas rutas. El bootstrap no es un script para reiniciar datos y no debe ejecutarse repetidamente sobre una instalación existente.
 
 ### 3. Configurar Supabase Auth
 
@@ -85,6 +85,8 @@ En **Authentication → URL Configuration**:
 - Al publicar, añade las direcciones HTTPS definitivas y actualiza la configuración local.
 
 Activa correo y contraseña. La interfaz contempla confirmación de correo y recuperación de contraseña. Configura SMTP en Supabase para enviar correos a usuarios reales fuera de las limitaciones del servicio de prueba. Esta versión no requiere Google OAuth.
+
+Si un correo móvil abre `localhost` o una cuenta ya creada no carga su perfil, consulta **[docs/AUTH_TROUBLESHOOTING.md](docs/AUTH_TROUBLESHOOTING.md)**. No hace falta registrar otra cuenta ni desactivar la confirmación del correo.
 
 ### 4. Ejecutar web y API
 
@@ -144,6 +146,8 @@ where id = (
 ```
 
 Actualiza la sesión y abre `/panel`. Desde allí puedes asignar roles y vincular agrónomos a cultivos. Un registro nuevo recibe siempre `farmer`; el cliente no puede elegir su rol. El sistema impide quitar o eliminar al último administrador mediante sus operaciones normales.
+
+Para un proyecto de pruebas, `npm run setup:test-users -- --confirm` permite crear cuentas confirmadas de agricultor, agrónomo y administrador, con contraseñas aleatorias y verificación real de acceso. Requiere las migraciones y una clave de backend local; consulta **[docs/TEST_ACCOUNTS.md](docs/TEST_ACCOUNTS.md)**. No crea cuentas con la clave pública ni guarda contraseñas en Git.
 
 ## Organización
 

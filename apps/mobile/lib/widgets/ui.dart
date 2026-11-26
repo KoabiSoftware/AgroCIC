@@ -85,9 +85,25 @@ class AgroPage extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      title,
-                      style: Theme.of(context).textTheme.headlineMedium,
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          width: 4,
+                          height: 26,
+                          margin: const EdgeInsets.only(right: 12, top: 4),
+                          decoration: BoxDecoration(
+                            color: AgroColors.lime,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                        ),
+                        Expanded(
+                          child: Text(
+                            title,
+                            style: Theme.of(context).textTheme.headlineMedium,
+                          ),
+                        ),
+                      ],
                     ),
                     if (subtitle != null) ...[
                       smallGap,
@@ -128,10 +144,108 @@ class Surface extends StatelessWidget {
       side: const BorderSide(color: AgroColors.border),
     ),
     clipBehavior: Clip.antiAlias,
-    child: InkWell(
-      onTap: onTap,
-      child: Padding(padding: padding, child: child),
+    child: Ink(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            color ?? AgroColors.surface,
+            Color.lerp(color ?? AgroColors.surface, Colors.black, .14)!,
+          ],
+        ),
+      ),
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(padding: padding, child: child),
+      ),
     ),
+  );
+}
+
+class LimePanel extends StatelessWidget {
+  const LimePanel({super.key, required this.child, this.onTap});
+  final Widget child;
+  final VoidCallback? onTap;
+  @override
+  Widget build(BuildContext context) => ClipRRect(
+    borderRadius: BorderRadius.circular(20),
+    child: Material(
+      color: AgroColors.lime,
+      child: Ink(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            colors: [Color(0xFFC6FB51), AgroColors.lime],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
+        ),
+        child: InkWell(
+          onTap: onTap,
+          child: CustomPaint(
+            painter: const ContourPainter(),
+            child: Padding(padding: const EdgeInsets.all(20), child: child),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+class ContourPainter extends CustomPainter {
+  const ContourPainter();
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint =
+        Paint()
+          ..color = AgroColors.background.withValues(alpha: .12)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = .8;
+    for (var i = 0; i < 9; i++) {
+      final shift = i * 14.0;
+      final path =
+          Path()
+            ..moveTo(size.width * .43 + shift, size.height + 20)
+            ..cubicTo(
+              size.width * .78 + shift,
+              size.height * .93,
+              size.width * .63 + shift,
+              size.height * .48,
+              size.width + 24,
+              size.height * .4 - shift,
+            );
+      canvas.drawPath(path, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant ContourPainter oldDelegate) => false;
+}
+
+class FieldMedal extends StatelessWidget {
+  const FieldMedal({super.key, this.size = 84});
+  final double size;
+  @override
+  Widget build(BuildContext context) => Container(
+    width: size,
+    height: size,
+    decoration: BoxDecoration(
+      shape: BoxShape.circle,
+      gradient: const LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [Color(0xFF303030), Color(0xFF101010)],
+      ),
+      border: Border.all(color: const Color(0xFFEAC56C), width: 4),
+      boxShadow: [
+        BoxShadow(
+          color: Colors.black.withValues(alpha: .18),
+          blurRadius: 12,
+          offset: const Offset(0, 4),
+        ),
+      ],
+    ),
+    child: Icon(Icons.spa_outlined, size: size * .53, color: AgroColors.lime),
   );
 }
 
@@ -192,7 +306,7 @@ class PrimaryButton extends StatelessWidget {
     super.key,
     required this.onPressed,
     this.busy = false,
-    this.orange = false,
+    this.orange = true,
     this.icon,
   });
   final String label;
@@ -283,7 +397,7 @@ class ActionRow extends StatelessWidget {
         trailing ??
             Icon(
               Icons.arrow_forward_rounded,
-              color: orange ? AgroColors.orange : AgroColors.lime,
+              color: AgroColors.orange,
               size: 22,
             ),
       ],
@@ -460,14 +574,21 @@ Widget formField(
   int maxLines = 1,
   TextInputType? keyboardType,
   String? hint,
+  IconData? icon,
+  Iterable<String>? autofillHints,
   String? Function(String?)? validator,
 }) => Padding(
   padding: const EdgeInsets.only(bottom: 16),
   child: TextFormField(
     controller: controller,
+    autofillHints: autofillHints,
     maxLines: maxLines,
     keyboardType: keyboardType,
-    decoration: InputDecoration(labelText: label, hintText: hint),
+    decoration: InputDecoration(
+      labelText: label,
+      hintText: hint,
+      prefixIcon: icon == null ? null : Icon(icon, color: AgroColors.lime),
+    ),
     validator:
         validator ??
         (value) =>

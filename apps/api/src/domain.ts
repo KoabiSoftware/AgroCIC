@@ -47,10 +47,15 @@ export class DomainService {
  async crops(ctx:AuthRequest) {
   return unwrap(await ctx.db.from('crops').select('*,crop_type:crop_types(*)').is('archived_at',null).order('created_at',{ascending:false}).limit(500));
  }
- async createCrop(ctx:AuthRequest,dto:CreateCropDto) {
-  if((dto.latitude==null)!==(dto.longitude==null)) throw new BadRequestException('Latitud y longitud deben guardarse juntas.');
-  return unwrap(await ctx.db.from('crops').insert({...dto,owner_id:ctx.user.id}).select('*,crop_type:crop_types(*)').single());
- }
+  async createCrop(ctx:AuthRequest,dto:CreateCropDto) {
+   if((dto.latitude==null)!==(dto.longitude==null)) throw new BadRequestException('Latitud y longitud deben guardarse juntas.');
+   // Existing installations use a STABLE RLS helper that cannot see a row inserted
+   // by the same statement's RETURNING clause. Commit a minimal insert first,
+   // then read it through the same authenticated client and unchanged policies.
+   const id=randomUUID();
+   unwrap(await ctx.db.from('crops').insert({...dto,id,owner_id:ctx.user.id}));
+   return this.crop(ctx,id);
+  }
  async summary(ctx:AuthRequest,id:string) {
   const crop=await this.crop(ctx,id);
   const result=await Promise.all([

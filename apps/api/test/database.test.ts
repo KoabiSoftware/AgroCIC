@@ -1,12 +1,23 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
 const F1='a0000000-0000-4000-a000-000000000001',F2='a0000000-0000-4000-a000-000000000002',AGR='a0000000-0000-4000-a000-000000000003',ADMIN='a0000000-0000-4000-a000-000000000004',AGR2='a0000000-0000-4000-a000-000000000005';
 const C1='b0000000-0000-4000-a000-000000000001',C2='b0000000-0000-4000-a000-000000000002';
 const R1='c0000000-0000-4000-a000-000000000001',T1='d0000000-0000-4000-a000-000000000001',T2='d0000000-0000-4000-a000-000000000002',A1='e0000000-0000-4000-a000-000000000001',A2='e0000000-0000-4000-a000-000000000002',P1='f0000000-0000-4000-a000-000000000001';
 const TYPE='00000000-0000-4000-a000-000000000001';
+const LEGACY='a0000000-0000-4000-a000-000000000009';
+
+test('Transactional bootstrap includes every migration without drift',async()=>{
+ const bootstrap=(await readFile(resolve('../../supabase/bootstrap.sql'),'utf8')).replace(/\r\n/g,'\n');
+ for(const file of (await readdir(resolve('../../supabase/migrations'))).filter(f=>f.endsWith('.sql'))){
+  const migration=(await readFile(resolve('../../supabase/migrations',file),'utf8')).replace(/\r\n/g,'\n').trim();
+  assert.ok(bootstrap.includes(migration),`Bootstrap must include ${file}`);
+ }
+ assert.match(bootstrap,/\nbegin;\s*\n/i);
+ assert.match(bootstrap,/\ncommit;\s*$/i);
+});
 
 test('PostgreSQL migrations, tenant isolation, permissions and atomic workflows',async(t)=>{
  const db=new PGlite();
@@ -23,12 +34,56 @@ test('PostgreSQL migrations, tenant isolation, permissions and atomic workflows'
  alter table storage.objects enable row level security;grant select,insert,delete on storage.objects to authenticated;
  create function storage.foldername(name text) returns text[] language sql immutable as $$select string_to_array(regexp_replace(name,'/[^/]+$',''),'/')$$;
  grant execute on function storage.foldername(text) to authenticated;`);
- await db.exec(await readFile(resolve('../../supabase/migrations/202611100001_initial.sql'),'utf8'));
- await db.exec(await readFile(resolve('../../supabase/seed.sql'),'utf8'));
+  await db.query('insert into auth.users(id,raw_user_meta_data) values($1,$2)',[LEGACY,{full_name:'Existing grower',role:'admin'}]);
+  await db.exec(await readFile(resolve('../../supabase/migrations/202611100001_initial.sql'),'utf8'));
+  await db.exec(await readFile(resolve('../../supabase/seed.sql'),'utf8'));
+  const repair=await readFile(resolve('../../supabase/migrations/202611100003_existing_profiles.sql'),'utf8');
+  await db.exec(repair);
  for(const id of [F1,F2,AGR,ADMIN,AGR2])await db.query('insert into auth.users(id,raw_user_meta_data) values($1,$2)',[id,{full_name:'Test grower',role:'admin'}]);
  await db.query("update public.profiles set role='agronomist' where id=any($1::uuid[])",[[AGR,AGR2]]);await db.query("update public.profiles set role='admin' where id=$1",[ADMIN]);
  await asUser(F1,()=>db.query('insert into crops(id,owner_id,crop_type_id,name) values($1,$2,$3,$4)',[C1,F1,TYPE,'Parcela propia']));
- await asUser(F2,()=>db.query('insert into crops(id,owner_id,crop_type_id,name) values($1,$2,$3,$4)',[C2,F2,TYPE,'Parcela ajena']));
+  await asUser(F2,()=>db.query('insert into crops(id,owner_id,crop_type_id,name) values($1,$2,$3,$4)',[C2,F2,TYPE,'Parcela ajena']));
+  await t.test('Existing Auth accounts receive a farmer profile and repair preserves professional roles',async()=>{
+   const legacy=await scalar('select full_name,role from profiles where id=$1',[LEGACY]);assert.equal(legacy.full_name,'Existing grower');assert.equal(legacy.role,'farmer');
+   await asUser(LEGACY,()=>db.query('select ensure_my_profile()'));
+   await asUser(LEGACY,()=>db.query('select ensure_my_profile()'));
+   assert.equal((await scalar('select count(*)::int n from profiles where id=$1',[LEGACY])).n,1);
+   await db.exec(repair);
+   assert.equal((await scalar('select role from profiles where id=$1',[ADMIN])).role,'admin');
+   assert.equal((await scalar('select role from profiles where id=$1',[AGR])).role,'agronomist');
+  });
+  await t.test('An authenticated legacy user can actually insert a missing self-profile under RLS',async()=>{
+   await db.query('delete from public.profiles where id=$1',[LEGACY]);
+   const repaired=await asUser(LEGACY,()=>db.query<{id:string,role:string,full_name:string}>('select * from ensure_my_profile()'));
+   assert.equal(repaired.rows[0].id,LEGACY);
+   assert.equal(repaired.rows[0].role,'farmer');
+   assert.equal(repaired.rows[0].full_name,'Existing grower');
+   assert.equal((await scalar('select count(*)::int n from profiles where id=$1',[LEGACY])).n,1);
+  });
+   await t.test('Crop creation reads the owner row after a minimal insert under the installed RLS',async()=>{
+    const id='b0000000-0000-4000-a000-000000000009';
+    // Reproduce the legacy policy's INSERT ... RETURNING visibility limitation.
+    await rejectsAs(LEGACY,'insert into crops(id,owner_id,crop_type_id,name) values($1,$2,$3,$4) returning id',[id,LEGACY,TYPE,'New owner crop'],'42501');
+    await asUser(LEGACY,()=>db.query('insert into crops(id,owner_id,crop_type_id,name) values($1,$2,$3,$4)',[id,LEGACY,TYPE,'New owner crop']));
+    const result=await asUser(LEGACY,()=>db.query<{id:string}>('select id from crops where id=$1',[id]));
+    assert.equal(result.rows[0].id,id);
+    const foreign=await asUser(F1,()=>db.query('select id from crops where id=$1',[id]));
+    assert.equal(foreign.rows.length,0);
+   });
+   await db.exec(await readFile(resolve('../../supabase/migrations/202611100004_crop_owner_visibility.sql'),'utf8'));
+   await t.test('Owner policy supports PostgREST returning a new crop with manual coordinates',async()=>{
+    const id='b0000000-0000-4000-a000-000000000010';
+    const result=await asUser(LEGACY,()=>db.query<{id:string,latitude:number,longitude:number}>('with created as (insert into crops(id,owner_id,crop_type_id,name,latitude,longitude) values($1,$2,$3,$4,$5,$6) returning *) select id,latitude,longitude from created',[id,LEGACY,TYPE,'Manual location',-8.136948,-79.045258]));
+    assert.equal(result.rows[0].id,id);assert.equal(result.rows[0].latitude,-8.136948);assert.equal(result.rows[0].longitude,-79.045258);
+    const other=await asUser(F1,()=>db.query('select id from crops where id=$1',[id]));assert.equal(other.rows.length,0);
+    await rejectsAs(F1,'insert into crops(owner_id,crop_type_id,name) values($1,$2,$3) returning *',[LEGACY,TYPE,'Foreign attempt'],'42501');
+   });
+  await t.test('Self-profile repair cannot impersonate another user or choose a privileged role',async()=>{
+   const result=await asUser(F1,()=>db.query<{id:string,role:string}>('select (ensure_my_profile()).id,(ensure_my_profile()).role'));assert.equal(result.rows[0].id,F1);assert.equal(result.rows[0].role,'farmer');
+   await rejectsAs(F1,'select ensure_my_profile($1)',[ADMIN],'42883');
+   await rejectsAs('a0000000-0000-4000-a000-000000000099','select ensure_my_profile()',[],'42501');
+   await db.exec('begin;set local role anon;');try{await assert.rejects(db.query('select ensure_my_profile()'),(e:any)=>e.code==='42501');}finally{await db.exec('rollback');}
+  });
  await t.test('Auth metadata cannot promote a farmer, and profile column grants prevent self promotion',async()=>{
   assert.equal((await scalar('select role from profiles where id=$1',[F1])).role,'farmer');
   await rejectsAs(F1,"update profiles set role='admin' where id=$1",[F1],'42501');

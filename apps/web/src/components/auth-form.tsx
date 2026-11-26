@@ -9,10 +9,14 @@ import {
   AlertCircle,
   Eye,
   EyeOff,
+  Leaf,
+  ShieldCheck,
 } from "lucide-react";
 import { Brand } from "./brand";
 import { configured, supabase } from "@/lib/supabase";
 import { useAuth, useApi } from "./auth-provider";
+import { authErrorMessage } from "@/lib/auth-errors";
+import "./auth-form.css";
 
 export function SetupNotice() {
   return (
@@ -46,8 +50,8 @@ const modes: Record<
   { title: string; subtitle: string; button: string }
 > = {
   ingresar: {
-    title: "Qué bueno tenerte aquí.",
-    subtitle: "Ingresa a tu cuenta y continúa cuidando tus cultivos.",
+    title: "Tu campo te espera.",
+    subtitle: "Inicia sesión y continúa donde lo dejaste.",
     button: "Iniciar sesión",
   },
   registro: {
@@ -138,51 +142,52 @@ function AuthFormSession({ mode }: { mode: string }) {
         router.replace(destination);
       }
     } catch (e) {
-      setError((e as Error).message);
+      setError(authErrorMessage(e));
     } finally {
       setBusy(false);
     }
   }
   return (
-    <main className="auth-layout">
+    <main className="auth-layout auth-compact auth-fullscreen">
+      <div className="auth-wrap">
+        <header className="auth-topbar">
+          <Brand />
+          <Link className="auth-back" href="/"><ArrowLeft size={14} />Volver al inicio</Link>
+        </header>
+        <div className="auth-shell">
       <aside className="auth-photo">
         <img
           src="/images/hero-farm.webp"
           alt="Paisaje de cultivos entre montañas"
         />
-        <Brand dark />
+        <span className="auth-photo-tag"><Leaf size={13} />CERCA DE TU CAMPO</span>
         <div>
-          <div className="eyebrow">INTELIGENCIA QUE CRECE CONTIGO</div>
-          <h1 style={{ marginTop: 20 }}>
-            Cada cultivo.
+          <h2>
+            Tu campo,
             <br />
-            <em>
-              Una nueva
-              <br />
-              perspectiva.
-            </em>
-          </h1>
+            <em>en perspectiva.</em>
+          </h2>
           <p>
-            El conocimiento de tu campo, las labores de cada día y tus próximas
-            decisiones. Todo en un mismo lugar.
+            Cada parcela, cada labor y cada próximo paso. Todo en tu propio espacio.
           </p>
           <div className="auth-photo-footer">
             Café · Cacao · Maíz · Y todo lo que cultivas
           </div>
         </div>
       </aside>
-      <section className="auth-main">
-        <Link className="auth-back" href="/">
-          <ArrowLeft size={16} />
-          Volver al inicio
-        </Link>
-        <Brand />
+      <section className="auth-main" aria-labelledby="auth-title">
         <div className="auth-box">
+          {(mode === "ingresar" || mode === "registro") && (
+            <nav className="auth-tabs" aria-label="Opciones de acceso">
+              <Link href={destination === "/panel" ? "/auth/ingresar?next=/panel" : "/auth/ingresar"} aria-current={mode === "ingresar" ? "page" : undefined}>Iniciar sesión</Link>
+              <Link href="/auth/registro" aria-current={mode === "registro" ? "page" : undefined}>Crear cuenta</Link>
+            </nav>
+          )}
           <div className="kicker">
             <span />
             BIENVENIDO A AGROCIC
           </div>
-          <h1>{config.title}</h1>
+          <h1 id="auth-title">{config.title}</h1>
           <p>{config.subtitle}</p>
           {error && (
             <div className="alert alert-error" role="alert">
@@ -206,7 +211,7 @@ function AuthFormSession({ mode }: { mode: string }) {
               </span>
             </div>
           )}
-          <form className="form-stack" onSubmit={submit}>
+          <form className="form-stack" onSubmit={submit} aria-busy={busy}>
             {mode === "registro" && (
               <label className="field">
                 Nombre completo
@@ -226,7 +231,7 @@ function AuthFormSession({ mode }: { mode: string }) {
                 <input
                   type="email"
                   name="email"
-                  autoComplete="email"
+                  autoComplete={mode === "ingresar" ? "username" : "email"}
                   placeholder="tu@correo.com"
                   required
                   maxLength={254}
@@ -234,10 +239,14 @@ function AuthFormSession({ mode }: { mode: string }) {
               </label>
             )}
             {mode !== "recuperar" && (
-              <label className="field">
-                Contraseña
-                <div style={{ position: "relative" }}>
+              <div className="field">
+                <div className="auth-field-heading">
+                  <label htmlFor="auth-password">Contraseña</label>
+                  {mode === "ingresar" && <Link className="form-link" href="/auth/recuperar">¿La olvidaste?</Link>}
+                </div>
+                <div className="auth-password">
                   <input
+                    id="auth-password"
                     type={showPassword ? "text" : "password"}
                     name="password"
                     autoComplete={
@@ -251,40 +260,21 @@ function AuthFormSession({ mode }: { mode: string }) {
                     minLength={mode === "ingresar" ? 1 : 8}
                     maxLength={128}
                     required
-                    style={{
-                      width: "100%",
-                      padding: "13px 43px 13px 14px",
-                      border: "1px solid #d1dacb",
-                      borderRadius: 9,
-                      background: "white",
-                      minHeight: 46,
-                      fontSize: 14,
-                      color: "var(--ink)",
-                    }}
                   />
                   <button
                     type="button"
-                    style={{
-                      position: "absolute",
-                      right: 8,
-                      top: 10,
-                      padding: 4,
-                      color: "#6c7c60",
-                    }}
+                    className="auth-password-toggle"
                     onClick={() => setShowPassword(!showPassword)}
                     aria-label={
                       showPassword ? "Ocultar contraseña" : "Mostrar contraseña"
                     }
+                    aria-pressed={showPassword}
+                    aria-controls="auth-password"
                   >
                     {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                   </button>
                 </div>
-              </label>
-            )}
-            {mode === "ingresar" && (
-              <Link className="form-link" href="/auth/recuperar">
-                Olvidé mi contraseña
-              </Link>
+              </div>
             )}
             {mode === "registro" && (
               <label className="form-checkbox">
@@ -326,6 +316,9 @@ function AuthFormSession({ mode }: { mode: string }) {
           </p>
         </div>
       </section>
+        </div>
+        <p className="auth-trust"><ShieldCheck size={13} />Acceso seguro con Supabase<span>Un espacio para cada cultivo.</span></p>
+      </div>
     </main>
   );
 }

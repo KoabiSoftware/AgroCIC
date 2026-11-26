@@ -1,8 +1,20 @@
+import java.util.Base64
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
+
+// Explicit opt-in for a release-mode build installed on the owner's local device.
+// Normal release builds remain unsigned and HTTPS-only until publication is configured.
+val localDeviceRelease = providers.gradleProperty("dart-defines").orNull
+    ?.split(",")?.any {
+        runCatching {
+            String(Base64.getDecoder().decode(it), Charsets.UTF_8) == "AGROCIC_LOCAL_RELEASE=true"
+        }.getOrDefault(false)
+    } == true
+val localReleaseResources = rootProject.file("../../../.local/android-release/res")
 
 android {
     namespace = "io.agrocic.app"
@@ -31,9 +43,18 @@ android {
 
     buildTypes {
         release {
-            // Release output is unsigned until the owner supplies a signing key.
-            // Debug builds remain runnable with the standard development key.
+            if (localDeviceRelease) {
+                // Keep the installed development app's identity, session and local records.
+                signingConfig = signingConfigs.getByName("debug")
+            }
         }
+    }
+
+    if (localDeviceRelease) {
+        check(localReleaseResources.resolve("xml/agrocic_network_security.xml").isFile) {
+            "Generate the scoped local network policy with npm run build:mobile:local-release."
+        }
+        sourceSets.getByName("release").res.srcDir(localReleaseResources)
     }
 }
 

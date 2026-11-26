@@ -1,14 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 class AgroColors {
-  static const background = Color(0xFF101410);
-  static const surface = Color(0xFF1A201B);
-  static const elevated = Color(0xFF222A22);
-  static const border = Color(0xFF35402E);
+  static const background = Color(0xFF080808);
+  static const surface = Color(0xFF181818);
+  static const elevated = Color(0xFF242424);
+  static const border = Color(0xFF383838);
   static const lime = Color(0xFFB7F34B);
-  static const orange = Color(0xFFF07926);
-  static const text = Color(0xFFF3F6EF);
-  static const muted = Color(0xFFAAB3A6);
+  static const orange = Color(0xFFFF7A0B);
+  static const text = Color(0xFFF5F5F5);
+  static const muted = Color(0xFFB0B0B0);
   static const error = Color(0xFFFFA49E);
 }
 
@@ -22,8 +23,21 @@ ThemeData agroTheme() => ThemeData(
     secondary: AgroColors.orange,
     onSecondary: AgroColors.background,
     surface: AgroColors.surface,
+    surfaceTint: Colors.transparent,
     onSurface: AgroColors.text,
     error: AgroColors.error,
+  ),
+  cardTheme: const CardThemeData(
+    color: AgroColors.surface,
+    surfaceTintColor: Colors.transparent,
+  ),
+  dialogTheme: const DialogThemeData(
+    backgroundColor: AgroColors.surface,
+    surfaceTintColor: Colors.transparent,
+  ),
+  bottomSheetTheme: const BottomSheetThemeData(
+    backgroundColor: AgroColors.surface,
+    surfaceTintColor: Colors.transparent,
   ),
   fontFamily: 'Roboto',
   textTheme: const TextTheme(
@@ -53,6 +67,13 @@ ThemeData agroTheme() => ThemeData(
     surfaceTintColor: Colors.transparent,
     elevation: 0,
     centerTitle: false,
+    toolbarHeight: 66,
+    systemOverlayStyle: SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      statusBarIconBrightness: Brightness.light,
+      systemNavigationBarColor: AgroColors.background,
+      systemNavigationBarIconBrightness: Brightness.light,
+    ),
   ),
   inputDecorationTheme: InputDecorationTheme(
     filled: true,
@@ -74,6 +95,8 @@ ThemeData agroTheme() => ThemeData(
   ),
   filledButtonTheme: FilledButtonThemeData(
     style: FilledButton.styleFrom(
+      backgroundColor: AgroColors.orange,
+      foregroundColor: AgroColors.background,
       minimumSize: const Size(double.infinity, 54),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
       textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
@@ -83,13 +106,14 @@ ThemeData agroTheme() => ThemeData(
     style: OutlinedButton.styleFrom(
       minimumSize: const Size(double.infinity, 52),
       foregroundColor: AgroColors.lime,
-      side: const BorderSide(color: AgroColors.border),
+      side: const BorderSide(color: AgroColors.lime),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
     ),
   ),
   navigationBarTheme: NavigationBarThemeData(
     backgroundColor: AgroColors.surface,
     indicatorColor: AgroColors.lime,
+    height: 74,
     labelTextStyle: WidgetStateProperty.resolveWith(
       (states) => TextStyle(
         color:

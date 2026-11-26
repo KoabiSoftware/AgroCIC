@@ -1,16 +1,13 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_map/flutter_map.dart';
-import 'package:geolocator/geolocator.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../core/api.dart';
 import '../core/app_state.dart';
 import '../core/models.dart';
 import '../core/theme.dart';
 import '../widgets/ui.dart';
+import '../widgets/parcel_location_picker.dart';
 
 class CropListPage extends StatelessWidget {
   const CropListPage({super.key});
@@ -37,49 +34,69 @@ class CropListPage extends StatelessWidget {
                   await state.selectCrop(crop['id'] as String);
                   if (context.mounted) Navigator.pop(context);
                 },
-                padding: EdgeInsets.zero,
-                child: Column(
+                padding: const EdgeInsets.all(14),
+                child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Image.asset(
-                      'assets/images/${cropImage(crop)}',
-                      height: 150,
-                      width: double.infinity,
-                      fit: BoxFit.cover,
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(15),
+                      child: Image.asset(
+                        'assets/images/${cropImage(crop)}',
+                        height: 108,
+                        width: 88,
+                        fit: BoxFit.cover,
+                      ),
                     ),
-                    Padding(
-                      padding: const EdgeInsets.all(17),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  cropTitle(crop),
-                                  style: Theme.of(context).textTheme.titleLarge,
-                                ),
-                                smallGap,
-                                Text(
-                                  stringOf(
-                                    crop['location_label'],
-                                    'Sin ubicación',
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    cropTitle(crop),
+                                    style:
+                                        Theme.of(context).textTheme.titleLarge,
                                   ),
-                                  style: const TextStyle(
-                                    color: AgroColors.muted,
+                                  smallGap,
+                                  Text(
+                                    crop['area_ha'] == null
+                                        ? 'Superficie por completar'
+                                        : '${crop['area_ha']} ha',
+                                    style: const TextStyle(
+                                      color: AgroColors.muted,
+                                      fontSize: 12,
+                                    ),
                                   ),
-                                ),
-                              ],
+                                  smallGap,
+                                  StatusPill(
+                                    state.selectedCropId == crop['id']
+                                        ? 'Activo'
+                                        : 'Cultivo independiente',
+                                  ),
+                                  smallGap,
+                                  Text(
+                                    stringOf(
+                                      crop['location_label'],
+                                      'Sin ubicación',
+                                    ),
+                                    style: const TextStyle(
+                                      color: AgroColors.muted,
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
-                          ),
-                          if (state.selectedCropId == crop['id'])
-                            const StatusPill('Activo')
-                          else
                             const Icon(
                               Icons.arrow_forward,
                               color: AgroColors.orange,
                             ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   ],
@@ -119,11 +136,10 @@ class _CropWizardPageState extends State<CropWizardPage> {
   String? typeId;
   DateTime? plantedAt;
   bool busy = false;
-  bool locating = false;
+  bool loadingTypes = true;
+  String search = '';
   String? error;
   List<Json> types = [];
-  LatLng? position;
-  final mapController = MapController();
   @override
   void initState() {
     super.initState();
@@ -143,6 +159,8 @@ class _CropWizardPageState extends State<CropWizardPage> {
       }
     } catch (failure) {
       if (mounted) setState(() => error = errorMessage(failure));
+    } finally {
+      if (mounted) setState(() => loadingTypes = false);
     }
   }
 
@@ -151,46 +169,7 @@ class _CropWizardPageState extends State<CropWizardPage> {
     for (final field in [name, area, location, variety, latitude, longitude]) {
       field.dispose();
     }
-    mapController.dispose();
     super.dispose();
-  }
-
-  void choosePoint(LatLng point) {
-    setState(() {
-      position = point;
-      latitude.text = point.latitude.toStringAsFixed(6);
-      longitude.text = point.longitude.toStringAsFixed(6);
-    });
-  }
-
-  Future<void> locate() async {
-    setState(() => locating = true);
-    try {
-      var permission = await Geolocator.checkPermission();
-      if (permission == LocationPermission.denied) {
-        permission = await Geolocator.requestPermission();
-      }
-      if (permission == LocationPermission.denied ||
-          permission == LocationPermission.deniedForever) {
-        throw Exception(
-          'Puedes seleccionar un punto en el mapa o escribir una ubicación.',
-        );
-      }
-      final value = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.medium,
-          timeLimit: Duration(seconds: 15),
-        ),
-      );
-      if (!mounted) return;
-      final point = LatLng(value.latitude, value.longitude);
-      choosePoint(point);
-      mapController.move(point, 14);
-    } catch (failure) {
-      if (mounted) showMessage(context, errorMessage(failure));
-    } finally {
-      if (mounted) setState(() => locating = false);
-    }
   }
 
   Future<void> next() async {
@@ -259,7 +238,7 @@ class _CropWizardPageState extends State<CropWizardPage> {
     title:
         [
           '¿Qué vas a cultivar?',
-          'Cuéntanos de tu parcela',
+          'Dale un espacio a tu cultivo',
           'Ubica tu parcela',
         ][step],
     subtitle:
@@ -268,7 +247,7 @@ class _CropWizardPageState extends State<CropWizardPage> {
       mainAxisSize: MainAxisSize.min,
       children: [
         PrimaryButton(
-          step == 2 ? 'Crear cultivo' : 'Continuar',
+          step == 2 ? 'Guardar cultivo' : 'Continuar',
           orange: true,
           busy: busy,
           onPressed: next,
@@ -292,47 +271,131 @@ class _CropWizardPageState extends State<CropWizardPage> {
           ),
           const SizedBox(height: 24),
           if (step == 0) ...[
-            if (types.isEmpty && error == null)
-              const Center(child: CircularProgressIndicator()),
-            for (final type in types) ...[
-              Surface(
-                onTap: () => setState(() => typeId = type['id'] as String),
-                color:
-                    typeId == type['id']
-                        ? AgroColors.lime.withValues(alpha: .12)
-                        : null,
-                child: Row(
-                  children: [
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(13),
-                      child: Image.asset(
-                        'assets/images/${cropImage({'crop_type': type})}',
-                        width: 80,
-                        height: 75,
-                        fit: BoxFit.cover,
-                      ),
-                    ),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: Text(
-                        type['name'] as String,
-                        style: Theme.of(context).textTheme.titleLarge,
-                      ),
-                    ),
-                    Icon(
-                      typeId == type['id']
-                          ? Icons.check_circle
-                          : Icons.circle_outlined,
-                      color:
-                          typeId == type['id']
-                              ? AgroColors.lime
-                              : AgroColors.muted,
-                    ),
-                  ],
-                ),
+            TextField(
+              onChanged:
+                  (value) =>
+                      setState(() => search = value.trim().toLowerCase()),
+              decoration: const InputDecoration(
+                hintText: 'Buscar cultivo',
+                prefixIcon: Icon(Icons.search, color: AgroColors.lime),
               ),
-              gap,
-            ],
+            ),
+            const SizedBox(height: 20),
+            if (loadingTypes) const Center(child: CircularProgressIndicator()),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final items =
+                    types
+                        .where(
+                          (type) => stringOf(
+                            type['name'],
+                          ).toLowerCase().contains(search),
+                        )
+                        .toList();
+                if (!loadingTypes && error == null && items.isEmpty) {
+                  return const EmptyState(
+                    title: 'Sin coincidencias',
+                    message: 'Prueba con otro nombre de cultivo.',
+                  );
+                }
+                final columns = constraints.maxWidth > 520 ? 3 : 2;
+                final width =
+                    (constraints.maxWidth - (columns - 1) * 12) / columns;
+                return GridView.builder(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  itemCount: items.length,
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: columns,
+                    crossAxisSpacing: 12,
+                    mainAxisSpacing: 12,
+                    mainAxisExtent:
+                        width / 1.25 +
+                        62 * MediaQuery.textScalerOf(context).scale(16) / 16,
+                  ),
+                  itemBuilder: (context, index) {
+                    final type = items[index];
+                    final selected = typeId == type['id'];
+                    return Semantics(
+                      selected: selected,
+                      label: stringOf(type['name']),
+                      child: Material(
+                        color: AgroColors.surface,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(19),
+                          side: BorderSide(
+                            color:
+                                selected ? AgroColors.lime : AgroColors.border,
+                            width: selected ? 2 : 1,
+                          ),
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: InkWell(
+                          onTap:
+                              () =>
+                                  setState(() => typeId = type['id'] as String),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Expanded(
+                                child: Stack(
+                                  fit: StackFit.expand,
+                                  children: [
+                                    if (type['slug'] == 'otro')
+                                      const Icon(
+                                        Icons.add_circle_outline,
+                                        color: AgroColors.lime,
+                                        size: 46,
+                                      )
+                                    else
+                                      Image.asset(
+                                        'assets/images/${cropImage({'crop_type': type})}',
+                                        fit: BoxFit.cover,
+                                      ),
+                                    if (selected)
+                                      const Positioned(
+                                        top: 10,
+                                        right: 10,
+                                        child: CircleAvatar(
+                                          radius: 13,
+                                          backgroundColor: AgroColors.lime,
+                                          child: Icon(
+                                            Icons.check,
+                                            size: 18,
+                                            color: AgroColors.background,
+                                          ),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                              Padding(
+                                padding: const EdgeInsets.all(13),
+                                child: Text(
+                                  stringOf(type['name']),
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 17,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                );
+              },
+            ),
+            const SizedBox(height: 20),
+            const ActionRow(
+              icon: Icons.eco_outlined,
+              title: 'Cada cultivo conservará sus propios registros.',
+              trailing: SizedBox.shrink(),
+            ),
           ],
           if (step == 1) ...[
             formField(
@@ -402,97 +465,12 @@ class _CropWizardPageState extends State<CropWizardPage> {
               location,
               hint: 'Ej. Rioja, San Martín',
             ),
-            SizedBox(
-              height: 250,
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(18),
-                child: FlutterMap(
-                  mapController: mapController,
-                  options: MapOptions(
-                    initialCenter: const LatLng(-9.19, -75.015),
-                    initialZoom: 5,
-                    onTap: (_, point) => choosePoint(point),
-                  ),
-                  children: [
-                    TileLayer(
-                      urlTemplate:
-                          'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                      userAgentPackageName: 'io.agrocic.app',
-                    ),
-                    if (position != null)
-                      MarkerLayer(
-                        markers: [
-                          Marker(
-                            point: position!,
-                            width: 45,
-                            height: 45,
-                            child: const Icon(
-                              Icons.location_pin,
-                              color: AgroColors.orange,
-                              size: 44,
-                            ),
-                          ),
-                        ],
-                      ),
-                    RichAttributionWidget(
-                      attributions: [
-                        TextSourceAttribution(
-                          'OpenStreetMap contributors',
-                          onTap:
-                              () => launchUrl(
-                                Uri.parse(
-                                  'https://www.openstreetmap.org/copyright',
-                                ),
-                              ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            smallGap,
-            const Text(
-              'Toca el mapa para colocar un punto. No es una medición del área.',
-              style: TextStyle(color: AgroColors.muted, fontSize: 12),
-            ),
-            gap,
-            OutlinedButton.icon(
-              onPressed: locating ? null : locate,
-              icon: const Icon(Icons.my_location),
-              label: Text(
-                locating ? 'Buscando ubicación…' : 'Usar mi ubicación',
-              ),
-            ),
-            gap,
-            Row(
-              children: [
-                Expanded(
-                  child: formField(
-                    'Latitud',
-                    latitude,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                      signed: true,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: formField(
-                    'Longitud',
-                    longitude,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                      signed: true,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const Text(
-              'Puedes continuar sin ubicación y añadirla después.',
-              style: TextStyle(color: AgroColors.muted),
+            ParcelLocationPicker(
+              latitude: latitude,
+              longitude: longitude,
+              onChanged: () {
+                if (error != null) setState(() => error = null);
+              },
             ),
           ],
           if (error != null)

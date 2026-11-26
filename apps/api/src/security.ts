@@ -40,10 +40,15 @@ export class AuthGuard implements CanActivate {
   if (!match) throw new UnauthorizedException('Inicia sesión para continuar.');
   req.token=match[1]; req.db=this.factory.client(req.token);
   const {data,error}=await req.db.auth.getUser(req.token);
-  if (error || !data.user) throw new UnauthorizedException('Tu sesión ha vencido. Vuelve a iniciar sesión.');
+   if (error && ((error.status && error.status>=500) || error.name==='AuthRetryableFetchError' || /fetch failed|failed to fetch|timed? ?out/i.test(error.message))) throw new ServiceUnavailableException('Supabase no pudo verificar la sesión en este momento. Reintenta; esto no significa necesariamente que no tengas internet.');
+   if (error || !data.user) throw new UnauthorizedException('Tu sesión ha vencido. Vuelve a iniciar sesión.');
   req.user=data.user;
-  const profile=await req.db.from('profiles').select('role').eq('id',data.user.id).single();
-  if (profile.error || !profile.data) throw new ServiceUnavailableException('No se pudo cargar el perfil. Comprueba las migraciones de Supabase.');
+   let profile=await req.db.from('profiles').select('role').eq('id',data.user.id).single();
+   if (profile.error?.code==='PGRST116' || (!profile.error && !profile.data)) {
+    const repaired=await req.db.rpc('ensure_my_profile').single<{role:Role}>();
+     if(!repaired.error && repaired.data) profile=repaired;
+   }
+   if (profile.error || !profile.data) throw new ServiceUnavailableException({code:'PROFILE_NOT_READY',message:'Tu sesión es válida, pero el perfil de AgroCIC no está disponible. El administrador debe instalar o completar las migraciones de Supabase; no es un problema de tu conexión a internet.'});
   req.role=profile.data.role as Role;
   const roles=this.reflector.getAllAndOverride<Role[]>('roles',[context.getHandler(),context.getClass()]);
   if (roles && !roles.includes(req.role)) throw new ForbiddenException('No tienes permiso para esta acción.');

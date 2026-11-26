@@ -1,10 +1,8 @@
 "use client";
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowUpRight,
-  ArrowRight,
-  ArrowLeft,
   Plus,
   Minus,
   MapPin,
@@ -24,10 +22,10 @@ import {
   UserRound,
   Settings2,
   ShieldCheck,
-  Play,
-  BookOpen,
 } from "lucide-react";
 import { Brand } from "@/components/brand";
+import { CropCarousel } from "@/components/crop-carousel";
+import "./landing.css";
 
 const crops = [
   {
@@ -107,6 +105,7 @@ function DashboardPreview() {
             <button
               type="button"
               className={active === i ? "active" : ""}
+              aria-pressed={active === i}
               key={i}
               onClick={() => setActive(i)}
             >
@@ -135,7 +134,7 @@ function DashboardPreview() {
                 strokeLinejoin="round"
               />
             </svg>
-            <span>
+            <span key={active} className="parcel-selection" aria-live="polite">
               <MapPin size={13} />
               {crops[active].name} · {crops[active].place}
             </span>
@@ -248,46 +247,97 @@ function PhonePreview() {
 export default function Landing() {
   const [mobileMenu, setMobileMenu] = useState(false);
   const [faq, setFaq] = useState<number | null>(0);
-  const carousel = useRef<HTMLDivElement>(null);
-  const [page, setPage] = useState(0);
-  const [cropOffset, setCropOffset] = useState(0);
-  const visibleCrops = [
-    ...crops.slice(cropOffset),
-    ...crops.slice(0, cropOffset),
-  ];
-  function scroll(dir: number) {
-    if (carousel.current) {
-      const el = carousel.current;
-      if (el.scrollWidth <= el.clientWidth + 2) {
-        setCropOffset((v) => (v + dir + crops.length) % crops.length);
-        setPage((v) => (v + dir + 3) % 3);
-      } else {
-        const atEnd = el.scrollLeft + el.clientWidth >= el.scrollWidth - 3;
-        const atStart = el.scrollLeft <= 3;
-        el.scrollTo({
-          left:
-            dir > 0 && atEnd
-              ? 0
-              : dir < 0 && atStart
-                ? el.scrollWidth
-                : el.scrollLeft + dir * el.clientWidth * 0.75,
-          behavior: "smooth",
-        });
-        setPage((v) => (v + dir + 3) % 3);
+  const landing = useRef<HTMLElement>(null);
+  const [activeSection, setActiveSection] = useState("");
+
+  useEffect(() => {
+    const root = landing.current;
+    if (!root || !("IntersectionObserver" in window)) return;
+    const elements = root.querySelectorAll<HTMLElement>(
+      ".section-heading, .features-section > .kicker, .features-section > h2, .feature-card, .intelligence, .companion-device, .companion-copy, .how-section, .roles-grid, .faq-section, .final-cta, .footer",
+    );
+    const reveal = new IntersectionObserver((entries) => {
+      entries.forEach((entry) => {
+        if (entry.isIntersecting) {
+          entry.target.classList.add("is-revealed");
+          reveal.unobserve(entry.target);
+        }
+      });
+    }, { threshold: 0.12, rootMargin: "0px 0px -20px 0px" });
+    elements.forEach((element) => {
+      element.dataset.reveal = "";
+      reveal.observe(element);
+    });
+    root.dataset.motionReady = "true";
+    const visibleSections = new Set<string>();
+    const navigation = new IntersectionObserver((entries) => {
+      entries.forEach((entry) => {
+        if (entry.isIntersecting) visibleSections.add(entry.target.id);
+        else visibleSections.delete(entry.target.id);
+      });
+      setActiveSection([...visibleSections].at(-1) || "");
+    }, { rootMargin: "-15% 0px -55% 0px", threshold: 0 });
+    root.querySelectorAll("#cultivos, #plataforma, #como-funciona").forEach((section) => navigation.observe(section));
+    const sentinel = root.querySelector(".header-sentinel");
+    const header = new IntersectionObserver(([entry]) => {
+      root.dataset.scrolled = String(!entry.isIntersecting);
+    });
+    if (sentinel) header.observe(sentinel);
+    return () => {
+      reveal.disconnect();
+      navigation.disconnect();
+      header.disconnect();
+      delete root.dataset.motionReady;
+    };
+  }, []);
+
+  useEffect(() => {
+    const progress = landing.current?.querySelector<HTMLElement>(".header-progress > span");
+    if (!progress) return;
+    let frame = 0;
+    function update() {
+      frame = 0;
+      const available = document.documentElement.scrollHeight - window.innerHeight;
+      progress!.style.transform = `scaleX(${available > 0 ? Math.min(1, Math.max(0, window.scrollY / available)) : 0})`;
+    }
+    function schedule() {
+      if (!frame) frame = requestAnimationFrame(update);
+    }
+    update();
+    window.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", schedule);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", schedule);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!mobileMenu) return;
+    function close(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setMobileMenu(false);
+        landing.current?.querySelector<HTMLButtonElement>(".mobile-menu-button")?.focus();
       }
     }
-  }
+    window.addEventListener("keydown", close);
+    return () => window.removeEventListener("keydown", close);
+  }, [mobileMenu]);
+
   return (
-    <main className="landing">
+    <main className="landing" ref={landing}>
+      <span className="header-sentinel" aria-hidden="true" />
       <a className="skip-link" href="#contenido">
         Saltar al contenido
       </a>
       <header className="floating-header">
+        <span className="header-progress" aria-hidden="true"><span /></span>
         <Brand />
         <nav aria-label="Navegación principal">
-          <a href="#plataforma">Plataforma</a>
-          <a href="#como-funciona">Cómo funciona</a>
-          <a href="#cultivos">Cultivos</a>
+          <a href="#plataforma" aria-current={activeSection === "plataforma" ? "location" : undefined}>Plataforma</a>
+          <a href="#como-funciona" aria-current={activeSection === "como-funciona" ? "location" : undefined}>Cómo funciona</a>
+          <a href="#cultivos" aria-current={activeSection === "cultivos" ? "location" : undefined}>Cultivos</a>
         </nav>
         <div className="header-actions">
           <Link className="login-link" href="/auth/ingresar">
@@ -304,12 +354,13 @@ export default function Landing() {
           className="mobile-menu-button"
           aria-label={mobileMenu ? "Cerrar menú" : "Abrir menú"}
           aria-expanded={mobileMenu}
+          aria-controls="mobile-navigation"
           onClick={() => setMobileMenu(!mobileMenu)}
         >
           {mobileMenu ? <X /> : <Menu />}
         </button>
         {mobileMenu && (
-          <div className="mobile-nav">
+          <div className="mobile-nav" id="mobile-navigation">
             <a href="#plataforma" onClick={() => setMobileMenu(false)}>
               Plataforma
             </a>
@@ -362,80 +413,7 @@ export default function Landing() {
           <DashboardPreview />
         </div>
       </section>
-      <section className="section crop-section" id="cultivos">
-        <div className="section-heading">
-          <div>
-            <div className="kicker">
-              <span />
-              UN ESPACIO PARA CADA HISTORIA
-            </div>
-            <h2>
-              Una cuenta.
-              <br className="mobile-break" /> Todos tus cultivos.
-            </h2>
-            <p>
-              Añade distintos cultivos y gestiona cada uno con sus propias
-              parcelas, tareas y reportes.
-            </p>
-          </div>
-          <div className="carousel-buttons">
-            <button aria-label="Cultivos anteriores" onClick={() => scroll(-1)}>
-              <ArrowLeft size={19} />
-            </button>
-            <button aria-label="Siguientes cultivos" onClick={() => scroll(1)}>
-              <ArrowRight size={19} />
-            </button>
-          </div>
-        </div>
-        <div className="crop-carousel" ref={carousel}>
-          {visibleCrops.map((c) => (
-            <Link className="crop-card" href="/auth/registro" key={c.name}>
-              <img
-                src={"/images/" + c.image}
-                alt={
-                  c.name === "Cacao"
-                    ? "Mazorca de cacao en el árbol"
-                    : c.name === "Maíz"
-                      ? "Mazorcas de maíz entre hojas verdes"
-                      : "Cerezas maduras de café"
-                }
-                loading="lazy"
-              />
-              <div>
-                <span className="crop-icon">
-                  <Leaf size={25} />
-                </span>
-                <h3>{c.name}</h3>
-                <p>{c.detail}</p>
-                <ArrowUpRight className="crop-arrow" size={23} />
-              </div>
-            </Link>
-          ))}
-          <Link href="/auth/registro" className="crop-card add-crop">
-            <div className="add-circle">
-              <Plus size={28} />
-            </div>
-            <h3>
-              Lo que venga
-              <br />
-              después.
-            </h3>
-            <p>
-              Tu próximo cultivo también
-              <br />
-              tiene un lugar aquí.
-            </p>
-            <span>
-              Agregar cultivo <ArrowUpRight size={17} />
-            </span>
-          </Link>
-        </div>
-        <div className="carousel-dots" aria-hidden="true">
-          {[0, 1, 2].map((i) => (
-            <span key={i} className={page === i ? "active" : ""} />
-          ))}
-        </div>
-      </section>
+      <CropCarousel crops={crops} />
       <section className="section features-section" id="plataforma">
         <div className="kicker">
           <span />
@@ -770,8 +748,8 @@ export default function Landing() {
                 <span>{q}</span>
                 {faq === i ? <Minus size={21} /> : <Plus size={21} />}
               </button>
-              <div id={"faq-" + i} hidden={faq !== i}>
-                <p>{a}</p>
+              <div id={"faq-" + i} className="faq-answer" inert={faq !== i} aria-hidden={faq !== i}>
+                <div><p>{a}</p></div>
               </div>
             </article>
           ))}
@@ -798,7 +776,7 @@ export default function Landing() {
       </section>
       <footer className="section footer">
         <div>
-          <Brand />
+          <Brand dark />
           <span className="footer-divider" />
           <p>Centro de Inteligencia del Cultivo</p>
         </div>
@@ -806,6 +784,7 @@ export default function Landing() {
           <a href="#plataforma">Plataforma</a>
           <Link href="/privacidad">Privacidad</Link>
           <Link href="/contacto">Contacto</Link>
+          <a href="#contenido">Volver arriba <ArrowUpRight size={13} /></a>
         </nav>
         <div className="footer-bottom">
           <span>© {new Date().getFullYear()} AgroCIC</span>

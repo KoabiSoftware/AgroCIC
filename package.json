@@ -10,9 +10,11 @@
     "dev:web": "npm run dev --workspace apps/web",
     "dev:api": "npm run dev --workspace apps/api",
     "build": "npm run build --workspace apps/api && npm run build --workspace apps/web",
-    "test": "node --test scripts/config.test.mjs && npm run test --workspaces --if-present",
+    "test": "node --test scripts/*.test.mjs && npm run test --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "setup": "node scripts/setup.mjs",
+    "setup:test-users": "node scripts/create-test-users.mjs",
+    "build:mobile:local-release": "node scripts/build-mobile-local-release.mjs",
     "assets:sync": "node scripts/sync-assets.mjs",
     "check:config": "node scripts/check-config.mjs",
     "check:assets": "node scripts/check-assets.mjs"

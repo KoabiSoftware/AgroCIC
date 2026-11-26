@@ -10,9 +10,23 @@ class SessionApi extends Api {
   SessionApi(super.auth);
   String actor = 'farmer-a';
   bool unavailable = false;
+  bool profileMissing = false;
+  final List<String> requests = [];
   Completer<void>? gate;
   @override
   Future<dynamic> get(String path) async {
+    requests.add(path);
+    if (path == '/me' && profileMissing) {
+      final request = RequestOptions(path: path);
+      throw DioException(
+        requestOptions: request,
+        response: Response(
+          requestOptions: request,
+          statusCode: 503,
+          data: {'message': 'Faltan las migraciones de Supabase.'},
+        ),
+      );
+    }
     final capturedActor = actor;
     final capturedGate = gate;
     if (capturedGate != null) await capturedGate.future;
@@ -88,6 +102,24 @@ void main() {
       expect(state.summary, isEmpty);
       expect(state.selectedCropId, isNull);
       expect(state.error, isNotNull);
+    },
+  );
+
+  test(
+    'profile configuration failure prevents dependent requests and retry restores real refresh flow',
+    () async {
+      api.profileMissing = true;
+      await state.refresh();
+      expect(api.requests, ['/me']);
+      expect(state.profile, isEmpty);
+      expect(state.error, 'Faltan las migraciones de Supabase.');
+      api.profileMissing = false;
+      api.requests.clear();
+      await state.refresh();
+      expect(api.requests.first, '/me');
+      expect(api.requests, contains('/crops'));
+      expect(state.profile['id'], 'farmer-a');
+      expect(state.error, isNull);
     },
   );
 

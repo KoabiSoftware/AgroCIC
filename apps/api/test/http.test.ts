@@ -12,13 +12,21 @@ const userId='a0000000-0000-4000-a000-000000000001';
 const cropId='b0000000-0000-4000-a000-000000000001';
 
 test('HTTP authentication, role guards and DTO validation',async(t)=>{
+ let profileError:any=null,repairRole:string|undefined,authUnavailable=false,repairs=0;
  const factory={
   configured:true,
   client:()=>({
-   auth:{getUser:async(token:string)=>token==='test-session'
+   auth:{getUser:async(token:string)=>authUnavailable ? {data:{user:null},error:{message:'fetch failed',name:'AuthRetryableFetchError',status:0}} : token==='test-session'
     ? {data:{user:{id:userId}},error:null}
     : {data:{user:null},error:{message:'invalid'}}},
-   from:()=>({select:()=>({eq:()=>({single:async()=>({data:{role:'farmer'},error:null})})})})
+   from:()=>({
+    select:()=>({
+     eq:()=>({
+      single:async()=>profileError ? {data:null,error:profileError} : {data:{role:'farmer'},error:null}
+     })
+    })
+   }),
+   rpc:()=>({single:async()=>{repairs++;return repairRole ? {data:{role:repairRole},error:null} : {data:null,error:{code:'PGRST202'}};}})
   })
  };
  const module=await Test.createTestingModule({imports:[AppModule]}).overrideProvider(SupabaseFactory).useValue(factory).compile();
@@ -31,10 +39,21 @@ test('HTTP authentication, role guards and DTO validation',async(t)=>{
   await request(server).get('/v1/crops').expect(401);
   await request(server).get('/v1/crops').set('Authorization','Bearer forged').expect(401);
  });
- await t.test('Farmer cannot enter admin or agronomy routes',async()=>{
+  await t.test('Farmer cannot enter admin or agronomy routes',async()=>{
   await auth(request(server).get('/v1/admin/users')).expect(403);
   await auth(request(server).get('/v1/agronomy/reports')).expect(403);
- });
+  });
+  await t.test('Missing application schema is not reported as expired login or missing internet',async()=>{
+   profileError={code:'PGRST205'};repairs=0;
+   try{const response=await auth(request(server).get('/v1/crops')).expect(503);assert.equal(response.body.code,'PROFILE_NOT_READY');assert.match(response.body.message,/sesión es válida/);assert.equal(repairs,0);}finally{profileError=null;}
+  });
+  await t.test('An existing Auth account can repair its own missing profile without gaining a role',async()=>{
+   profileError={code:'PGRST116'};repairRole='farmer';repairs=0;
+   try{await auth(request(server).get('/v1/admin/users')).expect(403);assert.equal(repairs,1);}finally{profileError=null;repairRole=undefined;}
+  });
+  await t.test('Supabase transport failures remain server errors rather than invalid-session errors',async()=>{
+   authUnavailable=true;try{const response=await auth(request(server).get('/v1/crops')).expect(503);assert.match(response.body.message,/Supabase no pudo verificar/);}finally{authUnavailable=false;}
+  });
  await t.test('Caller cannot supply owner_id, role or workflow state',async()=>{
   await auth(request(server).post('/v1/crops')).send({crop_type_id:'00000000-0000-4000-a000-000000000001',name:'Parcela',owner_id:userId}).expect(400);
   await auth(request(server).patch('/v1/me')).send({role:'admin'}).expect(400);

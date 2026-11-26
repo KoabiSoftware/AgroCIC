@@ -19,75 +19,109 @@ class ProgressTab extends StatelessWidget {
     final completed = (data['completed_challenges'] as num? ?? 0).toInt();
     final total = (data['total_challenges'] as num? ?? 0).toInt();
     final badges = asList(data['badges']);
+    final next =
+        asList(
+          data['challenges'],
+        ).where((challenge) => challenge['completed'] != true).toList();
     return RefreshIndicator(
       onRefresh: state.refresh,
       child: ListView(
         padding: const EdgeInsets.fromLTRB(20, 10, 20, 100),
         children: [
+          if (state.crop != null) ...[
+            CropContext(onTap: () => pushPage(context, const CropListPage())),
+            const SizedBox(height: 22),
+          ],
           Text(
-            'Crece con tu campo',
+            'Tu progreso',
             style: Theme.of(context).textTheme.headlineMedium,
           ),
           smallGap,
           const Text(
-            'Pequeños hábitos que construyen un mejor historial.',
+            'Cada paso cuenta en tu cultivo.',
             style: TextStyle(color: AgroColors.muted),
           ),
-          const SizedBox(height: 32),
-          Center(
-            child: SizedBox(
-              width: 175,
-              height: 175,
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  SizedBox(
-                    width: 175,
-                    height: 175,
-                    child: CircularProgressIndicator(
-                      value: total == 0 ? 0 : completed / total,
-                      strokeWidth: 8,
-                      backgroundColor: AgroColors.elevated,
-                      color: AgroColors.lime,
+          const SizedBox(height: 22),
+          LimePanel(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'PASO A PASO',
+                  style: TextStyle(
+                    color: AgroColors.background,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 1.2,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Cultiva buenos hábitos',
+                            style: Theme.of(context).textTheme.titleLarge
+                                ?.copyWith(color: AgroColors.background),
+                          ),
+                          smallGap,
+                          Text(
+                            '${data['points'] ?? 0} puntos por tus registros.',
+                            style: const TextStyle(
+                              color: AgroColors.background,
+                              fontSize: 13,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 14),
+                    const FieldMedal(size: 76),
+                  ],
+                ),
+                const SizedBox(height: 22),
+                Text(
+                  '$completed de $total desafíos completados',
+                  style: const TextStyle(
+                    color: AgroColors.background,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: LinearProgressIndicator(
+                    value: total == 0 ? 0 : (completed / total).clamp(0.0, 1.0),
+                    minHeight: 9,
+                    color: AgroColors.background,
+                    backgroundColor: AgroColors.background.withValues(
+                      alpha: .23,
                     ),
                   ),
-                  Container(
-                    width: 137,
-                    height: 137,
-                    decoration: BoxDecoration(
-                      color: AgroColors.lime.withValues(alpha: .12),
-                      shape: BoxShape.circle,
-                      border: Border.all(color: AgroColors.border),
-                    ),
-                    child: const Icon(
-                      Icons.eco_outlined,
-                      color: AgroColors.lime,
-                      size: 70,
-                    ),
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 24),
-          Text(
-            '${data['points'] ?? 0} puntos de aprendizaje',
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.titleLarge,
-          ),
-          smallGap,
-          Text(
-            '$completed de $total desafíos completados',
-            textAlign: TextAlign.center,
-            style: const TextStyle(color: AgroColors.muted),
-          ),
-          const SizedBox(height: 26),
+          const SizedBox(height: 16),
           PrimaryButton(
             'Ver mis desafíos',
             orange: true,
             onPressed: () => pushPage(context, const ChallengesPage()),
           ),
-          const SectionTitle('Tus reconocimientos'),
+          if (next.isNotEmpty) ...[
+            const SectionTitle('Próxima recompensa'),
+            ActionRow(
+              icon: Icons.workspace_premium_outlined,
+              title: stringOf(next.first['title']),
+              subtitle:
+                  '+${next.first['points']} pts · ${stringOf(next.first['description'])}',
+              onTap: () => pushPage(context, const ChallengesPage()),
+            ),
+          ],
+          const SectionTitle('Logros obtenidos'),
           if (badges.isEmpty)
             const Surface(
               child: Text(
@@ -105,8 +139,9 @@ class ProgressTab extends StatelessWidget {
             gap,
           ],
           const SizedBox(height: 24),
-          const Surface(
-            child: Row(
+          Surface(
+            onTap: () => pushPage(context, const ChallengesPage()),
+            child: const Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Icon(Icons.info_outline, color: AgroColors.lime),
@@ -235,22 +270,7 @@ class RecognitionPage extends StatelessWidget {
       padding: const EdgeInsets.all(20),
       children: [
         const SizedBox(height: 44),
-        Center(
-          child: Container(
-            width: 175,
-            height: 175,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: AgroColors.orange.withValues(alpha: .1),
-              border: Border.all(color: AgroColors.orange, width: 2),
-            ),
-            child: const Icon(
-              Icons.workspace_premium,
-              size: 95,
-              color: AgroColors.orange,
-            ),
-          ),
-        ),
+        const Center(child: FieldMedal(size: 150)),
         const SizedBox(height: 30),
         const Center(child: StatusPill('Reconocimiento obtenido')),
         const SizedBox(height: 24),
@@ -266,12 +286,12 @@ class RecognitionPage extends StatelessWidget {
           style: TextStyle(color: AgroColors.muted, fontSize: 17),
         ),
         const SizedBox(height: 28),
-        Surface(
+        LimePanel(
           child: Text(
             '${context.watch<AppState>().progress['points'] ?? 0} puntos acumulados',
             textAlign: TextAlign.center,
             style: const TextStyle(
-              color: AgroColors.lime,
+              color: AgroColors.background,
               fontWeight: FontWeight.w700,
               fontSize: 20,
             ),

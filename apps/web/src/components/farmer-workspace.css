@@ -1,0 +1,53 @@
+/* Neutral black canvas; lime = selection/progress, orange = action. */
+.farmer-workspace {
+  --dark: #080808;
+  --dark-card: #181818;
+  --dark-line: #383838;
+  --white: #f5f5f5;
+  --gray: #b0b0b0;
+  --orange: #ff7a0b;
+  --orange-hover: #ff9133;
+  color-scheme: dark;
+  background: var(--dark);
+}
+.farmer-workspace .workspace-sidebar { background: #0e0e0e; }
+.farmer-workspace .workspace-topbar { background: #080808; }
+.farmer-workspace .workspace-sidebar nav button,
+.farmer-workspace .workspace-sidebar nav > a { color: #b0b0b0; }
+.farmer-workspace .workspace-sidebar nav button:hover,
+.farmer-workspace .workspace-sidebar nav > a:hover { background: #242424; }
+.farmer-workspace .workspace-sidebar nav .active { color: var(--lime); background: #b7f34b12; box-shadow: inset 3px 0 var(--lime); }
+.farmer-workspace .workspace-sidebar nav [data-section="reports"]:not(.active) svg,
+.farmer-workspace .workspace-sidebar nav [data-section="tasks"]:not(.active) svg { color: var(--orange); }
+.farmer-workspace :is(.sidebar-title, .sidebar-user small, .breadcrumb, .sidebar-bottom > button,
+  .page-heading .kicker, .empty-state, .card p.muted, .list-row small, .data-crop-content p,
+  .notification-item p, .notification-item small, .profile-header p, .course-card p, .notice-small) { color: var(--gray); }
+.farmer-workspace .avatar { background: #262626; color: var(--lime); border: 1px solid #444; }
+.farmer-workspace :is(.crop-select, .icon-button, .list-row, .quick-action,
+  .modal, .file-input, .weather-box, .guidance-box, .review-card, .detail-photo) { background: #181818; border-color: #383838; }
+.farmer-workspace :is(.list-row:hover, .quick-action:hover, .icon-button:hover) { background: #252525; border-color: #666; }
+.farmer-workspace :is(.badge, .list-row > .list-icon, .tabs > button, .table-wrap th) { background: #272727; color: #ddd; border-color: #383838; }
+.farmer-workspace .badge-lime { background: #b7f34b17; color: var(--lime); }
+.farmer-workspace .badge-orange { background: #ff7a0b1c; color: #ffac68; }
+.farmer-workspace .badge-white { background: #fffffff0; color: #161616; }
+.farmer-workspace .tabs > button.active { background: var(--lime); color: #080808; border-color: var(--lime); }
+.farmer-workspace :is(.field input, .field textarea, .field select, .field option, .table-wrap select) { background: #101010; border-color: #444; color: #f5f5f5; }
+.farmer-workspace :is(.field, .check-label, .detail-notes, .lesson-content, .review-card p, .guidance-box p, .guidance-box li) { color: #dedede; }
+.farmer-workspace :is(.field small, .modal-header p, .quick-action small, .weather-box p) { color: var(--gray); }
+.farmer-workspace .empty-state h3 { color: #f5f5f5; }
+.farmer-workspace .empty-state > svg { color: var(--lime); }
+.farmer-workspace .crop-hero::after { background: linear-gradient(transparent, #000e); }
+.farmer-workspace .info-progress { background: #353535; }
+.farmer-workspace :is(.modal-divider, .notification-item) { border-color: #383838; }
+.farmer-workspace .modal-divider { background: #383838; }
+.farmer-workspace .button-orange,
+.farmer-workspace .modal-actions button[type="submit"] { background: var(--orange); color: #080808; border-color: transparent; }
+.farmer-workspace .button-orange:hover,
+.farmer-workspace .modal-actions button[type="submit"]:hover { background: var(--orange-hover); }
+.farmer-workspace .button-outline { color: var(--lime); border-color: #737373; }
+.farmer-workspace .button-outline:hover { background: #272727; }
+.farmer-workspace .quick-action > svg { color: var(--orange); }
+.farmer-workspace .card-header > button { color: var(--orange); }
+.farmer-workspace .alert-info { background: #202020; border-color: #444; color: #ddd; }
+.farmer-workspace .alert-success { background: #171d0d; color: var(--lime); border-color: #526d24; }
+.farmer-workspace .mobile-workspace-nav { background: #101010; border-color: #383838; }

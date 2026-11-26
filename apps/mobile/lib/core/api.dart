@@ -151,8 +151,11 @@ String errorMessage(Object error) {
     if (error.response?.statusCode == 403) {
       return 'No tienes permiso para esta acción.';
     }
+    if ((error.response?.statusCode ?? 0) >= 500) {
+      return 'La API respondió con un error del servidor. Tu conexión a internet puede funcionar; vuelve a intentar o contacta al administrador.';
+    }
     if (canRetryOffline(error)) {
-      return 'No se pudo conectar. Comprueba tu conexión y vuelve a intentar.';
+      return 'No pudimos conectar con el servidor de AgroCIC. Vuelve a intentarlo. Si continúa, comprueba que la app tenga la dirección actual del servidor.';
     }
     return 'No se pudo completar la solicitud. Inténtalo de nuevo.';
   }

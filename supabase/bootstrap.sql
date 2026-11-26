@@ -1,5 +1,6 @@
 -- AgroCIC — instalación inicial. Ejecutar una sola vez en un proyecto nuevo.
 -- Alternativa a supabase db push. No ejecutar ambas rutas sobre la misma base.
+begin;
 
 -- 202611100001_initial.sql
 -- AgroCIC. One auth account, independent crop/parcel management units.
@@ -427,3 +428,41 @@ insert into public.agronomic_rules(id,slug,title,body,active) values
  ('30000000-0000-4000-a000-000000000001','registro-con-contexto','Registrar con contexto','Conserva fecha, ubicación, fotos generales y cercanas, y una descripción de los cambios observados. No confirmes causas sólo por el color de las hojas.',true),
  ('30000000-0000-4000-a000-000000000002','plan-con-revision','Plan con revisión profesional','La información del suelo, cultivo, etapa e historial debe revisarse antes de recomendar aplicaciones. La lluvia o la actividad en la app no ajustan automáticamente las dosis.',true)
 on conflict(id) do nothing;
+
+-- 202611100003_existing_profiles.sql
+-- Accounts registered before the AgroCIC schema also need an application profile.
+-- User metadata never chooses a role. Existing profiles and roles are preserved.
+insert into public.profiles(id, full_name)
+select id, left(coalesce(raw_user_meta_data->>'full_name', ''), 120)
+from auth.users
+on conflict(id) do nothing;
+
+create or replace function public.ensure_my_profile()
+returns public.profiles
+language plpgsql security definer set search_path = '' as $$
+declare result public.profiles;
+begin
+  if auth.uid() is null then
+    raise exception 'Inicia sesión para preparar tu perfil' using errcode='42501';
+  end if;
+  insert into public.profiles(id, full_name)
+  select id, left(coalesce(raw_user_meta_data->>'full_name', ''), 120)
+  from auth.users where id=auth.uid()
+  on conflict(id) do nothing;
+  select * into result from public.profiles where id=auth.uid();
+  if not found then
+    raise exception 'La cuenta de autenticación no existe' using errcode='42501';
+  end if;
+  return result;
+end;
+$$;
+revoke all on function public.ensure_my_profile() from public, anon;
+grant execute on function public.ensure_my_profile() to authenticated;
+
+-- 202611100004_crop_owner_visibility.sql
+-- A new owner row must be visible to INSERT ... RETURNING / PostgREST CTEs.
+-- The STABLE lookup helper alone uses the statement's pre-insert snapshot.
+-- Keep professional access unchanged and never expose another owner's crop.
+alter policy crops_read on public.crops
+using (owner_id = auth.uid() or private.can_read_crop(id));
+commit;

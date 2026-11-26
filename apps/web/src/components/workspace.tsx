@@ -1,4 +1,5 @@
 "use client";
+import "./farmer-workspace.css";
 import { useState, useEffect, useCallback, FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -77,9 +78,9 @@ function WorkspaceSession() {
     [failure, setFailure] = useState(""),
     [busy, setBusy] = useState(false),
     [reportFilter, setReportFilter] = useState("all");
-  const crops = useResource<Crop[]>(auth.session ? "/crops" : null, revision),
+  const crops = useResource<Crop[]>(auth.session && auth.profile ? "/crops" : null, revision),
     types = useResource<CropType[]>(
-      auth.session ? "/catalog/crop-types" : null,
+      auth.session && auth.profile ? "/catalog/crop-types" : null,
     );
   const selected = crops.data?.find((c) => c.id === selectedId);
   const summary = useResource<Row>(
@@ -105,15 +106,15 @@ function WorkspaceSession() {
     revision,
   );
   const progress = useResource<Row>(
-    auth.session && view === "progress" ? "/progress" : null,
+    auth.session && auth.profile && view === "progress" ? "/progress" : null,
     revision,
   );
   const courses = useResource<Row[]>(
-    auth.session && view === "learning" ? "/learning/courses" : null,
+    auth.session && auth.profile && view === "learning" ? "/learning/courses" : null,
     revision,
   );
   const notifications = useResource<Row[]>(
-    auth.session ? "/notifications" : null,
+    auth.session && auth.profile ? "/notifications" : null,
     revision,
   );
   const reload = () => setRevision((v) => v + 1);
@@ -169,6 +170,20 @@ function WorkspaceSession() {
         <Loading />
       </div>
     );
+  if (!auth.profile) return (
+    <main className="setup-page">
+      <div className="setup-card">
+        <Brand dark />
+        {auth.error ? <>
+          <h1>Tu cuenta está conectada. Falta preparar tu espacio.</h1>
+          <ErrorNotice message={auth.error} />
+          <p>No vuelvas a registrarte. Tu cuenta de autenticación ya existe; falta completar la configuración del perfil y de la base de datos.</p>
+          <button className="button button-lime" disabled={busy} onClick={async () => { setBusy(true); try { await auth.refreshProfile(); } finally { setBusy(false); } }}>{busy ? "Comprobando…" : "Volver a comprobar"}</button>
+          <button className="button button-outline" onClick={() => void logout()}>Cerrar sesión</button>
+        </> : <Loading />}
+      </div>
+    </main>
+  );
   const tasks = (
       view === "tasks" ? fullTasks.data || [] : summary.data?.tasks || []
     ) as Row[],
@@ -313,7 +328,7 @@ function WorkspaceSession() {
     }, "Borrador del plan guardado. Puedes solicitar su revisión.");
   }
   return (
-    <div className="workspace">
+    <div className="workspace farmer-workspace">
       <aside className="workspace-sidebar">
         <Brand dark />
         <p className="sidebar-title">MI CAMPO</p>
@@ -326,6 +341,7 @@ function WorkspaceSession() {
                 setNotice("");
               }}
               key={item.id}
+              data-section={item.id}
             >
               <item.icon />
               {item.title}
@@ -397,7 +413,7 @@ function WorkspaceSession() {
         </header>
         <div className="workspace-body">
           {auth.error && (
-            <ErrorNotice message={auth.error} onRetry={auth.refreshProfile} />
+            <ErrorNotice message={auth.error} onRetry={() => { void auth.refreshProfile(); reload(); }} />
           )}
           {notice && (
             <div className="alert alert-success" role="status">
@@ -411,7 +427,7 @@ function WorkspaceSession() {
           {failure && !modal && (
             <ErrorNotice message={failure} onRetry={reload} />
           )}
-          {crops.error && (
+          {crops.error && crops.error !== auth.error && (
             <ErrorNotice message={crops.error} onRetry={reload} />
           )}
           {(fullTasks.error || fullReports.error || fullActivities.error) && (
@@ -434,7 +450,7 @@ function WorkspaceSession() {
                   <p>Lo que pasa en tu cultivo y lo que sigue por hacer.</p>
                 </div>
                 <button
-                  className="button button-lime"
+                  className="button button-orange"
                   onClick={() => open("crop")}
                 >
                   <Plus size={16} />
@@ -450,7 +466,7 @@ function WorkspaceSession() {
                     description="Registra un cultivo y comienza a construir su historia, una observación a la vez."
                   >
                     <button
-                      className="button button-lime"
+                      className="button button-orange"
                       onClick={() => open("crop")}
                     >
                       Registrar mi primer cultivo <ArrowUpRight size={16} />
@@ -660,7 +676,7 @@ function WorkspaceSession() {
                 subtitle="Un espacio propio y un historial independiente para cada parcela."
                 action={
                   <button
-                    className="button button-lime"
+                    className="button button-orange"
                     onClick={() => open("crop")}
                   >
                     <Plus size={16} />

@@ -22,3 +22,4 @@ coverage/
 .flutter-sdk/
 supabase/.temp/
 *.tsbuildinfo
+.local/
