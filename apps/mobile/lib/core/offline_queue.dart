@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:uuid/uuid.dart';
 
 import 'api.dart';
 import 'models.dart';
@@ -78,6 +79,30 @@ class OfflineQueue extends ChangeNotifier {
   Future<void> _execute(Json operation, String userId) async {
     _assertUser(userId);
     final body = asJson(operation['body']);
+    if (operation['independent_photos'] == true) {
+      if (operation['report_saved'] != true) {
+        await api.post(operation['path'] as String, body);
+        _assertUser(userId);
+        operation['report_saved'] = true;
+        await _persist(userId);
+      }
+      final photos = asList(operation['photos']);
+      for (final photo in photos) {
+        _assertUser(userId);
+        if (photo['path'] != null) continue;
+        final result = await api.upload(
+          base64Decode(photo['bytes'] as String),
+          photo['name'] as String,
+          path:
+              '/reports/${operation['report_id'] ?? operation['id']}/photos/${photo['id']}',
+        );
+        _assertUser(userId);
+        photo['path'] = result['path'];
+        operation['photos'] = photos;
+        await _persist(userId);
+      }
+      return;
+    }
     final paths = List<String>.from(body['photo_paths'] as List? ?? []);
     final photos = asList(operation['photos']);
     for (final photo in photos) {
@@ -100,6 +125,7 @@ class OfflineQueue extends ChangeNotifier {
       body['photo_paths'] = paths;
     }
     await api.post(operation['path'] as String, body);
+    _assertUser(userId);
   }
 
   Future<SavedRecord> save({
@@ -107,6 +133,8 @@ class OfflineQueue extends ChangeNotifier {
     required String cropId,
     required Json body,
     List<Json> photos = const [],
+    bool independentPhotos = false,
+    String? attachmentReportId,
   }) async {
     final userId = currentUserId();
     if (userId == null) throw StateError('Inicia sesión para guardar.');
@@ -117,12 +145,28 @@ class OfflineQueue extends ChangeNotifier {
       'crop_id': cropId,
       'path': path,
       'body': body,
-      'photos': photos,
+      'photos':
+          independentPhotos
+              ? photos
+                  .map(
+                    (photo) => {
+                      ...photo,
+                      'id': photo['id'] ?? const Uuid().v4(),
+                    },
+                  )
+                  .toList()
+              : photos,
+      if (independentPhotos) 'independent_photos': true,
+      if (attachmentReportId != null) ...{
+        'report_id': attachmentReportId,
+        'report_saved': true,
+      },
       'created_at': DateTime.now().toUtc().toIso8601String(),
     };
     _items.add(operation);
     try {
       await _persist(userId);
+      _assertUser(userId);
     } catch (error) {
       _items.remove(operation);
       storageError = errorMessage(error);
@@ -143,7 +187,11 @@ class OfflineQueue extends ChangeNotifier {
       await _persistAfterConfirmedResult(userId);
       return SavedRecord(body['id'] as String);
     } catch (error) {
-      if (canRetryOffline(error)) {
+      if (canRetryOffline(error) || operation['report_saved'] == true) {
+        if (!canRetryOffline(error)) {
+          operation['error'] = errorMessage(error);
+          await _persistAfterConfirmedResult(userId);
+        }
         return SavedRecord(body['id'] as String, queued: true);
       }
       if (_userId == userId) {
@@ -157,9 +205,12 @@ class OfflineQueue extends ChangeNotifier {
     }
   }
 
-  Future<void> flush() async {
+  Future<bool> flush() async {
     final userId = currentUserId();
-    if (busy || userId == null || userId != _userId || _items.isEmpty) return;
+    if (busy || userId == null || userId != _userId || _items.isEmpty) {
+      return false;
+    }
+    var sent = false;
     busy = true;
     notifyListeners();
     try {
@@ -168,6 +219,7 @@ class OfflineQueue extends ChangeNotifier {
         try {
           item.remove('error');
           await _execute(item, userId);
+          sent = true;
           if (_userId == userId) {
             _items.removeWhere((entry) => entry['id'] == item['id']);
           }
@@ -184,6 +236,7 @@ class OfflineQueue extends ChangeNotifier {
       busy = false;
       notifyListeners();
     }
+    return sent;
   }
 
   Future<void> discard(String id) async {

@@ -1,47 +1,57 @@
 "use client";
-import { useEffect, useState, useRef, ReactNode } from "react";
-import { X, AlertCircle, Leaf, RefreshCw } from "lucide-react";
+import "./workspace-layout.css";
+import { useCallback, useEffect, useState, useRef, ReactNode } from "react";
+import { X, AlertCircle, Leaf, RefreshCw, Sprout, BriefcaseBusiness } from "lucide-react";
 import { useAuth } from "./auth-provider";
 import { label } from "@/lib/types";
+import { cachedResource, loadResource, resourceKey } from "@/lib/resource-cache";
 
-export function useResource<T>(path: string | null, revision = 0) {
-  const { scope, client } = useAuth();
-  const key = JSON.stringify([scope.epoch, scope.userId, path, revision]);
-  const [state, setState] = useState<{
-    key: string;
-    data: T | null;
-    loading: boolean;
-    error: string;
-  }>({ key: "", data: null, loading: !!path, error: "" });
+export function useResourceWarmup() {
+  const {scope,client,profile}=useAuth();
+  const role=profile?.role;
+  return useCallback((paths:readonly string[])=>{
+    if(!role||!scope.userId||!scope.isCurrent())return;
+    for(const path of paths)void loadResource(scope,client,resourceKey(role,path),path).catch(()=>{});
+  },[client,role,scope]);
+}
+
+export function useResource<T>(path: string | null, revision = 0, keepData = true) {
+  const { scope, client, profile } = useAuth();
+  const cacheKey=path?resourceKey(profile?.role,path):"";
+  const identity = JSON.stringify([scope.epoch, scope.userId, cacheKey]);
+  const [reconnection,setReconnection]=useState(0);
+  const version=`${revision}:${reconnection}`;
+  const key = JSON.stringify([identity, version]);
+  const [state, setState] = useState<{key:string;data:T|null;error:string}>({key:"",data:null,error:""});
   const enabled = !!path && !!scope.userId;
+  const lastRequest=useRef<{identity:string;version:string}>(undefined);
+  useEffect(()=>{
+    if(!enabled)return;
+    const refresh=()=>setReconnection(value=>value+1);
+    window.addEventListener("online",refresh);
+    return ()=>window.removeEventListener("online",refresh);
+  },[enabled]);
   useEffect(() => {
-    if (!path || !scope.userId) {
-      setState({ key, data: null, loading: false, error: "" });
-      return;
-    }
+    if (!path || !scope.userId){setState({key,data:null,error:""});return;}
     let active = true;
-    const controller = new AbortController();
-    setState({ key, data: null, loading: true, error: "" });
-    client
-      .api<T>(path, { signal: controller.signal })
+    const previous=lastRequest.current;
+    const force=previous?.identity===identity&&previous.version!==version;
+    lastRequest.current={identity,version};
+    loadResource<T>(scope,client,cacheKey,path,force)
       .then((data) => {
-        if (active && scope.isCurrent())
-          setState({ key, data, loading: false, error: "" });
+        if (active && scope.isCurrent()) setState({key,data,error:""});
       })
       .catch((error) => {
-        if (active && scope.isCurrent())
-          setState({ key, data: null, loading: false, error: error.message });
+        if (active && scope.isCurrent()) setState({key,data:keepData?cachedResource<T>(scope,cacheKey)??null:null,
+          error:error instanceof Error?error.message:"No se pudo completar la consulta."});
       });
-    return () => {
-      active = false;
-      controller.abort();
-    };
-  }, [path, revision, scope, client, key]);
-  const current = state.key === key && scope.isCurrent();
-  // Hide another identity's data during render, before useEffect cleanup runs.
+    return () => {active=false;};
+  }, [path, scope, client, key, identity, keepData, cacheKey, version]);
+  const current = enabled&&state.key === key && scope.isCurrent();
+  const data=current?state.data:enabled&&keepData?cachedResource<T>(scope,cacheKey)??null:null;
   return {
-    data: current ? state.data : null,
-    loading: enabled && (!current || state.loading),
+    data,
+    loading: enabled&&!current&&data===null,
     error: current ? state.error : "",
   };
 }
@@ -64,11 +74,15 @@ export function ErrorNotice({
     </div>
   );
 }
-export function Loading() {
-  return (
-    <div className="loading-inline">
-      <div className="spinner" />
-      Cargando tu información…
+export function Loading({page=false}:{page?:boolean}={}) {
+  return page ? (
+    <div className="loading-inline agro-loading" role="status">
+      <img src="/images/logo-mark.webp" alt="AgroCIC" />
+      <span>Cargando…</span>
+    </div>
+  ) : (
+    <div className="module-skeleton" role="status" aria-label="Cargando información">
+      <div /><div /><div />
     </div>
   );
 }
@@ -96,7 +110,7 @@ export function Badge({ value }: { value: string }) {
       className={
         "badge " +
         (["completed", "approved", "reviewed"].includes(value)
-          ? "badge-lime"
+          ? "badge-green"
           : [
                 "review_requested",
                 "partial",
@@ -115,27 +129,32 @@ export function Modal({
   title,
   subtitle,
   onClose,
+  suspended = false,
   children,
 }: {
   title: string;
   subtitle?: string;
   onClose: () => void;
+  suspended?: boolean;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const closeRef = useRef(onClose);
+  useEffect(()=>{closeRef.current=onClose;},[onClose]);
   useEffect(() => {
+    if (suspended) return;
     const previous = document.activeElement as HTMLElement;
     const original = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     ref.current?.focus();
     function key(event: KeyboardEvent) {
-      if (event.key === "Escape") onClose();
+      if (event.key === "Escape") closeRef.current();
       if (event.key === "Tab" && ref.current) {
         const items = Array.from(
           ref.current.querySelectorAll<HTMLElement>(
             'button:not([disabled]),a[href],input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex="0"]',
           ),
-        );
+        ).filter(item=>item.getClientRects().length>0);
         const first = items[0],
           last = items[items.length - 1];
         if (event.shiftKey && document.activeElement === first) {
@@ -153,10 +172,11 @@ export function Modal({
       document.removeEventListener("keydown", key);
       previous?.focus();
     };
-  }, [onClose]);
+  }, [suspended]);
   return (
     <div
       className="modal-backdrop"
+      style={suspended ? { display: "none" } : undefined}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -305,7 +325,7 @@ export function FormActions({
       >
         Cancelar
       </button>
-      <button type="submit" className="button button-lime" disabled={busy}>
+      <button type="submit" className="button button-green" disabled={busy}>
         {busy ? "Guardando…" : label}
       </button>
     </div>
@@ -316,31 +336,45 @@ export type WorkspaceModule = "field" | "manage";
 
 export function WorkspaceModules({
   active,
+  dashboard,
   field,
   manage,
+  compact=false,
+  onExpand,
 }: {
-  active: WorkspaceModule;
+  active: WorkspaceModule | "dashboard";
+  dashboard?: ReactNode;
   field: ReactNode;
-  manage: ReactNode;
+  manage?: ReactNode;
+  compact?: boolean;
+  onExpand:(module:WorkspaceModule)=>void;
 }) {
-  const [expanded, setExpanded] = useState({ field: active === "field", manage: active === "manage" });
+  const [expanded, setExpanded] = useState({ field: active === "field", manage: active !== "field" });
   return (
     <nav className="sidebar-modules" aria-label="Módulos del espacio de trabajo">
+      {dashboard}
       {([
-        ["field", "Mi campo", field],
-        ["manage", "Gestionar", manage],
-      ] as const).map(([module, title, sections]) => (
+        ["field", "Mi campo", field, Sprout],
+        ["manage", "Gestionar", manage, BriefcaseBusiness],
+      ] as const).map(([module, title, sections, Icon]) => sections && (
         <div className="sidebar-module" key={module}>
           <button
             type="button"
-            className={active === module ? "active" : ""}
-            aria-expanded={expanded[module]}
-            onClick={() => setExpanded((current) => ({ ...current, [module]: !current[module] }))}
+            className={`sidebar-module-title ${active === module ? "active" : ""}`}
+            title={title}
+            aria-label={title}
+            aria-expanded={!compact&&expanded[module]}
+            onClick={() => {
+              if(compact){
+                setExpanded(current=>({...current,[module]:true}));
+                onExpand(module);
+              }else setExpanded(current=>({...current,[module]:!current[module]}));
+            }}
           >
-            {title}
+            <Icon aria-hidden /><span className="sidebar-label">{title}</span>
             <span className="sidebar-module-chevron" aria-hidden="true" />
           </button>
-          {expanded[module] && <div className="sidebar-module-sections">{sections}</div>}
+          {!compact&&expanded[module] && <div className="sidebar-module-sections">{sections}</div>}
         </div>
       ))}
     </nav>

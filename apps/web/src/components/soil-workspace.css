@@ -1,0 +1,44 @@
+.soil-workspace { display: grid; gap: 1rem; }
+.soil-workspace h2, .soil-workspace h3 { margin: 0 0 .55rem; }
+.soil-workspace form, .soil-grid, .soil-pair { display: grid; gap: .8rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); }
+.soil-workspace label { display: grid; align-content: start; gap: .25rem; }
+.soil-workspace input, .soil-workspace select, .soil-workspace textarea { width: 100%; min-width: 0; }
+.soil-workspace input[type="checkbox"] { width: auto; }
+.soil-workspace fieldset { border: 1px solid var(--line, #72817755); border-radius: .85rem; padding: .8rem; min-width: 0; }
+.soil-wide { grid-column: 1 / -1; }
+.soil-workspace .soil-inline { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
+.soil-table { overflow-x: auto; }
+.soil-table table { width: 100%; text-align: left; border-collapse: collapse; }
+.soil-table td, .soil-table th { padding: .55rem; border-bottom: 1px solid var(--line, #72817755); vertical-align: top; }
+.soil-workspace .soil-info { padding: .8rem; border: 1px solid var(--line, #72817755); border-radius: .85rem; }
+.soil-pair { grid-template-columns: repeat(auto-fit, minmax(min(100%, 23rem), 1fr)); align-items: start; }
+.soil-workspace iframe { width: 100%; min-height: 32rem; border: 1px solid var(--line, #72817755); border-radius: .75rem; background: #fff; }
+.soil-workspace pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 20rem; overflow: auto; }
+.soil-map { isolation:isolate; z-index:0; width:100%; height:clamp(19rem,45vh,35rem); overflow:hidden; border:1px solid #454c46; border-radius:12px; background:#28332d; }
+.soil-map-key { display:flex; flex-wrap:wrap; gap:8px; margin:6px 0 10px; }
+.soil-workspace .soil-map-key button { display:inline-flex; align-items:center; gap:8px; min-height:38px; padding:6px 10px; border:1px solid #6b6b6b; border-radius:9px; background:#242424; color:#f4f4f4; }
+.soil-workspace .soil-map-key button[data-layer="samples"][aria-pressed="true"] { border-color:#eb944f; background:#39251a; }
+.soil-workspace .soil-map-key button[aria-pressed="false"] { border-color:#494949; background:#151515; color:#b4b4b4; }
+.soil-map-key [aria-pressed="false"] .soil-map-swatch { background:transparent; }
+.soil-map-swatch { width:12px; height:12px; flex:none; border:1px solid currentColor; border-radius:50%; color:#eee; background:#eee; }
+.soil-map-key [data-layer="samples"] .soil-map-swatch { color:#ff983f; background:#ff983f; }
+.soil-map-key [data-layer="samples"][aria-pressed="false"] .soil-map-swatch { background:transparent; }
+.soil-map-count { color:inherit; font-variant-numeric:tabular-nums; }
+.soil-map-note { margin:0 0 8px; color:var(--gray); font-size:13px; }
+.soil-map-pin { display:grid; place-items:center; border:2px solid #292929; border-radius:50%; box-shadow:0 1px 5px #0008; color:#2b210d; font-size:11px; font-weight:750; }
+.soil-map-parcel { background:#fff; }
+.soil-map-sample { background:#ff8b34; border-color:#5b260b; box-shadow:0 0 0 5px #ff8b3466,0 0 0 9px #ff8b343b; }
+.soil-map .leaflet-popup-content button { color:#164821; border-color:#8bab8b; }
+.soil-map .leaflet-popup-content p { margin:5px 0; }
+.soil-map-records { display:grid; gap:5px; max-height:140px; overflow-y:auto; }
+.soil-chart { display: grid; gap: .55rem; }
+.soil-chart progress { width: 100%; accent-color: #42a847; }
+.soil-workspace caption { text-align: left; font-weight: 700; margin-bottom: .55rem; }
+.soil-workspace .soil-tabs { display:flex; flex-wrap:wrap; gap:5px; padding:5px; background:#202020; border-radius:10px; }
+.soil-workspace .soil-tabs button { background:transparent; border-color:transparent; white-space:normal; }
+.soil-workspace .soil-tabs button[aria-pressed="true"] { border-color:#36613a; background:#1f3521; color:var(--brand-highlight); }
+.soil-intro { display:flex; flex-wrap:wrap; justify-content:space-between; gap:9px; align-items:flex-start; }
+.soil-intro p,.soil-view-note { color:var(--gray); margin:0; }
+.soil-stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(130px,100%),1fr)); gap:9px; }
+.soil-workspace .soil-stats button { display:grid; gap:4px; text-align:left; background:#202020; }
+.soil-stats strong { font-size:21px; color:var(--brand-highlight); }

@@ -1,19 +1,23 @@
-import { BadRequestException, ConflictException, ForbiddenException, HttpException, Injectable, NotFoundException, ServiceUnavailableException, Inject } from '@nestjs/common';
-import { randomUUID } from 'node:crypto';
+import { BadRequestException, ConflictException, ForbiddenException, HttpException, Injectable, Logger, NotFoundException, ServiceUnavailableException, Inject } from '@nestjs/common';
+import { createHash, randomUUID } from 'node:crypto';
 import type { PostgrestError } from '@supabase/supabase-js';
 import sharp from 'sharp';
 import { AuthRequest, SupabaseFactory } from './security';
 import { ActivityDto, CreateCropDto, ReportDto } from './dto';
 
 type DbResult<T=any> = {data:T | null; error:PostgrestError | {message:string;code?:string} | null};
+const databaseLogger = new Logger('Supabase');
 export function unwrap<T>(result:DbResult<T>):T {
  if (result.error) {
-  const code=result.error.code;
+  const error=result.error;
+  const code=error.code;
+  if (code==='P0001' && 'details' in error && /^(PARCEL_LIMIT_PENDING|PARCEL_LIMIT_REACHED|MESSAGE_LIMIT_PENDING)$/.test(error.details ?? '')) throw new ConflictException({code:error.details,message:error.message});
   if (code==='42501') throw new ForbiddenException('No tienes permiso para acceder o modificar este registro.');
   if (code==='23505') throw new ConflictException('El registro ya existe o este identificador pertenece a otro contenido.');
   if (code==='PGRST116' || code==='P0002') throw new NotFoundException('Registro no encontrado.');
   if (code==='23514' || code==='23503' || code==='23502' || code==='22023' || code==='22007' || code==='22P02') throw new BadRequestException('Los datos o el cambio de estado no son válidos para este registro.');
-  throw new ServiceUnavailableException('No se pudo completar la operación. Verifica la conexión y las migraciones de Supabase.');
+  databaseLogger.error({ event: 'database_unavailable', error });
+  throw new ServiceUnavailableException('No se pudo completar la operación. Verifica la conexión y las migraciones de Supabase.', { cause: error });
  }
  return result.data as T;
 }
@@ -31,6 +35,11 @@ export function observationGuidance(report:Record<string,any>) {
   actions:report.kind==='visit'?['Continúa el seguimiento habitual y registra los cambios que observes.']: [...base,'Solicita revisión agronómica si necesitas interpretar el problema.'],
   needs_review:report.kind!=='visit',
  };
+}
+function reportWithPhotos(report:Record<string,any>):Record<string,any> & {photo_paths:string[]} {
+ const {report_photos, ...record}=report;
+ const ordered=(report_photos ?? []).sort((a:any,b:any)=>a.created_at.localeCompare(b.created_at));
+ return {...record,photo_paths:[...new Set<string>([...(record.photo_paths ?? []),...ordered.map((entry:any)=>entry.path)])]};
 }
 @Injectable()
 export class DomainService {
@@ -71,7 +80,29 @@ export class DomainService {
  }
  async listCrop(ctx:AuthRequest,table:string,id:string,order:string) {
   await this.crop(ctx,id);
-  return unwrap(await ctx.db.from(table).select('*').eq('crop_id',id).order(order,{ascending:false}).limit(500));
+  const query=ctx.db.from(table).select(table==='reports' ? '*,report_photos(path,created_at)' : '*');
+  const rows=unwrap<any[]>(await query.eq('crop_id',id).order(order,{ascending:false}).limit(500));
+  return table==='reports' ? rows.map(reportWithPhotos) : rows;
+ }
+ async report(ctx:AuthRequest,id:string) {
+  const report=unwrap<any>(await ctx.db.from('reports').select('*,crop:crops(name),report_photos(path,created_at)').eq('id',id).single());
+  return reportWithPhotos(report);
+ }
+ async reportPhoto(ctx:AuthRequest,id:string,photoId:string,file:Express.Multer.File|undefined) {
+  const report=await this.row(ctx,'reports',id);
+  if(report.owner_id!==ctx.user.id) throw new ForbiddenException('Sólo puedes añadir fotos a tu observación.');
+  await this.ownCrop(ctx,report.crop_id);
+  if(!file || file.mimetype==='application/pdf') throw new BadRequestException('Adjunta una fotografía.');
+  const hash=createHash('sha256').update(`${id}:${photoId}`).digest('hex');
+  const objectId=`${hash.slice(0,8)}-${hash.slice(8,12)}-${hash.slice(12,16)}-${hash.slice(16,20)}-${hash.slice(20,32)}`;
+  const path=`${ctx.user.id}/${objectId}.webp`;
+  const existing=unwrap(await ctx.db.from('media_files').select('path').eq('path',path).maybeSingle());
+  if(!existing){
+   if(report.status!=='saved') throw new ConflictException('Añade la foto como seguimiento de este reporte.');
+   await this.upload(ctx,file,report.crop_id,objectId);
+  }
+  unwrap(await ctx.db.rpc('attach_report_photo',{p_report_id:id,p_path:path}));
+  return {path};
  }
  async createReport(ctx:AuthRequest,id:string,dto:ReportDto) {
   await this.ownCrop(ctx,id);
@@ -80,9 +111,27 @@ export class DomainService {
  async guidance(ctx:AuthRequest,id:string) {
   const report=await this.row(ctx,'reports',id);
   const crop=await this.crop(ctx,report.crop_id);
-  const rules=unwrap<any[]>(await ctx.db.from('agronomic_rules').select('id,title,body,version').eq('active',true).or(`crop_type_id.is.null,crop_type_id.eq.${crop.crop_type_id}`).limit(5));
+  const selection='id,title,observed_at,notes,kind,details';
+  const older=new Date(new Date(report.observed_at).getTime()-366*86400000).toISOString();
+  const [guides,past,linked]=await Promise.all([
+   ctx.db.from('agronomic_rules').select('id,title,body,version').eq('active',true).or(`crop_type_id.is.null,crop_type_id.eq.${crop.crop_type_id}`).limit(5),
+   ctx.db.from('reports').select(selection).eq('crop_id',report.crop_id).eq('kind',report.kind).lt('observed_at',report.observed_at).gte('observed_at',older).order('observed_at',{ascending:false}).limit(150),
+   ctx.db.from('reports').select(selection).eq('crop_id',report.crop_id).eq('details->>parent_report_id',id).order('observed_at',{ascending:false}).limit(50),
+  ]);
+  const antecedents=unwrap<any[]>(past).filter(row=>{
+   const symptom=report.details?.symptom;
+   const condition=report.details?.soil_condition;
+   return symptom && symptom!=='unknown' ? row.details?.symptom===symptom
+     : condition && condition!=='unknown' ? row.details?.soil_condition===condition : row.kind!=='visit';
+  }).slice(0,5);
+  if(report.details?.parent_report_id && !antecedents.some(row=>row.id===report.details.parent_report_id)) {
+   const parent=unwrap<any>(await ctx.db.from('reports').select(selection).eq('id',report.details.parent_report_id).eq('crop_id',report.crop_id).maybeSingle());
+   if(parent) antecedents.unshift(parent);
+  }
   const guidance=observationGuidance(report);
-  return {...guidance,context:rules.map(r=>({id:r.id,title:r.title,body:r.body,version:r.version}))};
+  const earlier=antecedents.find(row=>row.details?.sector);
+  if(earlier) guidance.actions.unshift(`¿Ocurrió también en el sector o planta que registraste como «${String(earlier.details.sector).slice(0,120)}», o en otro lugar?`);
+  return {...guidance,context:unwrap<any[]>(guides),antecedents,followups:unwrap<any[]>(linked)};
  }
  async recordActivity(ctx:AuthRequest,id:string,dto:ActivityDto) {
   await this.ownCrop(ctx,id);
@@ -99,7 +148,7 @@ export class DomainService {
   if(table!=='crops') await this.ownCrop(ctx,row.crop_id);
   return unwrap(await ctx.db.from(table).update(patch).eq('id',id).eq('owner_id',ctx.user.id).select('*').single());
  }
- async upload(ctx:AuthRequest,file:Express.Multer.File|undefined,cropId?:string) {
+ async upload(ctx:AuthRequest,file:Express.Multer.File|undefined,cropId?:string,stableId?:string) {
   if(!file) throw new BadRequestException('Adjunta un archivo.');
   if(cropId) await this.ownCrop(ctx,cropId);
   let buffer:Buffer; let mime:string; let ext:string;
@@ -112,12 +161,17 @@ export class DomainService {
    catch {throw new BadRequestException('No se pudo procesar la imagen. Usa JPG, PNG o WebP.');}
    mime='image/webp';ext='webp';
   }
-  const path=`${ctx.user.id}/${randomUUID()}.${ext}`;
+  const path=`${ctx.user.id}/${stableId ?? randomUUID()}.${ext}`;
   const bucket=ctx.db.storage.from('agrocic-media');
   const uploaded=await bucket.upload(path,buffer,{contentType:mime,upsert:false,cacheControl:'3600'});
-  if(uploaded.error) throw new ServiceUnavailableException('No se pudo guardar el archivo. Comprueba Storage y vuelve a intentarlo.');
-  const saved=await ctx.db.from('media_files').insert({path,owner_id:ctx.user.id,crop_id:cropId??null,mime_type:mime,size_bytes:buffer.length});
-  if(saved.error) {await bucket.remove([path]);unwrap(saved);}
+  const uploadStatus=(uploaded.error as { statusCode?: string } | null)?.statusCode;
+  if(uploaded.error && !(stableId && String(uploadStatus)==='409')) throw new ServiceUnavailableException('No se pudo guardar el archivo. Comprueba Storage y vuelve a intentarlo.');
+  const metadata={path,owner_id:ctx.user.id,crop_id:cropId??null,mime_type:mime,size_bytes:buffer.length};
+  const saved=await ctx.db.from('media_files').insert(metadata);
+  // A plain insert works with the existing media policy. A concurrent retry can
+  // reach this step after another request has already registered the same path.
+  if(saved.error && !(stableId && saved.error.code==='23505')) {if(!stableId) await bucket.remove([path]);unwrap(saved);}
+  if(stableId) return {path};
   const signed=await bucket.createSignedUrl(path,600);
   if(signed.error) throw new ServiceUnavailableException('Archivo guardado, pero no se pudo generar su vista. Vuelve a cargar la pantalla.');
   return {path,signed_url:signed.data.signedUrl};
@@ -140,7 +194,8 @@ export class DomainService {
   const definitions=[['first_crop','Tu primer cultivo','Registra una parcela y su cultivo.',10],['first_report','Una observación con contexto','Guarda tu primera observación.',30],['first_activity','Tu primera labor','Registra una labor realizada.',20],['first_lesson','Aprender para cuidar','Completa una lección.',10]] as const;
   const challenges=definitions.map((x,i)=>({id:x[0],title:x[1],description:x[2],points:x[3],completed:(values[i].count??0)>0}));
   const completed=challenges.filter(c=>c.completed).length;
-  return {points:challenges.filter(c=>c.completed).reduce((v,c)=>v+c.points,0),completed_challenges:completed,total_challenges:challenges.length,challenges,badges:completed? [{id:completed===4?'connected_grower':'first_steps',title:completed===4?'Cultivo conectado':'Primeros pasos',earned:true}]:[]};
+  const learning=unwrap<Record<string,unknown>>(await ctx.db.rpc('learning_account'));
+  return {...learning,completed_challenges:completed,total_challenges:challenges.length,challenges,badges:completed? [{id:completed===4?'connected_grower':'first_steps',title:completed===4?'Cultivo conectado':'Primeros pasos',earned:true}]:[]};
  }
  async export(ctx:AuthRequest,id:string) {
   const crop=await this.crop(ctx,id);
@@ -178,17 +233,30 @@ export class DomainService {
   // Reject incomplete cleanup; never return success before Auth deletion succeeds.
   const admin=this.factory.admin();
   if(ctx.role==='admin') {
-   const admins=await ctx.db.from('profiles').select('id',{count:'exact',head:true}).eq('role','admin');
+   const admins=await ctx.db.from('profiles').select('id',{count:'exact',head:true}).eq('role','admin').eq('account_status','active');
    unwrap(admins);
    if((admins.count??0)<=1) throw new ConflictException('Asigna otro administrador antes de eliminar tu cuenta.');
   }
-  for(let offset=0;;offset+=1000){
-   const files=unwrap<any[]>(await ctx.db.from('media_files').select('path').eq('owner_id',ctx.user.id).order('path').range(offset,offset+999));
-   for(let i=0;i<files.length;i+=100){
-    const result=await admin.storage.from('agrocic-media').remove(files.slice(i,i+100).map(f=>f.path));
-    if(result.error) throw new ServiceUnavailableException('No se pudieron eliminar todos los archivos. Inténtalo de nuevo.');
+  const sampleFolders:string[]=[];
+  for(let offset=0;;offset+=100){
+   const rows=unwrap<{id:string}[]>(await admin.from('lab_samples').select('id')
+    .eq('owner_id',ctx.user.id).order('id').range(offset,offset+99));
+   sampleFolders.push(...rows.map(row=>`laboratory/${row.id}`));
+   if(rows.length<100) break;
+  }
+  const folders = [
+   {bucket:'agrocic-media',prefix:ctx.user.id},
+   {bucket:'agrocic-soil',prefix:ctx.user.id},
+   ...sampleFolders.map(prefix=>({bucket:'agrocic-soil',prefix})),
+  ];
+  for (const {bucket,prefix} of folders) {
+   for (;;) {
+    const files=await admin.storage.from(bucket).list(prefix,{limit:100});
+    if(files.error) throw new ServiceUnavailableException('No se pudieron consultar los archivos de la cuenta.');
+    if(!files.data.length) break;
+    const result=await admin.storage.from(bucket).remove(files.data.map(file=>`${prefix}/${file.name}`));
+    if(result.error || !result.data.length) throw new ServiceUnavailableException('No se pudieron eliminar todos los archivos. Inténtalo de nuevo.');
    }
-   if(files.length<1000) break;
   }
   const {error}=await admin.auth.admin.deleteUser(ctx.user.id);
   if(error) throw new ServiceUnavailableException('No se pudo eliminar la cuenta. Inténtalo de nuevo.');

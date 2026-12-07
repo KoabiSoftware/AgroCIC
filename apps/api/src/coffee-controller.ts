@@ -1,0 +1,451 @@
+import { BadRequestException, Body, Controller, ForbiddenException, Get, Inject, Logger, Param, ParseUUIDPipe, Patch, Post, Query, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { randomUUID } from 'node:crypto';
+import sharp from 'sharp';
+import { AuthRequest, Context, Roles, SupabaseFactory } from './security';
+import { DomainService, unwrap } from './domain';
+import { AgreementDraft, CalculationRequest, CaseMessage, CaseProposal, ExpenseRecord, FormulaDraft, LabDraft, LibraryEntry, ModalityConfiguration, ProductDraft, ProductionRecord, QuestionnaireDraft, ReadMessages, SoilMetadata, SoilReferenceImport, SupplierDraft } from './coffee-dto';
+import { extractSoilText } from './soil-extraction';
+import { SoilParcelService } from './soil-parcel';
+import { sampleReview } from './soil-review';
+import { ApprovalBasis, CorrectionProposal, SaleRecord, SampleAssignment, SampleRegistration, SoilConsent, SoilValidation } from './coffee-dto';
+
+const uuid = new ParseUUIDPipe();
+const soilBucket = 'agrocic-soil';
+
+async function requireCapability(ctx:AuthRequest, capability:string) {
+  const roleMatches = capability === 'principal_agronomist' ? ctx.role === 'agronomist' : ctx.role !== 'farmer';
+  if (!roleMatches || !unwrap(await ctx.db.from('mvp_staff_permissions').select('capability')
+    .eq('user_id',ctx.user.id).eq('capability',capability).maybeSingle())) {
+    throw new ForbiddenException('No tienes el permiso requerido.');
+  }
+}
+
+async function requirePremium(ctx:AuthRequest) {
+  const profile = unwrap<{modality:string}>(await ctx.db.rpc('my_account_profile'));
+  if (profile?.modality !== 'premium') {
+    throw new ForbiddenException('Esta acción requiere una cuenta Premium.');
+  }
+}
+
+@ApiTags('Parcel workflow') @ApiBearerAuth() @Controller()
+export class CoffeeController {
+  private readonly logger = new Logger(CoffeeController.name);
+  constructor(@Inject(DomainService) private readonly domain: DomainService,
+    @Inject(SupabaseFactory) private readonly factory: SupabaseFactory,
+    @Inject(SoilParcelService) private readonly soil: SoilParcelService) {}
+
+  @Get('me/modality')
+  async modality(@Context() ctx: AuthRequest) {
+    const profile = unwrap<{modality:string}>(await ctx.db.rpc('my_account_profile'));
+    const config = unwrap<{code:string; parcel_limit:number|null; message_limit:number|null; benefits:string}>(await ctx.db.from('account_modalities').select('*').eq('code',profile.modality).single());
+    return {...config, billing_status:'pending_configuration', message_status:config.code === 'premium' ? 'available' : 'premium_required'};
+  }
+
+  @Get('crops/:id/calculations')
+  async calculations(@Context() ctx: AuthRequest, @Param('id',uuid) id: string) {
+    return this.soil.runs(ctx,id);
+  }
+
+  @Post('crops/:id/calculations')
+  async calculate(@Context() ctx: AuthRequest, @Param('id',uuid) id: string, @Body() body: CalculationRequest) {
+    return this.soil.calculate(ctx,id,body.analysis_id,body.parent_id);
+  }
+
+  @Get('crops/:id/plan-versions')
+  async planVersions(@Context() ctx: AuthRequest, @Param('id',uuid) id: string) {
+    return this.domain.listCrop(ctx,'plan_versions',id,'revision');
+  }
+
+  @Get('crops/:id/soil-analyses')
+  async analyses(@Context() ctx: AuthRequest, @Param('id',uuid) id: string) {
+    const analyses=await this.domain.listCrop(ctx,'soil_analyses',id,'created_at');
+    return analyses.map((analysis:Record<string,any>)=>({...analysis,issues:sampleReview(analysis).issues}));
+  }
+
+  @Post('crops/:id/soil-analyses')
+  @UseInterceptors(FileInterceptor('file',{limits:{fileSize:10*1024*1024,files:1,fields:2,fieldSize:1000}}))
+  async uploadAnalysis(@Context() ctx: AuthRequest, @Param('id',uuid) id: string,
+    @UploadedFile() file: Express.Multer.File, @Body() body: SoilMetadata) {
+    await this.domain.ownCrop(ctx,id);
+    return this.storeAnalysis(ctx,file,ctx.user.id,path => ctx.db.rpc('link_soil_analysis',{
+      p_crop_id:id,p_path:path,p_source:body.source?.trim() || null,p_sampled_on:body.sampled_on ?? null,
+    }),true);
+  }
+
+  private async storeAnalysis(ctx:AuthRequest,file:Express.Multer.File,prefix:string,
+    link:(path:string)=>PromiseLike<{data:any;error:any}>, premium=false) {
+    if (!file?.size) throw new BadRequestException('Adjunta un análisis en PDF o imagen.');
+    const formats: Record<string,string> = {jpeg:'image/jpeg',png:'image/png',webp:'image/webp'};
+    let mime = 'application/pdf';
+    let extension = 'pdf';
+    if (file.buffer.subarray(0,5).toString() !== '%PDF-') {
+      const metadata = await sharp(file.buffer,{limitInputPixels:25_000_000}).metadata().catch(() => null);
+      extension = metadata?.format ?? '';
+      mime = formats[extension];
+      if (!mime || (metadata?.pages ?? 1) > 1) throw new BadRequestException('Usa PDF, JPEG, PNG o WebP.');
+    }
+    if (premium) await requirePremium(ctx);
+    const path = `${prefix}/${randomUUID()}.${extension}`;
+    const bucket = ctx.db.storage.from(soilBucket);
+    const uploaded = await bucket.upload(path,file.buffer,{contentType:mime,upsert:false});
+    if (uploaded.error) throw new BadRequestException('No se pudo conservar el archivo original.');
+    const linked = await link(path);
+    if (linked.error) await bucket.remove([path]);
+    const analysis = unwrap(linked);
+    if (!process.env.SUPABASE_SERVICE_ROLE_KEY) {
+      this.logger.warn({ event: 'soil_extraction_pending', analysisId: analysis.id, reason: 'SUPABASE_SERVICE_ROLE_KEY missing' });
+      return analysis;
+    }
+    const extraction = await extractSoilText(file.buffer,mime);
+    const saved = await this.factory.admin().from('soil_analyses').update(extraction)
+      .eq('id',analysis.id).eq('owner_id',analysis.owner_id).eq('crop_id',analysis.crop_id).eq('original_path',path).select('*').single();
+    // The upload remains available for manual review if persisting extraction fails.
+    if (saved.error) this.logger.error({ event: 'soil_extraction_save_failed', analysisId: analysis.id, error: saved.error });
+    return saved.error ? analysis : saved.data;
+  }
+
+  @Post('crops/:id/soil-analyses/:analysisId/consent')
+  async soilConsent(@Context() ctx:AuthRequest,@Param('id',uuid) id:string,@Param('analysisId',uuid) analysisId:string,@Body() body:SoilConsent) {
+    return unwrap(await ctx.db.rpc('consent_soil_reference',{p_id:analysisId,p_crop_id:id,p_consent:body.consent}));
+  }
+
+  @Get('crops/:id/lab-samples')
+  async samples(@Context() ctx:AuthRequest,@Param('id',uuid) id:string) {
+    return this.domain.listCrop(ctx,'lab_samples',id,'created_at');
+  }
+
+  @Post('crops/:id/lab-samples')
+  async newSample(@Context() ctx:AuthRequest,@Param('id',uuid) id:string,@Body() body:SampleRegistration) {
+    return unwrap(await ctx.db.rpc('register_lab_sample',{p_id:body.id,p_crop_id:id}));
+  }
+
+  @Get(['soil-workspace/qr-samples','laboratory/samples']) @Roles('admin','agronomist')
+  async laboratory(@Context() ctx:AuthRequest) {
+    return unwrap(await ctx.db.from('lab_samples').select('*,crop:crops(name)').order('created_at',{ascending:false}).limit(200));
+  }
+
+  @Post(['soil-workspace/qr-samples/:id/result','laboratory/samples/:id/result']) @Roles('admin','agronomist')
+  @UseInterceptors(FileInterceptor('file',{limits:{fileSize:10*1024*1024,files:1,fields:0}}))
+  async labResult(@Context() ctx:AuthRequest,@Param('id',uuid) id:string,@UploadedFile() file:Express.Multer.File) {
+    unwrap(await ctx.db.from('lab_samples').select('id').eq('id',id).single());
+    return this.storeAnalysis(ctx,file,`laboratory/${id}`,path => ctx.db.rpc('link_lab_analysis',{p_id:id,p_path:path}));
+  }
+
+  @Get('me/mvp-permissions')
+  async permissions(@Context() ctx:AuthRequest) {
+    if (ctx.role === 'farmer') return [];
+    const permissions = unwrap<{capability:string}[]>(await ctx.db.from('mvp_staff_permissions')
+      .select('capability').eq('user_id',ctx.user.id));
+    return permissions.map(row=>row.capability).filter(value=>value!=='laboratory' && (value!=='principal_agronomist'||ctx.role==='agronomist'));
+  }
+
+  @Get('agronomic-rules/versions')
+  async formulaVersions(@Context() ctx:AuthRequest) {
+    await requireCapability(ctx,'principal_agronomist');
+    return unwrap(await ctx.db.from('agronomic_formula_versions').select('*').order('created_at',{ascending:false}));
+  }
+
+  @Post('agronomic-rules/versions')
+  async formula(@Context() ctx:AuthRequest,@Body() body:FormulaDraft) {
+    await requireCapability(ctx,'principal_agronomist');
+    return unwrap(await ctx.db.from('agronomic_formula_versions').insert(body).select('*').single());
+  }
+
+  @Post('agronomic-rules/versions/:id/approve')
+  async approve(@Context() ctx:AuthRequest,@Param('id',uuid) id:string) {
+    await requireCapability(ctx,'principal_agronomist');
+    return unwrap(await ctx.db.rpc('approve_agronomic_version',{p_id:id}));
+  }
+
+  @Post('agronomic-rules/questionnaires')
+  async questionnaire(@Context() ctx:AuthRequest,@Body() body:QuestionnaireDraft) {
+    await requireCapability(ctx,'principal_agronomist');
+    return unwrap(await ctx.db.from('stage_questionnaire_versions').insert(body).select('*').single());
+  }
+
+  @Get('crops/:id/activity-corrections')
+  corrections(@Context() ctx:AuthRequest,@Param('id',uuid) id:string) {
+    return this.domain.listCrop(ctx,'activity_corrections',id,'created_at');
+  }
+
+  @Post('crops/:id/activity-corrections')
+  correction(@Context() ctx:AuthRequest,@Param('id',uuid) id:string,@Body() body:CorrectionProposal) {
+    return ctx.db.rpc('propose_activity_correction',{p_crop:id,p_activity:body.activity_id??null,
+      p_version:body.plan_version_id??null,p_values:body.proposed_values,p_justification:body.justification,p_basis:body.technical_basis}).then(unwrap);
+  }
+
+  @Get('crops/:id/sales')
+  async sales(@Context() ctx:AuthRequest,@Param('id',uuid) id:string) {
+    await requirePremium(ctx);
+    await this.domain.ownCrop(ctx,id);
+    return this.domain.listCrop(ctx,'coffee_sales',id,'sold_on');
+  }
+
+  @Post('crops/:id/sales')
+  async recordSale(@Context() ctx:AuthRequest,@Param('id',uuid) id:string,@Body() body:SaleRecord) {
+    await requirePremium(ctx);
+    await this.domain.ownCrop(ctx,id);
+    return unwrap(await ctx.db.from('coffee_sales').insert({...body,crop_id:id}).select('*').single());
+  }
+
+  @Get('commercial/catalog')
+  catalog(@Context() ctx:AuthRequest) {
+    return ctx.db.rpc('coffee_commercial_catalog').then(unwrap);
+  }
+
+  @Get('commercial/review')
+  async commercialReview(@Context() ctx:AuthRequest) {
+    await requireCapability(ctx,'commercial_approval');
+    return unwrap(await ctx.db.from('commercial_products').select('*').eq('status','draft'));
+  }
+
+  @Post('commercial/review/:id')
+  async approveProduct(@Context() ctx:AuthRequest,@Param('id',uuid) id:string,@Body() body:ApprovalBasis) {
+    await requireCapability(ctx,'commercial_approval');
+    return unwrap(await ctx.db.rpc('approve_commercial_product',{p_id:id,p_basis:body.basis}));
+  }
+
+  @Get('crops/:id/soil-analyses/:analysisId/url')
+  async analysisUrl(@Context() ctx: AuthRequest, @Param('id',uuid) id: string, @Param('analysisId',uuid) analysisId: string) {
+    const analysis = unwrap<{original_path:string|null}>(await ctx.db.from('soil_analyses').select('original_path').eq('crop_id',id).eq('id',analysisId).single());
+    if(!analysis.original_path) throw new BadRequestException('Esta muestra no tiene un documento individual para consultar.');
+    const result = await ctx.db.storage.from(soilBucket).createSignedUrl(analysis.original_path,600);
+    if (result.error) throw new BadRequestException('No se pudo abrir el archivo original.');
+    return {signed_url:result.data.signedUrl};
+  }
+
+  @Get('crops/:id/case/messages')
+  async messages(@Context() ctx: AuthRequest, @Param('id',uuid) id: string, @Query('before') before?: string) {
+    await this.domain.crop(ctx,id);
+    const query = ctx.db.from('case_messages').select('*,receipts:case_message_receipts(reader_id,read_at)')
+      .eq('crop_id',id).order('created_at',{ascending:false}).order('id',{ascending:false}).limit(50);
+    if (before) {
+      if (!Number.isFinite(Date.parse(before))) throw new BadRequestException('Fecha de consulta inválida.');
+      query.lt('created_at',before);
+    }
+    return unwrap(await query).reverse();
+  }
+
+  @Post('crops/:id/case/messages')
+  async send(@Context() ctx: AuthRequest, @Param('id',uuid) id: string, @Body() body: CaseMessage) {
+    return unwrap(await ctx.db.from('case_messages').insert({crop_id:id,body:body.body.trim()}).select('*').single());
+  }
+
+  @Post('crops/:id/case/read')
+  async read(@Context() ctx: AuthRequest, @Param('id',uuid) id: string, @Body() body: ReadMessages) {
+    await this.domain.crop(ctx,id);
+    const rows = [...new Set(body.ids)].map(message_id => ({message_id,crop_id:id}));
+    if (rows.length) unwrap(await ctx.db.from('case_message_receipts')
+      .upsert(rows,{onConflict:'message_id,reader_id',ignoreDuplicates:true}));
+    return {acknowledged:rows.length};
+  }
+
+  @Get('crops/:id/case/proposals')
+  proposals(@Context() ctx: AuthRequest, @Param('id',uuid) id: string) {
+    return this.domain.listCrop(ctx,'case_proposals',id,'created_at');
+  }
+
+  @Post('crops/:id/case/proposals')
+  async propose(@Context() ctx: AuthRequest, @Param('id',uuid) id: string, @Body() body: CaseProposal) {
+    return unwrap(await ctx.db.from('case_proposals').insert({...body,crop_id:id}).select('*').single());
+  }
+
+  @Get('crops/:id/production')
+  production(@Context() ctx: AuthRequest, @Param('id',uuid) id: string) {
+    return this.domain.listCrop(ctx,'production_records',id,'harvested_on');
+  }
+
+  @Post('crops/:id/production')
+  async recordHarvest(@Context() ctx: AuthRequest, @Param('id',uuid) id:string, @Body() body: ProductionRecord) {
+    return unwrap(await ctx.db.from('production_records').insert({...body,crop_id:id}).select('*').single());
+  }
+
+  @Get('crops/:id/expenses')
+  expenses(@Context() ctx: AuthRequest, @Param('id',uuid) id: string) {
+    return this.domain.listCrop(ctx,'expense_records',id,'incurred_on');
+  }
+
+  @Post('crops/:id/expenses')
+  async recordExpense(@Context() ctx: AuthRequest, @Param('id',uuid) id: string, @Body() body: ExpenseRecord) {
+    return unwrap(await ctx.db.from('expense_records').insert({...body,crop_id:id}).select('*').single());
+  }
+
+  @Get('crops/:id/laboratory-followups')
+  labDrafts(@Context() ctx: AuthRequest, @Param('id',uuid) id: string) {
+    return this.domain.listCrop(ctx,'laboratory_followups',id,'created_at');
+  }
+
+  @Post('crops/:id/laboratory-followups')
+  async createLabDraft(@Context() ctx: AuthRequest, @Param('id',uuid) id: string, @Body() body: LabDraft) {
+    return unwrap(await ctx.db.from('laboratory_followups').insert({...body,crop_id:id}).select('*').single());
+  }
+
+  @Get('crops/:id/record-totals')
+  async recordTotals(@Context() ctx: AuthRequest, @Param('id',uuid) id: string) {
+    return unwrap(await ctx.db.rpc('parcel_record_totals',{p_crop_id:id}));
+  }
+  @Get('library')
+  async library(@Context() ctx: AuthRequest, @Query('q') q?: string) {
+    const entries = unwrap(await ctx.db.from('library_entries').select('*').eq('published',true).order('title').limit(500));
+    const search = q?.trim().toLocaleLowerCase('es');
+    const matched = search ? entries.filter(entry =>
+      `${entry.title} ${entry.symptoms} ${entry.body}`.toLocaleLowerCase('es').includes(search)) : entries;
+    const paths = matched.flatMap(entry => entry.image_path ? [entry.image_path as string] : []);
+    if (!paths.length) return matched;
+    const signed = await ctx.db.storage.from('agrocic-library').createSignedUrls(paths,3600);
+    const urls = new Map(signed.data?.map(item => [item.path,item.signedUrl]));
+    return matched.map(entry => ({...entry,image_url:urls.get(entry.image_path) || null}));
+  }
+}
+
+@ApiTags('AgroCIC configuration') @ApiBearerAuth() @Roles('admin') @Controller('admin')
+export class CoffeeAdminController {
+  @Post('coffee/soil-analyses/:id/validate')
+  async validateAnalysis(@Context() ctx:AuthRequest,@Param('id',uuid) id:string,@Body() body:SoilValidation) {
+    return unwrap(await ctx.db.rpc('validate_soil_transcription',{p_id:id,p_crop_id:body.crop_id,p_fields:body.fields}));
+  }
+
+  @Get('lab-samples')
+  async labAssignments(@Context() ctx:AuthRequest) {
+    const [samples,staff] = await Promise.all([
+      ctx.db.from('lab_samples').select('*,crop:crops(name)').order('created_at',{ascending:false}),
+      ctx.db.from('mvp_staff_permissions').select('user_id,profile:profiles(full_name)').eq('capability','laboratory'),
+    ]);
+    return {samples:unwrap(samples),staff:unwrap(staff)};
+  }
+
+  @Post('lab-samples/:id/assign')
+  assignLab(@Context() ctx:AuthRequest,@Param('id',uuid) id:string,@Body() body:SampleAssignment) {
+    return ctx.db.rpc('assign_lab_sample',{p_id:id,p_technician:body.technician_id}).then(unwrap);
+  }
+  @Get('coffee/soil-analyses')
+  async analyses(@Context() ctx: AuthRequest) {
+    return unwrap(await ctx.db.from('soil_analyses').select('*,crop:crops(name)').order('created_at',{ascending:false}).limit(200));
+  }
+
+  @Get('soil-references')
+  async references(@Context() ctx: AuthRequest, @Query('bounds') bounds?: string) {
+    const query = ctx.db.from('soil_references').select('*').order('created_at',{ascending:false}).limit(500);
+    if (bounds) {
+      const [south,west,north,east,...rest] = bounds.split(',').map(value => value.trim() ? Number(value) : NaN);
+      if (rest.length || ![south,west,north,east].every(Number.isFinite) ||
+        south < -90 || north > 90 || south > north || west < -180 || east > 180 || west > east) {
+        throw new BadRequestException('Usa límites sur,oeste,norte,este válidos.');
+      }
+      query.gte('latitude',south).lte('latitude',north).gte('longitude',west).lte('longitude',east);
+    }
+    return unwrap(await query);
+  }
+
+  @Post('soil-references/import')
+  async importReferences(@Context() ctx: AuthRequest, @Body() body: SoilReferenceImport) {
+    if (!body.records.length) return [];
+    return unwrap(await ctx.db.from('soil_references').insert(body.records).select('*'));
+  }
+
+  @Post('soil-references/:id/review')
+  async reviewReference(@Context() ctx: AuthRequest, @Param('id',uuid) id: string) {
+    return unwrap(await ctx.db.from('soil_references').update({review_status:'reviewed'}).eq('id',id).select('*').single());
+  }
+
+  @Get('agronomic-configuration')
+  async agronomicConfiguration(@Context() ctx: AuthRequest) {
+    await requireCapability(ctx,'principal_agronomist');
+    const [formulas, questionnaires] = await Promise.all([
+      ctx.db.from('agronomic_formula_versions').select('*').order('created_at',{ascending:false}),
+      ctx.db.from('stage_questionnaire_versions').select('*').order('version'),
+    ]);
+    return {formulas:unwrap(formulas),questionnaires:unwrap(questionnaires)};
+  }
+
+  @Post('agronomic-configuration/formulas')
+  async createFormulaDraft(@Context() ctx: AuthRequest, @Body() body: FormulaDraft) {
+    await requireCapability(ctx,'principal_agronomist');
+    return unwrap(await ctx.db.from('agronomic_formula_versions').insert(body).select('*').single());
+  }
+
+  @Post('agronomic-configuration/questionnaires')
+  async createQuestionnaireDraft(@Context() ctx: AuthRequest, @Body() body: QuestionnaireDraft) {
+    await requireCapability(ctx,'principal_agronomist');
+    return unwrap(await ctx.db.from('stage_questionnaire_versions').insert(body).select('*').single());
+  }
+
+  @Get('modalities')
+  async modalities(@Context() ctx:AuthRequest) {
+    return unwrap(await ctx.db.from('account_modalities').select('*').order('code'));
+  }
+
+  @Patch('modalities/:code')
+  async editModality(@Context() ctx:AuthRequest, @Param('code') code: string, @Body() body: ModalityConfiguration) {
+    return unwrap(await ctx.db.from('account_modalities').update(body).eq('code',code).select('*').single());
+  }
+
+  @Get('library')
+  async library(@Context() ctx: AuthRequest) {
+    return unwrap(await ctx.db.from('library_entries').select('*').order('title'));
+  }
+
+  @Post('library')
+  async addEntry(@Context() ctx: AuthRequest, @Body() body: LibraryEntry) {
+    return unwrap(await ctx.db.from('library_entries').insert({
+      ...body,reviewed_at:body.published ? new Date().toISOString() : null,
+    }).select('*').single());
+  }
+
+  @Patch('library/:id')
+  async editEntry(@Context() ctx: AuthRequest, @Param('id',uuid) id: string, @Body() body: LibraryEntry) {
+    return unwrap(await ctx.db.from('library_entries').update({
+      ...body,published:body.published ?? false,reviewed_at:body.published ? new Date().toISOString() : null,
+    }).eq('id',id).select('*').single());
+  }
+
+  @Post('library/:id/image')
+  @UseInterceptors(FileInterceptor('file',{limits:{fileSize:10*1024*1024,files:1,fields:0}}))
+  async uploadLibraryImage(@Context() ctx: AuthRequest, @Param('id',uuid) id:string, @UploadedFile() file:Express.Multer.File) {
+    const entry = unwrap<{image_path:string|null}>(await ctx.db.from('library_entries').select('image_path').eq('id',id).single());
+    if (!file?.size) throw new BadRequestException('Adjunta la ilustración revisada.');
+    const image = await sharp(file.buffer,{limitInputPixels:25_000_000})
+      .rotate().resize({width:960,height:960,fit:'inside',withoutEnlargement:true})
+      .webp({quality:75}).toBuffer().catch(() => null);
+    if (!image) throw new BadRequestException('No se pudo leer la imagen.');
+    const path = `${randomUUID()}.webp`;
+    const bucket = ctx.db.storage.from('agrocic-library');
+    const uploaded = await bucket.upload(path,image,{contentType:'image/webp',upsert:false});
+    if (uploaded.error) throw new BadRequestException('No se pudo guardar la ilustración.');
+    const update = ctx.db.from('library_entries').update({image_path:path}).eq('id',id);
+    const result = await (entry.image_path ? update.eq('image_path',entry.image_path) : update.is('image_path',null)).select('*').single();
+    if (result.error) {
+      await bucket.remove([path]);
+      return unwrap(result);
+    }
+    if (entry.image_path) await bucket.remove([entry.image_path]);
+    return result.data;
+  }
+
+  @Get('commercial')
+  async commercial(@Context() ctx: AuthRequest) {
+    const [suppliers,products,agreements] = await Promise.all([
+      ctx.db.from('commercial_suppliers').select('*').order('name'),
+      ctx.db.from('commercial_products').select('*').order('name'),
+      ctx.db.from('commercial_agreements').select('*'),
+    ]);
+    return {suppliers:unwrap(suppliers),products:unwrap(products),agreements:unwrap(agreements)};
+  }
+
+  @Post('commercial/suppliers')
+  async supplier(@Context() ctx:AuthRequest, @Body() body:SupplierDraft) {
+    return unwrap(await ctx.db.from('commercial_suppliers').insert(body).select('*').single());
+  }
+
+  @Post('commercial/products')
+  async product(@Context() ctx:AuthRequest, @Body() body:ProductDraft) {
+    return unwrap(await ctx.db.from('commercial_products').insert(body).select('*').single());
+  }
+
+  @Post('commercial/agreements')
+  async agreement(@Context() ctx:AuthRequest, @Body() body:AgreementDraft) {
+    return unwrap(await ctx.db.from('commercial_agreements').insert(body).select('*').single());
+  }
+}

@@ -8,21 +8,31 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'api.dart';
 import 'models.dart';
 import 'offline_queue.dart';
+import 'task_reminders.dart';
 
 class AppState extends ChangeNotifier {
   AppState(this.client, this.prefs, {Api? apiOverride})
-    : api = apiOverride ?? Api(client.auth) {
+    : api = apiOverride ?? Api(client.auth),
+      _darkMode = prefs.getBool(_darkModePreference) ?? false {
     queue = OfflineQueue(prefs, api, () => userId);
     queue.addListener(notifyListeners);
   }
   final SupabaseClient client;
+  static const _darkModePreference = 'agrocic.appearance.dark_mode';
   final SharedPreferences prefs;
   final Api api;
   late final OfflineQueue queue;
   StreamSubscription<AuthState>? _authSubscription;
+  RealtimeChannel? _planChannel;
+  Timer? _planBoundaryTimer;
+  int _planRequest = 0;
+  Json? premiumNotice;
+  Timer? _syncTimer;
   bool loading = true;
   bool recoveringPassword = false;
   String? error;
+  DateTime? lastServerSync;
+  int recordsRevision = 0;
   Json profile = {};
   List<Json> crops = [];
   List<Json> cropTypes = [];
@@ -32,6 +42,8 @@ class AppState extends ChangeNotifier {
   String? _loadedUser;
   int _refreshEpoch = 0;
   int _summaryRequest = 0;
+  bool _darkMode;
+  bool get darkMode => _darkMode;
   bool get signedIn => client.auth.currentUser != null;
   String? get userId => client.auth.currentUser?.id;
   Json? get crop {
@@ -41,7 +53,19 @@ class AppState extends ChangeNotifier {
     return null;
   }
 
+  Future<void> setDarkMode(bool enabled) async {
+    if (_darkMode == enabled) return;
+    _darkMode = enabled;
+    notifyListeners();
+    await prefs.setBool(_darkModePreference, enabled);
+  }
+
   Future<void> initialize() async {
+    _syncTimer = Timer.periodic(const Duration(seconds: 20), (_) async {
+      if (signedIn && queue.count > 0 && !queue.busy) {
+        await sync(onlyIfSent: true);
+      }
+    });
     _authSubscription = client.auth.onAuthStateChange.listen((event) {
       if (event.event == AuthChangeEvent.passwordRecovery) {
         recoveringPassword = true;
@@ -50,15 +74,18 @@ class AppState extends ChangeNotifier {
       if (event.event == AuthChangeEvent.signedOut) {
         final oldUser = _loadedUser;
         if (oldUser != null) unawaited(_clearCache(oldUser));
+        if (oldUser != null) unawaited(TaskReminders.instance.cancel(oldUser));
         _refreshEpoch++;
         recoveringPassword = false;
+        lastServerSync = null;
         _loadedUser = null;
         profile = {};
+        _clearPlanUpdates();
         crops = [];
         summary = {};
         progress = {};
         selectedCropId = null;
-        unawaited(queue.clearOnSignOut());
+        unawaited(queue.activate(null));
         loading = false;
         notifyListeners();
       } else if (event.session != null &&
@@ -84,7 +111,9 @@ class AppState extends ChangeNotifier {
     loading = crops.isEmpty && profile.isEmpty;
     error = null;
     if (_loadedUser != id) {
+      lastServerSync = null;
       profile = {};
+      _clearPlanUpdates();
       crops = [];
       cropTypes = [];
       summary = {};
@@ -95,6 +124,7 @@ class AppState extends ChangeNotifier {
       if (userId != id || _loadedUser != id || epoch != _refreshEpoch) return;
       selectedCropId = prefs.getString('agrocic.active_crop.$id');
       _loadCache(id);
+      _watchAccountPlan(id);
     }
     notifyListeners();
     try {
@@ -107,6 +137,8 @@ class AppState extends ChangeNotifier {
       ]);
       if (userId != id || _loadedUser != id || epoch != _refreshEpoch) return;
       profile = asJson(userProfile);
+      _schedulePlanBoundary(id);
+      unawaited(_readPlanNotice(id));
       crops = asList(results[0]);
       cropTypes = asList(results[1]);
       progress = asJson(results[2]);
@@ -116,6 +148,10 @@ class AppState extends ChangeNotifier {
       await _saveCache(id);
       if (userId != id || _loadedUser != id || epoch != _refreshEpoch) return;
       await refreshSummary();
+      if (userId == id && epoch == _refreshEpoch) {
+        lastServerSync = DateTime.now();
+        unawaited(refreshTaskReminders());
+      }
     } catch (failure) {
       if (userId != id || _loadedUser != id || epoch != _refreshEpoch) return;
       error = errorMessage(failure);
@@ -123,6 +159,111 @@ class AppState extends ChangeNotifier {
     if (userId != id || _loadedUser != id || epoch != _refreshEpoch) return;
     loading = false;
     notifyListeners();
+  }
+
+  void _clearPlanUpdates() {
+    _planBoundaryTimer?.cancel();
+    final channel = _planChannel;
+    if (channel != null) unawaited(client.removeChannel(channel));
+    _planChannel = null;
+    _planRequest++;
+    premiumNotice = null;
+  }
+
+  void _watchAccountPlan(String actor) {
+    _planChannel = client
+        .channel('account-plan-$actor')
+        .onPostgresChanges(
+          event: PostgresChangeEvent.all,
+          schema: 'public',
+          table: 'notifications',
+          filter: PostgresChangeFilter(
+            type: PostgresChangeFilterType.eq,
+            column: 'user_id',
+            value: actor,
+          ),
+          callback: (payload) {
+            if (payload.newRecord['target_type'] == 'account_plan') {
+              unawaited(_refreshAccountPlan(actor));
+            }
+          },
+        )
+        .subscribe((status, _) {
+          if (status == RealtimeSubscribeStatus.subscribed) {
+            unawaited(_refreshAccountPlan(actor));
+          }
+        });
+  }
+
+  Future<void> _refreshAccountPlan(String actor) async {
+    try {
+      final current = asJson(await api.get('/me'));
+      if (userId != actor || _loadedUser != actor || current['id'] != actor) {
+        return;
+      }
+      profile = current;
+      _schedulePlanBoundary(actor);
+      await _readPlanNotice(actor);
+    } catch (_) {
+      // Keep the last state during intermittent connections.
+    }
+  }
+
+  DateTime? _limaStart(dynamic date) =>
+      date is String ? DateTime.tryParse('${date}T00:00:00-05:00') : null;
+
+  void _schedulePlanBoundary(String actor) {
+    _planBoundaryTimer?.cancel();
+    final now = DateTime.now();
+    final ends = _limaStart(
+      profile['premium_until'],
+    )?.add(const Duration(days: 1));
+    final starts = _limaStart(profile['premium_from']);
+    final boundary = starts != null && starts.isAfter(now) ? starts : ends;
+    if (boundary != null && boundary.isAfter(now)) {
+      _planBoundaryTimer = Timer(
+        boundary.difference(now) + const Duration(milliseconds: 100),
+        () => unawaited(_refreshAccountPlan(actor)),
+      );
+    }
+  }
+
+  Future<void> _readPlanNotice(String actor) async {
+    final request = ++_planRequest;
+    final assignment = profile['premium_assignment_id'];
+    final expires = _limaStart(
+      profile['premium_until'],
+    )?.add(const Duration(days: 1));
+    if (assignment is! String ||
+        expires == null ||
+        !expires.isAfter(DateTime.now())) {
+      premiumNotice = null;
+      notifyListeners();
+      return;
+    }
+    try {
+      final result = asJson(await api.get('/me/premium-notice/$assignment'));
+      final notice = asJson(result['notice']);
+      if (userId != actor || _loadedUser != actor || request != _planRequest) {
+        return;
+      }
+      premiumNotice = notice.isEmpty ? null : notice;
+      notifyListeners();
+    } catch (_) {
+      // The notice remains available in the next successful read.
+    }
+  }
+
+  Future<void> dismissPremiumNotice() async {
+    final id = premiumNotice?['id'];
+    final actor = userId;
+    if (id is! String || actor == null) return;
+    await api.patch('/notifications/$id/read', {});
+    if (actor == userId && id == premiumNotice?['id']) {
+      _planRequest++;
+      premiumNotice = null;
+      notifyListeners();
+    }
   }
 
   Future<void> refreshSummary() async {
@@ -152,11 +293,14 @@ class AppState extends ChangeNotifier {
   Future<void> selectCrop(String id) async {
     final actor = userId;
     if (actor == null || !crops.any((crop) => crop['id'] == id)) return;
+    final epoch = _refreshEpoch;
     selectedCropId = id;
     summary = {};
     if (userId != null) {
       await prefs.setString('agrocic.active_crop.$userId', id);
-      if (userId != actor || _loadedUser != actor) return;
+      if (userId != actor || _loadedUser != actor || selectedCropId != id) {
+        return;
+      }
       try {
         summary = asJson(
           jsonDecode(prefs.getString('agrocic.summary.$userId.$id') ?? '{}'),
@@ -168,22 +312,96 @@ class AppState extends ChangeNotifier {
     notifyListeners();
     try {
       await refreshSummary();
+      if (userId == actor &&
+          _loadedUser == actor &&
+          epoch == _refreshEpoch &&
+          selectedCropId == id) {
+        lastServerSync = DateTime.now();
+        error = null;
+        notifyListeners();
+      }
     } catch (failure) {
-      if (userId != actor || _loadedUser != actor) return;
+      if (userId != actor ||
+          _loadedUser != actor ||
+          epoch != _refreshEpoch ||
+          selectedCropId != id) {
+        return;
+      }
       error = errorMessage(failure);
       notifyListeners();
     }
   }
 
-  Future<void> sync() async {
-    await queue.flush();
-    if (signedIn) await refresh();
+  Future<void> sync({bool onlyIfSent = false}) async {
+    final actor = userId;
+    final epoch = api.sessionEpoch;
+    final sent = await queue.flush();
+    if (actor == null || actor != userId || epoch != api.sessionEpoch) return;
+    if (sent) recordsRevision++;
+    if (sent || !onlyIfSent) await refresh();
   }
 
-  Future<void> signOut() async {
-    // The UI confirms loss of any pending local items before calling this method.
+  Future<void> signOut({bool discardPending = false}) async {
+    if (discardPending) await queue.clearOnSignOut();
     await client.auth.signOut();
-    await queue.clearOnSignOut();
+    await queue.activate(null);
+  }
+
+  Future<void> refreshTaskReminders() async {
+    final actor = userId;
+    if (actor == null || !TaskReminders.instance.ready) return;
+    final key = 'agrocic.reminders.$actor';
+    if (prefs.getBool('$key.enabled') != true ||
+        asJson(profile['notification_preferences'])['tasks'] == false) {
+      await TaskReminders.instance.cancel(actor);
+      return;
+    }
+    final epoch = api.sessionEpoch;
+    try {
+      final tasks = asList(await api.get('/me/task-reminders'));
+      final recorded =
+          queue.items
+              .map((entry) => asJson(entry['body'])['task_id'])
+              .whereType<String>()
+              .toSet();
+      await TaskReminders.instance.refresh(
+        userId: actor,
+        tasks: tasks.where((task) => !recorded.contains(task['id'])).toList(),
+        intervalHours: prefs.getInt('$key.hours') ?? 6,
+        total: prefs.getInt('$key.total') ?? 1,
+        isCurrent: () => userId == actor && api.sessionEpoch == epoch,
+      );
+    } catch (_) {
+      /* Keep existing reminders during a loss of connectivity. */
+    }
+  }
+
+  Future<dynamic> downloaded(String path, {Object? offlineDefault}) async {
+    final actor = userId;
+    final epoch = api.sessionEpoch;
+    if (actor == null) return api.get(path);
+    final key = 'agrocic.download.$actor.$path';
+    try {
+      final data = await api.get(path);
+      if (userId == actor && api.sessionEpoch == epoch) {
+        try {
+          await prefs.setString(key, jsonEncode(data));
+        } catch (_) {
+          /* Server data is still available. */
+        }
+      }
+      return data;
+    } catch (error) {
+      if (userId != actor ||
+          api.sessionEpoch != epoch ||
+          !canRetryOffline(error)) {
+        rethrow;
+      }
+      final saved = prefs.getString(key);
+      if (saved != null) return jsonDecode(saved);
+      if (offlineDefault != null) return offlineDefault;
+      rethrow;
+    }
   }
 
   void _loadCache(String id) {
@@ -232,7 +450,8 @@ class AppState extends ChangeNotifier {
               (key) =>
                   key == 'agrocic.cache.$id' ||
                   key == 'agrocic.active_crop.$id' ||
-                  key.startsWith('agrocic.summary.$id.'),
+                  key.startsWith('agrocic.summary.$id.') ||
+                  key.startsWith('agrocic.download.$id.'),
             )
             .toList()) {
       await prefs.remove(key);
@@ -241,10 +460,12 @@ class AppState extends ChangeNotifier {
 
   @override
   void dispose() {
+    _syncTimer?.cancel();
+    _clearPlanUpdates();
     _authSubscription?.cancel();
     queue.removeListener(notifyListeners);
     queue.dispose();
-    api.dio.close();
+    api.dispose();
     super.dispose();
   }
 }

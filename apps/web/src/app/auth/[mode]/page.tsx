@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { AuthForm } from "@/components/auth-form";
+import { Loading } from "@/components/workspace-ui";
 export default async function AuthPage({
   params,
 }: {
@@ -7,7 +8,7 @@ export default async function AuthPage({
 }) {
   const { mode } = await params;
   return (
-    <Suspense fallback={<div className="loading-page">Cargando…</div>}>
+    <Suspense fallback={<div className="loading-page"><Loading page /></div>}>
       <AuthForm mode={mode} />
     </Suspense>
   );

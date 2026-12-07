@@ -8,11 +8,14 @@ import { ValidationPipe } from '@nestjs/common';
 const {AppModule}=require('../dist/main');
 const {SupabaseFactory}=require('../dist/security');
 const {csvCell,observationGuidance}=require('../dist/domain');
+const {CourseDto,UpdateCourseDto,LessonDto,UpdateLessonDto}=require('../dist/dto');
+const {ModalityConfiguration}=require('../dist/coffee-dto');
+const {FieldAssistantController,limaDate}=require('../dist/field-assistant');
 const userId='a0000000-0000-4000-a000-000000000001';
 const cropId='b0000000-0000-4000-a000-000000000001';
 
 test('HTTP authentication, role guards and DTO validation',async(t)=>{
- let profileError:any=null,repairRole:string|undefined,authUnavailable=false,repairs=0;
+ let profileError:any=null,profileRole='farmer',repairRole:string|undefined,authUnavailable=false,repairs=0,maintenance=false;
  const factory={
   configured:true,
   client:()=>({
@@ -22,11 +25,13 @@ test('HTTP authentication, role guards and DTO validation',async(t)=>{
    from:()=>({
     select:()=>({
      eq:()=>({
-      single:async()=>profileError ? {data:null,error:profileError} : {data:{role:'farmer'},error:null}
+      eq:()=>({limit:()=>({maybeSingle:async()=>({data:null,error:null})})}),
+      single:async()=>profileError ? {data:null,error:profileError} : {data:{role:profileRole},error:null},
+      maybeSingle:async()=>({data:{maintenance,maintenance_message:'Pausa QA'},error:null})
      })
     })
    }),
-   rpc:()=>({single:async()=>{repairs++;return repairRole ? {data:{role:repairRole},error:null} : {data:null,error:{code:'PGRST202'}};}})
+   rpc:(name:string)=>name==='my_account_profile'?Promise.resolve({data:{id:userId,avatar_path:null,modality:'free'},error:null}):({single:async()=>{repairs++;return repairRole ? {data:{role:repairRole},error:null} : {data:null,error:{code:'PGRST202'}};}})
   })
  };
  const module=await Test.createTestingModule({imports:[AppModule]}).overrideProvider(SupabaseFactory).useValue(factory).compile();
@@ -39,8 +44,21 @@ test('HTTP authentication, role guards and DTO validation',async(t)=>{
   await request(server).get('/v1/crops').expect(401);
   await request(server).get('/v1/crops').set('Authorization','Bearer forged').expect(401);
  });
+ await t.test('Maintenance blocks field operations without blocking profile bootstrap',async()=>{
+  maintenance=true;
+  try {
+   const response=await auth(request(server).get('/v1/crops')).expect(503);
+   assert.equal(response.body.code,'PLATFORM_MAINTENANCE');
+   assert.equal(response.body.message,'Pausa QA');
+   await auth(request(server).get('/v1/me')).expect(200);
+  } finally {maintenance=false;}
+ });
   await t.test('Farmer cannot enter admin or agronomy routes',async()=>{
   await auth(request(server).get('/v1/admin/users')).expect(403);
+  await auth(request(server).patch('/v1/admin/modalities/free')).send({parcel_limit:2}).expect(403);
+  await auth(request(server).post('/v1/admin/courses')).send({slug:'video-qa',title:'QA'}).expect(403);
+  await auth(request(server).delete(`/v1/admin/courses/${cropId}`)).expect(403);
+  await auth(request(server).patch(`/v1/admin/lessons/${cropId}`)).send({youtube_url:null}).expect(404);
   await auth(request(server).get('/v1/agronomy/reports')).expect(403);
   });
   await t.test('Missing application schema is not reported as expired login or missing internet',async()=>{
@@ -60,6 +78,12 @@ test('HTTP authentication, role guards and DTO validation',async(t)=>{
   await auth(request(server).patch(`/v1/tasks/${cropId}`)).send({status:'completed'}).expect(400);
   await auth(request(server).post(`/v1/crops/${cropId}/plans`)).send({status:'approved'}).expect(400);
  });
+ await t.test('Missing coffee workbook returns a valid JSON null for the Methods panel',async()=>{
+  profileRole='admin';
+  try {
+   await auth(request(server).get('/v1/soil-workspace/methods/coffee-workbook')).expect(200).expect('Content-Type',/json/).expect('null');
+  } finally {profileRole='farmer';}
+ });
  await t.test('Coordinates, UUIDs, dates and non-string descriptions are validated',async()=>{
   await auth(request(server).post('/v1/crops')).send({crop_type_id:'00000000-0000-4000-a000-000000000001',name:'Parcela',latitude:100}).expect(400);
   await auth(request(server).get('/v1/crops/not-an-id')).expect(400);
@@ -76,6 +100,69 @@ test('HTTP authentication, role guards and DTO validation',async(t)=>{
   await auth(request(server).delete('/v1/me')).send({confirmation:'YES'}).expect(400);
  });
  }finally{await app.close();}
+});
+test('Training DTOs normalize videos and support removing or omitting the URL',async()=>{
+ const pipe=new ValidationPipe({whitelist:true,forbidNonWhitelisted:true,transform:true});
+ const parse=(metatype:any,payload:object)=>pipe.transform(payload,{type:'body',metatype});
+ const id='M7lc1UVf-VE',canonical=`https://www.youtube.com/watch?v=${id}`;
+ const course=await parse(CourseDto,{slug:'video-qa',title:'QA',youtube_url:`https://youtu.be/${id}?si=abc`});
+ assert.equal(course.youtube_url,canonical);
+ const lesson=await parse(LessonDto,{course_id:cropId,title:'QA',body:'Contenido',position:1,youtube_url:`https://m.youtube.com/shorts/${id}`});
+ assert.equal(lesson.youtube_url,canonical);
+ assert.equal((await parse(UpdateCourseDto,{youtube_url:''})).youtube_url,null);
+ assert.equal((await parse(UpdateLessonDto,{youtube_url:null})).youtube_url,null);
+ assert.equal((await parse(UpdateLessonDto,{title:'Nuevo'})).youtube_url,undefined);
+ for(const invalid of [`https://www.youtube.com.attacker.invalid/watch?v=${id}`,`https://youtu.be:8080/${id}`,`https://www.youtube.com/playlist?list=${id}`,'javascript:alert(1)',4]){
+  await assert.rejects(parse(UpdateCourseDto,{youtube_url:invalid}),{status:400});
+ }
+});
+test('A quota edit requires a whole positive number and never changes billing settings',async()=>{
+ const pipe=new ValidationPipe({whitelist:true,forbidNonWhitelisted:true,transform:true});
+ const parse=(body:object)=>pipe.transform(body,{type:'body',metatype:ModalityConfiguration});
+ assert.equal((await parse({parcel_limit:2})).parcel_limit,2);
+ assert.equal((await parse({benefits:'Course access'})).parcel_limit,undefined);
+ for(const value of [null,0,-1,1.5,'2',2147483648]) await assert.rejects(parse({parcel_limit:value}),{status:400});
+ await assert.rejects(parse({message_limit:8}),{status:400});
+});
+test('Field assistant uses Lima calendar and stages an authorized partial application without a write',async()=>{
+ assert.equal(limaDate(new Date('2026-01-15T03:00:00Z')),'2026-01-14');
+ assert.equal(limaDate(new Date('2026-01-15T03:00:00Z'),true),'2026-01-13');
+ const controller=new FieldAssistantController({crops:async()=>[{id:cropId,name:'El Mirador'}]});
+ const draft=await controller.answer({}, {message:'Ayer hice una aplicación parcial en El Mirador'});
+ assert.equal(draft.draft.crop_id,cropId);assert.equal(draft.draft.status,'partial');
+ assert.equal(draft.draft.date,limaDate(new Date(),true));assert.match(draft.message,/producto, cantidad/);
+ const unauthorized=await controller.answer({}, {message:'Ayer hice una aplicación parcial en Otra Parcela'});
+ assert.equal(unauthorized.kind,'clarification');assert.equal(unauthorized.draft,undefined);
+});
+test('Observation assistant keeps traces and gives a fallback when the vision provider is unavailable',async()=>{
+ const antecedents=[{id:userId,title:'Primera observación',observed_at:'2026-01-01T13:00:00Z',details:{sector:'Alto'}}];
+ const controller=new FieldAssistantController({
+  report:async()=>({kind:'crop',notes:'Tres plantas',details:{symptom:'yellowing'},photo_paths:['private/photo.webp']}),
+  guidance:async()=>({actions:['¿Es el mismo sector?'],antecedents}),
+  signedUrl:async()=>({signed_url:'https://storage.example/photo.webp?temporary=1'}),
+ });
+ const originalFetch=global.fetch;
+ const oldKey=process.env.OPENAI_API_KEY,oldModel=process.env.OPENAI_MODEL;
+ process.env.OPENAI_API_KEY='isolated-fixture';process.env.OPENAI_MODEL='vision-fixture';
+ try {
+  global.fetch=async (endpoint,options)=>{
+   assert.equal(endpoint,'https://api.openai.com/v1/responses');
+   const body=JSON.parse(String(options?.body));assert.equal(body.store,false);
+   assert.equal(body.input[0].content[1].type,'input_image');
+   assert.match(body.input[0].content[0].text,/Alto/);
+   return Response.json({output:[{content:[{type:'output_text',text:JSON.stringify({image_quality:'unclear',signal:'',question:'¿Puedes tomar otra imagen del sector alto?'})}]}]});
+  };
+  const blurry=await controller.observation({},cropId);
+  assert.equal(blurry.image_quality,'unclear');assert.deepEqual(blurry.antecedents,antecedents);
+  global.fetch=async()=>new Response('',{status:429});
+  const fallback=await controller.observation({},cropId);
+  assert.equal(fallback.provider_status,'unavailable');assert.equal(fallback.source,'rules');
+  assert.equal(fallback.question,'¿Es el mismo sector?');
+ } finally {
+  global.fetch=originalFetch;
+  if(oldKey===undefined) delete process.env.OPENAI_API_KEY;else process.env.OPENAI_API_KEY=oldKey;
+  if(oldModel===undefined) delete process.env.OPENAI_MODEL;else process.env.OPENAI_MODEL=oldModel;
+ }
 });
 test('Exports neutralize spreadsheet formulas and escape quotes',()=>{
  assert.equal(csvCell('=HYPERLINK("evil")'),'"\'=HYPERLINK(""evil"")"');

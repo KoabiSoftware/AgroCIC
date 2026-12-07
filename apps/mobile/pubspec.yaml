@@ -1,7 +1,7 @@
 name: agrocic_mobile
 description: AgroCIC — Centro de Inteligencia del Cultivo.
 publish_to: none
-version: 1.0.0+1
+version: 1.0.1+2
 environment:
   sdk: '>=3.7.0 <4.0.0'
 dependencies:
@@ -24,6 +24,13 @@ dependencies:
   flutter_map: ^8.2.2
   latlong2: ^0.9.1
   url_launcher: ^6.3.2
+  qr_flutter: 4.1.0
+  flutter_local_notifications: 19.5.0
+  timezone: ^0.10.1
+  youtube_player_iframe: 6.0.2
+  firebase_core: 4.7.0
+  firebase_messaging: 16.2.0
+  package_info_plus: 9.0.1
 dev_dependencies:
   flutter_test:
     sdk: flutter

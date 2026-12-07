@@ -26,7 +26,7 @@ export class SupabaseFactory {
   });
  }
  admin(): SupabaseClient {
-  if (!this.configured || !process.env.SUPABASE_SERVICE_ROLE_KEY) throw new ServiceUnavailableException('La eliminación de cuentas requiere configurar la clave de servicio sólo en la API.');
+  if (!this.configured || !process.env.SUPABASE_SERVICE_ROLE_KEY) throw new ServiceUnavailableException('Esta operación requiere configurar la clave de servicio sólo en la API.');
   return createClient(process.env.SUPABASE_URL!,process.env.SUPABASE_SERVICE_ROLE_KEY,{auth:{persistSession:false,autoRefreshToken:false}});
  }
 }
@@ -48,6 +48,7 @@ export class AuthGuard implements CanActivate {
     const repaired=await req.db.rpc('ensure_my_profile').single<{role:Role}>();
      if(!repaired.error && repaired.data) profile=repaired;
    }
+   if (profile.error?.details==='ACCOUNT_INACTIVE') throw new ForbiddenException({code:'ACCOUNT_INACTIVE',message:'Tu cuenta no tiene acceso a AgroCIC. Contacta a administración.'});
    if (profile.error || !profile.data) throw new ServiceUnavailableException({code:'PROFILE_NOT_READY',message:'Tu sesión es válida, pero el perfil de AgroCIC no está disponible. El administrador debe instalar o completar las migraciones de Supabase; no es un problema de tu conexión a internet.'});
   req.role=profile.data.role as Role;
   const roles=this.reflector.getAllAndOverride<Role[]>('roles',[context.getHandler(),context.getClass()]);

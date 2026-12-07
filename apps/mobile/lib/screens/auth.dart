@@ -37,10 +37,10 @@ class WelcomePage extends StatelessWidget {
                       end: Alignment.bottomCenter,
                       stops: const [0, .24, .57, .76],
                       colors: [
-                        AgroColors.background.withValues(alpha: .2),
+                        context.agroColors.background.withValues(alpha: .2),
                         Colors.transparent,
-                        AgroColors.background,
-                        AgroColors.background,
+                        context.agroColors.background,
+                        context.agroColors.background,
                       ],
                     ),
                   ),
@@ -74,23 +74,23 @@ class WelcomePage extends StatelessWidget {
                                           height: (constraints.maxHeight * .30)
                                               .clamp(135.0, 260.0),
                                         ),
-                                        const Row(
+                                        Row(
                                           children: [
                                             Icon(
                                               Icons.eco_outlined,
-                                              color: AgroColors.lime,
+                                              color: context.agroColors.accent,
                                               size: 32,
                                             ),
                                             SizedBox(width: 15),
                                             Icon(
                                               Icons.grass_outlined,
-                                              color: AgroColors.lime,
+                                              color: context.agroColors.accent,
                                               size: 32,
                                             ),
                                             SizedBox(width: 15),
                                             Icon(
                                               Icons.spa_outlined,
-                                              color: AgroColors.lime,
+                                              color: context.agroColors.accent,
                                               size: 32,
                                             ),
                                           ],
@@ -98,12 +98,13 @@ class WelcomePage extends StatelessWidget {
                                         gap,
                                         Text.rich(
                                           TextSpan(
-                                            children: const [
+                                            children: [
                                               TextSpan(text: 'Tu campo,\n'),
                                               TextSpan(
                                                 text: 'en tus manos.',
                                                 style: TextStyle(
-                                                  color: AgroColors.lime,
+                                                  color:
+                                                      context.agroColors.accent,
                                                 ),
                                               ),
                                             ],
@@ -118,10 +119,10 @@ class WelcomePage extends StatelessWidget {
                                           ),
                                         ),
                                         const SizedBox(height: 14),
-                                        const Text(
+                                        Text(
                                           'Cada cultivo, su propio espacio.',
                                           style: TextStyle(
-                                            color: AgroColors.muted,
+                                            color: context.agroColors.muted,
                                             fontSize: 17,
                                           ),
                                         ),
@@ -144,9 +145,15 @@ class WelcomePage extends StatelessWidget {
                                                       7,
                                                     ),
                                                 decoration: BoxDecoration(
-                                                  color: AgroColors.surface,
+                                                  color:
+                                                      context
+                                                          .agroColors
+                                                          .surface,
                                                   border: Border.all(
-                                                    color: AgroColors.border,
+                                                    color:
+                                                        context
+                                                            .agroColors
+                                                            .border,
                                                   ),
                                                   borderRadius:
                                                       BorderRadius.circular(18),
@@ -207,11 +214,11 @@ class WelcomePage extends StatelessWidget {
                                           child: const Text('Iniciar sesión'),
                                         ),
                                         const SizedBox(height: 19),
-                                        const Text(
+                                        Text(
                                           'Centro de Inteligencia del Cultivo',
                                           textAlign: TextAlign.center,
                                           style: TextStyle(
-                                            color: AgroColors.muted,
+                                            color: context.agroColors.muted,
                                             fontSize: 12,
                                           ),
                                         ),
@@ -421,13 +428,13 @@ class _AuthPageState extends State<AuthPage> {
                   const SizedBox(height: 22),
                 ],
                 if (widget.mode == AuthMode.forgot) ...[
-                  const Center(
+                  Center(
                     child: CircleAvatar(
                       radius: 41,
-                      backgroundColor: AgroColors.elevated,
+                      backgroundColor: context.agroColors.elevated,
                       child: Icon(
                         Icons.mail_outline,
-                        color: AgroColors.lime,
+                        color: context.agroColors.accent,
                         size: 39,
                       ),
                     ),
@@ -443,7 +450,10 @@ class _AuthPageState extends State<AuthPage> {
                       'Te enviaremos un enlace para crear una contraseña nueva.',
                     _ => 'Continúa con el cuidado de tus cultivos.',
                   },
-                  style: const TextStyle(color: AgroColors.muted, fontSize: 15),
+                  style: TextStyle(
+                    color: context.agroColors.muted,
+                    fontSize: 15,
+                  ),
                 ),
                 const SizedBox(height: 28),
                 if (widget.mode == AuthMode.register)
@@ -484,9 +494,9 @@ class _AuthPageState extends State<AuthPage> {
                           widget.mode == AuthMode.reset
                               ? 'Nueva contraseña'
                               : 'Contraseña',
-                      prefixIcon: const Icon(
+                      prefixIcon: Icon(
                         Icons.lock_outline,
-                        color: AgroColors.lime,
+                        color: context.agroColors.accent,
                       ),
                       suffixIcon: IconButton(
                         tooltip:
@@ -555,7 +565,7 @@ class _AuthPageState extends State<AuthPage> {
                 if (error != null) ...[ErrorPanel(error!), gap],
                 if (success != null) ...[
                   Surface(
-                    color: AgroColors.lime.withValues(alpha: .1),
+                    color: context.agroColors.green.withValues(alpha: .1),
                     child: Text(success!),
                   ),
                   gap,
@@ -586,9 +596,12 @@ class _AuthPageState extends State<AuthPage> {
                   ),
                   if (!kReleaseMode) ...[
                     smallGap,
-                    const Text(
+                    Text(
                       'Si el correo abre localhost, falta autorizar io.agrocic.app://login-callback/ en Supabase → Authentication → URL Configuration.',
-                      style: TextStyle(color: AgroColors.muted, fontSize: 12),
+                      style: TextStyle(
+                        color: context.agroColors.muted,
+                        fontSize: 12,
+                      ),
                     ),
                   ],
                   TextButton(
@@ -618,7 +631,7 @@ class PrivacyPage extends StatelessWidget {
     title: 'Tu información',
     child: ListView(
       padding: const EdgeInsets.all(20),
-      children: const [
+      children: [
         Surface(
           child: Text(
             'AgroCIC utiliza tus datos de cuenta y los registros de tus cultivos para mostrar tu información, organizar labores y gestionar revisiones agronómicas. Las fotografías y archivos se guardan con acceso restringido.',
@@ -639,7 +652,7 @@ class PrivacyPage extends StatelessWidget {
         gap,
         Text(
           'Puedes gestionar tu información y solicitar la eliminación de tu cuenta desde Perfil → Configuración.',
-          style: TextStyle(color: AgroColors.muted),
+          style: TextStyle(color: context.agroColors.muted),
         ),
       ],
     ),

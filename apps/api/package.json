@@ -19,10 +19,12 @@
     "class-transformer": "^0.5.1",
     "class-validator": "^0.14.2",
     "dotenv": "^17.2.3",
+    "exceljs": "^4.4.0",
     "helmet": "^8.1.0",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
-    "sharp": "^0.35.5"
+    "sharp": "^0.35.5",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.3.14",
@@ -32,8 +34,8 @@
     "@types/node": "^22.18.0",
     "@types/supertest": "^6.0.3",
     "supertest": "^7.1.4",
+    "ts-node": "^10.9.2",
     "tsx": "^4.20.6",
-    "typescript": "^5.9.3",
-    "ts-node": "^10.9.2"
+    "typescript": "^5.9.3"
   }
 }

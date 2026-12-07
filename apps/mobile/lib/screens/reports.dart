@@ -11,16 +11,106 @@ import '../core/models.dart';
 import '../core/theme.dart';
 import '../widgets/ui.dart';
 
+const reportLocations = {
+  'unknown': 'Por confirmar',
+  'same_sector': 'Mismo sector',
+  'same_plant': 'Misma planta',
+  'different': 'Otro lugar',
+};
+
+class ReportAssistantPage extends StatelessWidget {
+  const ReportAssistantPage({super.key, required this.reportId});
+  final String reportId;
+
+  @override
+  Widget build(BuildContext context) => AgroPage(
+    title: 'Orientación de la observación',
+    child: RemoteBody(
+      load:
+          () =>
+              context.read<AppState>().api.post('/reports/$reportId/assistant'),
+      builder: (value, _) {
+        final result = asJson(value);
+        return ListView(
+          padding: const EdgeInsets.all(20),
+          children: [
+            SectionTitle(
+              result['source'] == 'openai'
+                  ? 'Sugerencia de IA'
+                  : 'Orientación del historial',
+            ),
+            if (result['provider_status'] != 'available')
+              const Text(
+                'La consulta de IA está indisponible. Tu reporte sigue guardado.',
+              ),
+            if (result['image_quality'] == 'unclear')
+              const Text(
+                'La foto es poco clara. Puedes añadir otra como seguimiento.',
+              ),
+            if (stringOf(result['signal']).isNotEmpty)
+              Text(stringOf(result['signal'])),
+            gap,
+            Surface(child: Text(stringOf(result['question']))),
+            const SectionTitle('Qué falta confirmar'),
+            const Text(
+              'La causa requiere verificación en la parcela o revisión del agrónomo.',
+            ),
+            for (final previous in asList(result['antecedents']))
+              ActionRow(
+                icon: Icons.history,
+                title: stringOf(previous['title']),
+                subtitle: dateLabel(previous['observed_at']),
+                onTap:
+                    () => pushPage(
+                      context,
+                      ReportDetailPage(id: stringOf(previous['id'])),
+                    ),
+              ),
+          ],
+        );
+      },
+    ),
+  );
+}
+
+List<String> reportAnswers(Json report) {
+  final details = asJson(report['details']);
+  const labels = {
+    'dry': 'Seco',
+    'moist': 'Húmedo',
+    'waterlogged': 'Encharcado',
+    'spots': 'Manchas en hojas o frutos',
+    'yellowing': 'Amarillamiento',
+    'insects': 'Insectos o daños visibles',
+    'low_vigor': 'Menor vigor o marchitez',
+    'other': 'Otro cambio',
+    'few': 'Unas pocas',
+    'some': 'Varias plantas',
+    'many': 'Muchas plantas',
+  };
+  return [
+    if (details['no_new_changes_observed'] == true) 'Visita sin novedades',
+    if (labels[details['symptom']] case final option?) 'Observación · $option',
+    if (labels[details['soil_condition']] case final option?) 'Suelo · $option',
+    if (labels[details['extent']] case final option?) 'Plantas · $option',
+    if (details['sector'] case final String sector) 'Sector o planta · $sector',
+    if (details['parent_report_id'] != null)
+      'Seguimiento · ${reportLocations[details['location_match']] ?? 'Por confirmar'}',
+  ];
+}
+
 class ReportFormPage extends StatefulWidget {
   const ReportFormPage({
     super.key,
     required this.kind,
     this.initialTitle,
     this.openCamera = false,
+    this.parentReport,
   });
   final String kind;
   final String? initialTitle;
   final bool openCamera;
+  final Json? parentReport;
   @override
   State<ReportFormPage> createState() => _ReportFormPageState();
 }
@@ -29,6 +119,9 @@ class _ReportFormPageState extends State<ReportFormPage> {
   final form = GlobalKey<FormState>();
   late final TextEditingController title;
   final notes = TextEditingController();
+  final sector = TextEditingController();
+  String locationMatch = 'unknown';
+  late String kind;
   late final Json crop;
   String soil = 'unknown';
   String symptom = 'unknown';
@@ -37,10 +130,16 @@ class _ReportFormPageState extends State<ReportFormPage> {
   DateTime observed = DateTime.now();
   final List<Json> photos = [];
   bool picking = false;
+  bool reviewing = false;
   @override
   void initState() {
     super.initState();
-    crop = context.read<AppState>().crop!;
+    final app = context.read<AppState>();
+    final parentCrop = widget.parentReport?['crop_id'];
+    crop =
+        app.crops.where((entry) => entry['id'] == parentCrop).firstOrNull ??
+        app.crop!;
+    kind = widget.kind;
     title = TextEditingController(
       text:
           widget.initialTitle ??
@@ -62,6 +161,7 @@ class _ReportFormPageState extends State<ReportFormPage> {
   void dispose() {
     title.dispose();
     notes.dispose();
+    sector.dispose();
     super.dispose();
   }
 
@@ -74,15 +174,15 @@ class _ReportFormPageState extends State<ReportFormPage> {
     try {
       final file = await ImagePicker().pickImage(
         source: source,
-        maxWidth: 1800,
-        maxHeight: 1800,
-        imageQuality: 82,
+        maxWidth: 1600,
+        maxHeight: 1600,
+        imageQuality: 77,
       );
       if (file == null) return;
       final bytes = await file.readAsBytes();
-      if (bytes.length > 5 * 1024 * 1024) {
+      if (bytes.length > 1800 * 1024) {
         throw Exception(
-          'Esta imagen supera 5 MB. Elige una imagen más pequeña.',
+          'Esta imagen es demasiado grande para guardarla en campo. Elige una imagen más pequeña.',
         );
       }
       if (mounted) {
@@ -97,49 +197,64 @@ class _ReportFormPageState extends State<ReportFormPage> {
     }
   }
 
-  void review() {
-    if (!form.currentState!.validate()) return;
+  Future<void> review() async {
+    if (reviewing || !form.currentState!.validate()) return;
     final body = <String, dynamic>{
       'id': const Uuid().v4(),
-      'kind': widget.kind,
+      'kind': kind,
       'title': title.text.trim(),
       'notes': notes.text.trim(),
       'observed_at': observed.toUtc().toIso8601String(),
       'severity': severity,
       'photo_paths': <String>[],
       'details': <String, dynamic>{
-        if (widget.kind == 'plot') 'soil_condition': soil,
-        if (widget.kind == 'crop' || widget.kind == 'incident')
-          'symptom': symptom,
-        if (widget.kind == 'crop' || widget.kind == 'incident')
-          'extent': extent,
-        if (widget.kind == 'visit') 'no_new_changes_observed': true,
+        if (kind == 'plot') 'soil_condition': soil,
+        if (kind == 'crop' || kind == 'incident') 'symptom': symptom,
+        if (kind == 'crop' || kind == 'incident') 'extent': extent,
+        if (kind == 'visit') 'no_new_changes_observed': true,
+        if (sector.text.trim().isNotEmpty) 'sector': sector.text.trim(),
+        if (widget.parentReport != null) ...{
+          'parent_report_id': widget.parentReport!['id'],
+          'location_match': locationMatch,
+        },
       },
     };
-    pushPage(
-      context,
-      ReportReviewPage(
-        crop: crop,
-        body: body,
-        photos: photos.map((p) => Map<String, dynamic>.from(p)).toList(),
+    setState(() => reviewing = true);
+    final saved = await Navigator.of(context).push<SavedRecord>(
+      MaterialPageRoute(
+        builder:
+            (_) => ReportReviewPage(
+              crop: crop,
+              body: body,
+              photos: photos.map((p) => Map<String, dynamic>.from(p)).toList(),
+            ),
       ),
     );
+    if (!mounted) return;
+    setState(() => reviewing = false);
+    if (saved != null) {
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute<void>(
+          builder: (_) => RecordSavedPage(record: saved, isReport: true),
+        ),
+      );
+    }
   }
 
   @override
   Widget build(BuildContext context) => AgroPage(
-    title: switch (widget.kind) {
+    title: switch (kind) {
       'plot' => 'Estado de mi parcela',
       'crop' => 'Estado de mi cultivo',
       'visit' => 'Una visita sin novedades',
-      _ => 'Reportar un problema',
+      _ => 'Registrar observación',
     },
     subtitle:
         'Registra lo que observas. Puedes dejar como desconocido lo que aún no sabes.',
     bottom: PrimaryButton(
       'Revisar mi registro',
       orange: true,
-      onPressed: picking ? null : review,
+      onPressed: picking || reviewing ? null : review,
     ),
     child: Form(
       key: form,
@@ -148,13 +263,118 @@ class _ReportFormPageState extends State<ReportFormPage> {
         children: [
           CropContext(crop: crop),
           gap,
-          if (widget.kind == 'visit') ...[
-            const Surface(
+          if (widget.openCamera) ...[
+            DropdownButtonFormField<String>(
+              initialValue: kind,
+              decoration: const InputDecoration(
+                labelText: 'Categoría de la observación',
+              ),
+              items: const [
+                DropdownMenuItem(value: 'plot', child: Text('Mi parcela')),
+                DropdownMenuItem(value: 'crop', child: Text('Mi cultivo')),
+                DropdownMenuItem(
+                  value: 'incident',
+                  child: Text('Reportar problema'),
+                ),
+              ],
+              onChanged: (value) => setState(() => kind = value ?? 'incident'),
+            ),
+            gap,
+          ],
+          if (widget.parentReport case final parent?) ...[
+            Text(
+              'Seguimiento de ${parent['title']} · ${dateLabel(parent['observed_at'])}',
+            ),
+            DropdownButtonFormField<String>(
+              initialValue: locationMatch,
+              decoration: const InputDecoration(
+                labelText: 'Lugar de la observación',
+              ),
+              items:
+                  reportLocations.entries
+                      .map(
+                        (entry) => DropdownMenuItem(
+                          value: entry.key,
+                          child: Text(entry.value),
+                        ),
+                      )
+                      .toList(),
+              onChanged: (value) => locationMatch = value ?? 'unknown',
+            ),
+            gap,
+          ],
+          const SectionTitle('Fotografías'),
+          Text(
+            'Acércate a la zona observada y procura buena luz. Hasta 3 imágenes.',
+            style: TextStyle(color: context.agroColors.muted),
+          ),
+          gap,
+          if (photos.isNotEmpty)
+            SizedBox(
+              height: 156,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: photos.length,
+                separatorBuilder: (_, __) => const SizedBox(width: 12),
+                itemBuilder:
+                    (context, index) => Stack(
+                      children: [
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(14),
+                          child: Image.memory(
+                            base64Decode(photos[index]['bytes'] as String),
+                            width:
+                                photos.length == 1
+                                    ? (MediaQuery.sizeOf(context).width - 40)
+                                        .clamp(180.0, 600.0)
+                                        .toDouble()
+                                    : 150,
+                            height: 120,
+                            fit: BoxFit.cover,
+                          ),
+                        ),
+                        Positioned(
+                          top: 2,
+                          right: 2,
+                          child: IconButton.filled(
+                            tooltip: 'Quitar imagen',
+                            onPressed:
+                                () => setState(() => photos.removeAt(index)),
+                            icon: const Icon(Icons.close, size: 18),
+                          ),
+                        ),
+                      ],
+                    ),
+              ),
+            ),
+          gap,
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: picking ? null : () => pick(ImageSource.camera),
+                  icon: const Icon(Icons.photo_camera_outlined),
+                  label: const Text('Tomar foto'),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: picking ? null : () => pick(ImageSource.gallery),
+                  icon: const Icon(Icons.photo_library_outlined),
+                  label: const Text('Elegir archivo'),
+                ),
+              ),
+            ],
+          ),
+          gap,
+          if (kind == 'visit') ...[
+            Surface(
               child: Row(
                 children: [
                   Icon(
                     Icons.check_circle_outline,
-                    color: AgroColors.lime,
+                    color: context.agroColors.accent,
                     size: 32,
                   ),
                   SizedBox(width: 15),
@@ -171,14 +391,14 @@ class _ReportFormPageState extends State<ReportFormPage> {
               ),
             ),
             gap,
-            const Text(
+            Text(
               'Esta visita no cierra los reportes que sigan en revisión.',
-              style: TextStyle(color: AgroColors.muted),
+              style: TextStyle(color: context.agroColors.muted),
             ),
             gap,
           ] else
             formField('Título', title, required: true),
-          if (widget.kind == 'plot') ...[
+          if (kind == 'plot') ...[
             const SectionTitle('¿Cómo está el suelo?'),
             Wrap(
               spacing: 8,
@@ -193,6 +413,7 @@ class _ReportFormPageState extends State<ReportFormPage> {
                       .map(
                         (entry) => ChoiceChip(
                           label: Text(entry.value),
+                          selectedColor: context.agroColors.fieldHighlight,
                           selected: soil == entry.key,
                           onSelected: (_) => setState(() => soil = entry.key),
                         ),
@@ -201,8 +422,9 @@ class _ReportFormPageState extends State<ReportFormPage> {
             ),
             gap,
           ],
-          if (widget.kind == 'crop' || widget.kind == 'incident') ...[
+          if (kind == 'crop' || kind == 'incident') ...[
             DropdownButtonFormField<String>(
+              isExpanded: true,
               initialValue: symptom,
               decoration: const InputDecoration(labelText: '¿Qué observas?'),
               items: const [
@@ -232,6 +454,7 @@ class _ReportFormPageState extends State<ReportFormPage> {
             ),
             gap,
             DropdownButtonFormField<String>(
+              isExpanded: true,
               initialValue: extent,
               decoration: const InputDecoration(
                 labelText: '¿Cuántas plantas observaste así?',
@@ -250,14 +473,15 @@ class _ReportFormPageState extends State<ReportFormPage> {
             gap,
           ],
           formField(
-            widget.kind == 'visit'
+            kind == 'visit'
                 ? 'Una nota para tu historial (opcional)'
                 : 'Describe lo que viste',
             notes,
             maxLines: 4,
-            required: widget.kind == 'incident',
+            required: kind == 'incident',
             hint: 'Lugar, cambios y detalles que consideres útiles',
           ),
+          if (kind != 'visit') formField('Sector o planta (opcional)', sector),
           OutlinedButton.icon(
             onPressed: () async {
               final value = await showDatePicker(
@@ -271,66 +495,6 @@ class _ReportFormPageState extends State<ReportFormPage> {
             icon: const Icon(Icons.calendar_today_outlined),
             label: Text(dateLabel(observed.toIso8601String())),
           ),
-          const SectionTitle('Fotografías'),
-          const Text(
-            'Acércate a la zona observada y procura buena luz. Hasta 3 imágenes.',
-            style: TextStyle(color: AgroColors.muted),
-          ),
-          gap,
-          if (photos.isNotEmpty)
-            SizedBox(
-              height: 120,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                itemCount: photos.length,
-                separatorBuilder: (_, __) => const SizedBox(width: 12),
-                itemBuilder:
-                    (context, index) => Stack(
-                      children: [
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(14),
-                          child: Image.memory(
-                            base64Decode(photos[index]['bytes'] as String),
-                            width: 140,
-                            height: 120,
-                            fit: BoxFit.cover,
-                          ),
-                        ),
-                        Positioned(
-                          top: 2,
-                          right: 2,
-                          child: IconButton.filled(
-                            tooltip: 'Quitar imagen',
-                            onPressed:
-                                () => setState(() => photos.removeAt(index)),
-                            icon: const Icon(Icons.close, size: 18),
-                          ),
-                        ),
-                      ],
-                    ),
-              ),
-            ),
-          gap,
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: picking ? null : () => pick(ImageSource.camera),
-                  icon: const Icon(Icons.photo_camera_outlined),
-                  label: const Text('Cámara'),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: picking ? null : () => pick(ImageSource.gallery),
-                  icon: const Icon(Icons.photo_library_outlined),
-                  label: const Text('Galería'),
-                ),
-              ),
-            ],
-          ),
-          gap,
         ],
       ),
     ),
@@ -355,6 +519,7 @@ class _ReportReviewPageState extends State<ReportReviewPage> {
   bool busy = false;
   String? error;
   Future<void> save() async {
+    if (busy) return;
     setState(() {
       busy = true;
       error = null;
@@ -366,14 +531,11 @@ class _ReportReviewPageState extends State<ReportReviewPage> {
         cropId: widget.crop['id'] as String,
         body: widget.body,
         photos: widget.photos,
+        independentPhotos: true,
       );
       if (!result.queued) await state.refresh();
       if (mounted) {
-        Navigator.of(context).pushReplacement(
-          MaterialPageRoute<void>(
-            builder: (_) => RecordSavedPage(record: result, isReport: true),
-          ),
-        );
+        Navigator.of(context).pop(result);
       }
     } catch (failure) {
       if (mounted) setState(() => error = errorMessage(failure));
@@ -420,8 +582,9 @@ class _ReportReviewPageState extends State<ReportReviewPage> {
               smallGap,
               Text(
                 dateLabel(widget.body['observed_at']),
-                style: const TextStyle(color: AgroColors.muted),
+                style: TextStyle(color: context.agroColors.muted),
               ),
+              for (final answer in reportAnswers(widget.body)) Text(answer),
               gap,
               Text(
                 stringOf(widget.body['notes']).isEmpty
@@ -432,7 +595,7 @@ class _ReportReviewPageState extends State<ReportReviewPage> {
                 gap,
                 Text(
                   '${widget.photos.length} fotografía(s) adjunta(s)',
-                  style: const TextStyle(color: AgroColors.muted),
+                  style: TextStyle(color: context.agroColors.muted),
                 ),
               ],
             ],
@@ -465,71 +628,91 @@ class RecordSavedPage extends StatelessWidget {
   final SavedRecord record;
   final bool isReport;
   @override
-  Widget build(BuildContext context) => AgroPage(
-    title: record.queued ? 'Guardado en este dispositivo' : 'Registro guardado',
-    subtitle:
-        record.queued
-            ? 'Pendiente de sincronización'
-            : 'Tu historial ya está actualizado.',
-    child: ListView(
-      padding: const EdgeInsets.all(20),
-      children: [
-        const SizedBox(height: 30),
-        Icon(
+  Widget build(BuildContext context) {
+    final pending =
+        context
+            .watch<AppState>()
+            .queue
+            .items
+            .where((item) => item['id'] == record.id)
+            .firstOrNull;
+    final reportReceived = isReport && pending?['report_saved'] == true;
+    return AgroPage(
+      title:
+          reportReceived
+              ? 'Reporte recibido'
+              : record.queued
+              ? 'Guardado en este dispositivo'
+              : 'Registro guardado',
+      subtitle:
           record.queued
-              ? Icons.cloud_upload_outlined
-              : Icons.check_circle_outline,
-          size: 88,
-          color: record.queued ? AgroColors.orange : AgroColors.lime,
-        ),
-        const SizedBox(height: 30),
-        const CropContext(),
-        gap,
-        Surface(
-          child: Text(
+              ? 'Pendiente de sincronización'
+              : 'Tu historial ya está actualizado.',
+      child: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          const SizedBox(height: 30),
+          Icon(
             record.queued
-                ? 'No se pudo confirmar el envío. Tu registro quedó guardado localmente y se enviará cuando vuelvas a sincronizar. No cierres sesión antes de enviarlo.'
-                : 'El registro está disponible en el historial de este cultivo.',
+                ? Icons.cloud_upload_outlined
+                : Icons.check_circle_outline,
+            size: 88,
+            color:
+                record.queued
+                    ? context.agroColors.orange
+                    : context.agroColors.green,
           ),
-        ),
-        const SizedBox(height: 28),
-        if (!record.queued && isReport) ...[
-          PrimaryButton(
-            'Ver orientación y seguimiento',
-            orange: true,
-            onPressed:
-                () => Navigator.of(context).pushReplacement(
-                  MaterialPageRoute<void>(
-                    builder: (_) => ReportDetailPage(id: record.id),
+          const SizedBox(height: 30),
+          const CropContext(),
+          gap,
+          Surface(
+            child: Text(
+              reportReceived
+                  ? 'El reporte ya está en tu historial. Quedan fotografías pendientes de envío.'
+                  : record.queued
+                  ? 'Tu registro quedó guardado para esta cuenta y se enviará cuando vuelvas a sincronizar.'
+                  : 'El registro está disponible en el historial de este cultivo.',
+            ),
+          ),
+          const SizedBox(height: 28),
+          if (isReport && (!record.queued || reportReceived)) ...[
+            PrimaryButton(
+              'Ver orientación y seguimiento',
+              orange: true,
+              onPressed:
+                  () => Navigator.of(context).pushReplacement(
+                    MaterialPageRoute<void>(
+                      builder: (_) => ReportDetailPage(id: record.id),
+                    ),
                   ),
-                ),
+            ),
+            gap,
+          ],
+          PrimaryButton(
+            'Volver a mi cultivo',
+            onPressed:
+                () => Navigator.of(context).popUntil((route) => route.isFirst),
           ),
-          gap,
+          if (record.queued) ...[
+            gap,
+            OutlinedButton(
+              onPressed: () async {
+                await context.read<AppState>().sync();
+                if (context.mounted) {
+                  showMessage(
+                    context,
+                    'Revisa el estado de tus registros en Configuración → Sincronización.',
+                  );
+                  Navigator.of(context).popUntil((route) => route.isFirst);
+                }
+              },
+              child: const Text('Intentar sincronizar'),
+            ),
+          ],
         ],
-        PrimaryButton(
-          'Volver a mi cultivo',
-          onPressed:
-              () => Navigator.of(context).popUntil((route) => route.isFirst),
-        ),
-        if (record.queued) ...[
-          gap,
-          OutlinedButton(
-            onPressed: () async {
-              await context.read<AppState>().sync();
-              if (context.mounted) {
-                showMessage(
-                  context,
-                  'Revisa el estado de tus registros en Configuración → Sincronización.',
-                );
-                Navigator.of(context).popUntil((route) => route.isFirst);
-              }
-            },
-            child: const Text('Intentar sincronizar'),
-          ),
-        ],
-      ],
-    ),
-  );
+      ),
+    );
+  }
 }
 
 class ReportsPage extends StatefulWidget {
@@ -540,26 +723,82 @@ class ReportsPage extends StatefulWidget {
 
 class _ReportsPageState extends State<ReportsPage> {
   String filter = 'all';
+  String query = '';
+  DateTime? day;
   @override
   Widget build(BuildContext context) {
     final state = context.read<AppState>();
     final cropId = state.selectedCropId!;
     return AgroPage(
       title: 'Historial de reportes',
+      bottom: PrimaryButton(
+        'Nueva observación',
+        icon: Icons.add,
+        onPressed:
+            () => pushPage(context, const ReportFormPage(kind: 'incident')),
+      ),
       child: RemoteBody(
-        load: () => state.api.get('/crops/$cropId/reports'),
+        key: ValueKey((cropId, context.watch<AppState>().recordsRevision)),
+        load: () => state.downloaded('/crops/$cropId/reports'),
         builder: (data, reload) {
+          final all = asList(data);
+          final dayKey = day?.toIso8601String().substring(0, 10);
+          final dated = all.where(
+            (report) =>
+                dayKey == null ||
+                DateTime.tryParse(stringOf(report['observed_at']))
+                        ?.toUtc()
+                        .subtract(const Duration(hours: 5))
+                        .toIso8601String()
+                        .substring(0, 10) ==
+                    dayKey,
+          );
           final reports =
-              asList(data)
-                  .where(
-                    (report) => filter == 'all' || report['status'] == filter,
-                  )
-                  .toList();
+              dated.where((report) {
+                final statusMatches =
+                    filter == 'all' || report['status'] == filter;
+                final searchable =
+                    '${report['title'] ?? ''} ${report['notes'] ?? ''}'
+                        .toLowerCase();
+                return statusMatches &&
+                    searchable.contains(query.trim().toLowerCase());
+              }).toList();
           return ListView(
             padding: const EdgeInsets.all(20),
             children: [
               const CropContext(),
               gap,
+              Wrap(
+                spacing: 8,
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: () async {
+                      final date = await showDatePicker(
+                        context: context,
+                        initialDate: day ?? DateTime.now(),
+                        firstDate: DateTime(2000),
+                        lastDate: DateTime.now(),
+                      );
+                      if (date != null && mounted) setState(() => day = date);
+                    },
+                    icon: const Icon(Icons.calendar_today_outlined),
+                    label: Text(day == null ? 'Consultar un día' : dayKey!),
+                  ),
+                  if (day != null)
+                    TextButton(
+                      onPressed: () => setState(() => day = null),
+                      child: const Text('Todas las fechas'),
+                    ),
+                ],
+              ),
+              TextField(
+                onChanged: (value) => setState(() => query = value),
+                decoration: const InputDecoration(
+                  prefixIcon: Icon(Icons.search),
+                  labelText: 'Buscar reporte',
+                ),
+              ),
+              smallGap,
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 child: Row(
@@ -585,8 +824,11 @@ class _ReportsPageState extends State<ReportsPage> {
               ),
               gap,
               if (reports.isEmpty)
-                const EmptyState(
-                  title: 'Aún no hay reportes aquí',
+                EmptyState(
+                  title:
+                      day != null && dated.isEmpty
+                          ? 'Sin registro'
+                          : 'Aún no hay reportes aquí',
                   message:
                       'Tus próximas observaciones aparecerán en este historial.',
                 ),
@@ -604,10 +846,21 @@ class _ReportsPageState extends State<ReportsPage> {
                     children: [
                       Row(
                         children: [
-                          const Icon(
-                            Icons.description_outlined,
-                            color: AgroColors.lime,
-                          ),
+                          if (report['photo_paths'] is List &&
+                              (report['photo_paths'] as List).firstOrNull
+                                  is String)
+                            SizedBox(
+                              width: 60,
+                              child: SignedPhoto(
+                                (report['photo_paths'] as List).first as String,
+                                height: 52,
+                              ),
+                            )
+                          else
+                            Icon(
+                              Icons.description_outlined,
+                              color: context.agroColors.accent,
+                            ),
                           const SizedBox(width: 10),
                           Expanded(
                             child: Text(
@@ -626,7 +879,7 @@ class _ReportsPageState extends State<ReportsPage> {
                       smallGap,
                       Text(
                         dateLabel(report['observed_at']),
-                        style: const TextStyle(color: AgroColors.muted),
+                        style: TextStyle(color: context.agroColors.muted),
                       ),
                     ],
                   ),
@@ -644,17 +897,72 @@ class _ReportsPageState extends State<ReportsPage> {
 class ReportDetailPage extends StatelessWidget {
   const ReportDetailPage({super.key, required this.id});
   final String id;
+  Future<void> addPhoto(
+    BuildContext context,
+    Json report,
+    ImageSource source,
+    VoidCallback reload,
+  ) async {
+    final app = context.read<AppState>();
+    final actor = app.userId;
+    try {
+      final file = await ImagePicker().pickImage(
+        source: source,
+        maxWidth: 1600,
+        maxHeight: 1600,
+        imageQuality: 77,
+      );
+      if (file == null || !context.mounted || app.userId != actor) return;
+      final bytes = await file.readAsBytes();
+      if (!context.mounted || app.userId != actor) return;
+      if (bytes.length > 1800 * 1024) {
+        throw Exception('Elige una foto más pequeña para guardarla en campo.');
+      }
+      final cropId = stringOf(report['crop_id']);
+      final saved = await app.queue.save(
+        path: '/crops/$cropId/reports',
+        cropId: cropId,
+        body: {'id': const Uuid().v4()},
+        photos: [
+          {'name': file.name, 'bytes': base64Encode(bytes)},
+        ],
+        independentPhotos: true,
+        attachmentReportId: id,
+      );
+      if (context.mounted && app.userId == actor) {
+        showMessage(
+          context,
+          saved.queued
+              ? 'Foto pendiente de envío.'
+              : 'Foto añadida a esta observación.',
+        );
+        if (!saved.queued) reload();
+      }
+    } catch (failure) {
+      if (context.mounted && app.userId == actor) {
+        showMessage(context, errorMessage(failure));
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final api = context.read<AppState>().api;
+    final state = context.read<AppState>();
+    final api = state.api;
     return AgroPage(
       title: 'Tu observación',
       child: RemoteBody(
         load:
             () => Future.wait([
-              api.get('/reports/$id'),
-              api.get('/reports/$id/guidance'),
-              api.get('/reports/$id/reviews'),
+              state.downloaded('/reports/$id'),
+              state.downloaded(
+                '/reports/$id/guidance',
+                offlineDefault: <String, dynamic>{},
+              ),
+              state.downloaded(
+                '/reports/$id/reviews',
+                offlineDefault: <dynamic>[],
+              ),
             ]),
         builder: (data, reload) {
           final results = data as List;
@@ -677,14 +985,96 @@ class ReportDetailPage extends StatelessWidget {
               smallGap,
               Text(
                 dateLabel(report['observed_at']),
-                style: const TextStyle(color: AgroColors.muted),
+                style: TextStyle(color: context.agroColors.muted),
               ),
+              if (asJson(report['crop'])['name'] case final String name)
+                Text(name),
+              if (report['created_at'] != null)
+                Text('Recibido · ${dateLabel(report['created_at'])}'),
+              for (final answer in reportAnswers(report)) Text(answer),
               gap,
               for (final photo in photos) ...[SignedPhoto(photo), gap],
+              if (report['status'] == 'saved' &&
+                  photos.length < 6 &&
+                  state.crops.any((crop) => crop['id'] == report['crop_id']))
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    TextButton.icon(
+                      onPressed:
+                          () => addPhoto(
+                            context,
+                            report,
+                            ImageSource.camera,
+                            reload,
+                          ),
+                      icon: const Icon(Icons.photo_camera_outlined),
+                      label: const Text('Tomar otra foto'),
+                    ),
+                    TextButton.icon(
+                      onPressed:
+                          () => addPhoto(
+                            context,
+                            report,
+                            ImageSource.gallery,
+                            reload,
+                          ),
+                      icon: const Icon(Icons.photo_library_outlined),
+                      label: const Text('Adjuntar al reporte'),
+                    ),
+                  ],
+                ),
               if (stringOf(report['notes']).isNotEmpty) ...[
                 Surface(child: Text(report['notes'] as String)),
                 gap,
               ],
+              if (state.crops.any((crop) => crop['id'] == report['crop_id']))
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.add_a_photo_outlined),
+                  label: const Text('Añadir seguimiento'),
+                  onPressed: () async {
+                    await pushPage(
+                      context,
+                      ReportFormPage(
+                        kind:
+                            report['kind'] == 'visit'
+                                ? 'crop'
+                                : stringOf(report['kind']),
+                        initialTitle: 'Seguimiento de observación',
+                        parentReport: report,
+                      ),
+                    );
+                    reload();
+                  },
+                ),
+              for (final previous in asList(guidance['antecedents']))
+                ActionRow(
+                  icon: Icons.history,
+                  title: stringOf(previous['title']),
+                  subtitle: dateLabel(previous['observed_at']),
+                  onTap:
+                      () => pushPage(
+                        context,
+                        ReportDetailPage(id: stringOf(previous['id'])),
+                      ),
+                ),
+              for (final followup in asList(guidance['followups']))
+                ActionRow(
+                  icon: Icons.add_a_photo_outlined,
+                  title: stringOf(followup['title']),
+                  subtitle: dateLabel(followup['observed_at']),
+                  onTap:
+                      () => pushPage(
+                        context,
+                        ReportDetailPage(id: stringOf(followup['id'])),
+                      ),
+                ),
+              OutlinedButton.icon(
+                icon: const Icon(Icons.auto_awesome_outlined),
+                label: const Text('Consultar orientación con IA'),
+                onPressed:
+                    () => pushPage(context, ReportAssistantPage(reportId: id)),
+              ),
               const SectionTitle('Orientación inicial'),
               Surface(
                 child: Column(
@@ -706,19 +1096,22 @@ class ReportDetailPage extends StatelessWidget {
                         child: Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Icon(
+                            Icon(
                               Icons.arrow_forward,
                               size: 18,
-                              color: AgroColors.lime,
+                              color: context.agroColors.accent,
                             ),
                             const SizedBox(width: 9),
                             Expanded(child: Text(action.toString())),
                           ],
                         ),
                       ),
-                    const Text(
+                    Text(
                       'Orientación basada en reglas de observación. No es un diagnóstico ni una receta de aplicación.',
-                      style: TextStyle(color: AgroColors.muted, fontSize: 12),
+                      style: TextStyle(
+                        color: context.agroColors.muted,
+                        fontSize: 12,
+                      ),
                     ),
                   ],
                 ),
@@ -758,9 +1151,12 @@ class ReportDetailPage extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Row(
+                      Row(
                         children: [
-                          Icon(Icons.verified_outlined, color: AgroColors.lime),
+                          Icon(
+                            Icons.verified_outlined,
+                            color: context.agroColors.green,
+                          ),
                           SizedBox(width: 8),
                           Text(
                             'Respuesta del agrónomo',
@@ -771,7 +1167,7 @@ class ReportDetailPage extends StatelessWidget {
                       smallGap,
                       Text(
                         dateLabel(review['created_at']),
-                        style: const TextStyle(color: AgroColors.muted),
+                        style: TextStyle(color: context.agroColors.muted),
                       ),
                       gap,
                       Text(stringOf(review['summary'])),
@@ -858,16 +1254,19 @@ class ReviewTimelinePage extends StatelessWidget {
           ),
           const SizedBox(height: 30),
           timelineTile(
+            context,
             'Reporte registrado',
             dateLabel(report['created_at']),
             true,
           ),
           timelineTile(
+            context,
             'Revisión solicitada',
             requested ? 'Solicitud recibida' : 'Aún no solicitada',
             requested,
           ),
           timelineTile(
+            context,
             'Respuesta profesional',
             answered
                 ? dateLabel(reviews.first['created_at'])
@@ -885,13 +1284,19 @@ class ReviewTimelinePage extends StatelessWidget {
     );
   }
 
-  Widget timelineTile(String title, String subtitle, bool completed) => Padding(
+  Widget timelineTile(
+    BuildContext context,
+    String title,
+    String subtitle,
+    bool completed,
+  ) => Padding(
     padding: const EdgeInsets.only(bottom: 28),
     child: Row(
       children: [
         Icon(
           completed ? Icons.check_circle : Icons.radio_button_unchecked,
-          color: completed ? AgroColors.lime : AgroColors.muted,
+          color:
+              completed ? context.agroColors.green : context.agroColors.muted,
           size: 32,
         ),
         const SizedBox(width: 16),
@@ -907,7 +1312,7 @@ class ReviewTimelinePage extends StatelessWidget {
                 ),
               ),
               smallGap,
-              Text(subtitle, style: const TextStyle(color: AgroColors.muted)),
+              Text(subtitle, style: TextStyle(color: context.agroColors.muted)),
             ],
           ),
         ),

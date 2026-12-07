@@ -7,6 +7,7 @@ import '../core/theme.dart';
 import '../widgets/ui.dart';
 import 'crops.dart';
 import 'learning.dart';
+import 'parcel_services.dart';
 import 'reports.dart';
 import 'work.dart';
 
@@ -28,28 +29,110 @@ class ProgressTab extends StatelessWidget {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(20, 10, 20, 100),
         children: [
-          if (state.crop != null) ...[
-            CropContext(onTap: () => pushPage(context, const CropListPage())),
-            const SizedBox(height: 22),
-          ],
           Text(
             'Tu progreso',
             style: Theme.of(context).textTheme.headlineMedium,
           ),
           smallGap,
-          const Text(
+          if (state.crop != null) ...[
+            CropContext(onTap: () => pushPage(context, const CropListPage())),
+            gap,
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final (key, label, icon) in [
+                  (
+                    'activities',
+                    'Labores recientes',
+                    Icons.fact_check_outlined,
+                  ),
+                  (
+                    'reports',
+                    'Reportes recientes',
+                    Icons.photo_camera_outlined,
+                  ),
+                ]) ...[
+                  if (key == 'reports') const SizedBox(width: 8),
+                  Expanded(
+                    child: Surface(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Icon(icon, color: context.agroColors.accent),
+                          Text(
+                            state.summary.containsKey(key)
+                                ? asList(state.summary[key]).length.toString()
+                                : '—',
+                            style: Theme.of(context).textTheme.headlineMedium,
+                          ),
+                          Text(label),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+            const SectionTitle('Actividad reciente'),
+            for (final item in asList(state.summary['reports']).take(2))
+              ActionRow(
+                icon: Icons.circle_outlined,
+                title: stringOf(item['title']),
+                subtitle: dateLabel(item['observed_at']),
+                onTap:
+                    () => pushPage(
+                      context,
+                      ReportDetailPage(id: item['id'] as String),
+                    ),
+              ),
+            for (final item in asList(state.summary['activities']).take(2))
+              ActionRow(
+                icon: Icons.check_circle_outline,
+                title: stringOf(item['title']),
+                subtitle: dateLabel(item['performed_at']),
+                onTap: () => pushPage(context, const ActivityHistoryPage()),
+              ),
+            const SizedBox(height: 22),
+            ActionRow(
+              icon: Icons.bar_chart,
+              title: 'Producción y gastos',
+              onTap:
+                  () => pushPage(
+                    context,
+                    const ParcelServicePage(ParcelService.progress),
+                  ),
+            ),
+            ActionRow(
+              icon: Icons.history,
+              title: 'Historial de aplicaciones y labores',
+              onTap: () => pushPage(context, const ActivityHistoryPage()),
+            ),
+            if (state.queue.items.any(
+              (item) => item['crop_id'] == state.selectedCropId,
+            ))
+              Text(
+                '${state.queue.items.where((item) => item['crop_id'] == state.selectedCropId).length} registro(s) pendiente(s) en esta parcela',
+              ),
+            const SizedBox(height: 22),
+          ],
+          Text(
+            'Cursos y logros',
+            style: Theme.of(context).textTheme.headlineMedium,
+          ),
+          smallGap,
+          Text(
             'Cada paso cuenta en tu cultivo.',
-            style: TextStyle(color: AgroColors.muted),
+            style: TextStyle(color: context.agroColors.muted),
           ),
           const SizedBox(height: 22),
           LimePanel(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
+                Text(
                   'PASO A PASO',
                   style: TextStyle(
-                    color: AgroColors.background,
+                    color: context.agroColors.text,
                     fontSize: 10,
                     fontWeight: FontWeight.w800,
                     letterSpacing: 1.2,
@@ -65,13 +148,13 @@ class ProgressTab extends StatelessWidget {
                           Text(
                             'Cultiva buenos hábitos',
                             style: Theme.of(context).textTheme.titleLarge
-                                ?.copyWith(color: AgroColors.background),
+                                ?.copyWith(color: context.agroColors.text),
                           ),
                           smallGap,
                           Text(
                             '${data['points'] ?? 0} puntos por tus registros.',
-                            style: const TextStyle(
-                              color: AgroColors.background,
+                            style: TextStyle(
+                              color: context.agroColors.text,
                               fontSize: 13,
                             ),
                           ),
@@ -83,10 +166,20 @@ class ProgressTab extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 22),
+                ActionRow(
+                  icon: Icons.bar_chart,
+                  title: 'Producción y gastos',
+                  onTap:
+                      () => pushPage(
+                        context,
+                        const ParcelServicePage(ParcelService.progress),
+                      ),
+                ),
+                const SizedBox(height: 22),
                 Text(
                   '$completed de $total desafíos completados',
-                  style: const TextStyle(
-                    color: AgroColors.background,
+                  style: TextStyle(
+                    color: context.agroColors.text,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -96,8 +189,8 @@ class ProgressTab extends StatelessWidget {
                   child: LinearProgressIndicator(
                     value: total == 0 ? 0 : (completed / total).clamp(0.0, 1.0),
                     minHeight: 9,
-                    color: AgroColors.background,
-                    backgroundColor: AgroColors.background.withValues(
+                    color: context.agroColors.text,
+                    backgroundColor: context.agroColors.text.withValues(
                       alpha: .23,
                     ),
                   ),
@@ -141,15 +234,15 @@ class ProgressTab extends StatelessWidget {
           const SizedBox(height: 24),
           Surface(
             onTap: () => pushPage(context, const ChallengesPage()),
-            child: const Row(
+            child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(Icons.info_outline, color: AgroColors.lime),
+                Icon(Icons.info_outline, color: context.agroColors.green),
                 SizedBox(width: 12),
                 Expanded(
                   child: Text(
                     'Los puntos reconocen tu participación. No representan la salud del cultivo ni la precisión de una recomendación.',
-                    style: TextStyle(color: AgroColors.muted),
+                    style: TextStyle(color: context.agroColors.muted),
                   ),
                 ),
               ],
@@ -213,8 +306,8 @@ class ChallengesPage extends StatelessWidget {
                             : Icons.flag_outlined,
                         color:
                             challenge['completed'] == true
-                                ? AgroColors.lime
-                                : AgroColors.orange,
+                                ? context.agroColors.green
+                                : context.agroColors.orange,
                         size: 30,
                       ),
                       const Spacer(),
@@ -234,7 +327,7 @@ class ChallengesPage extends StatelessWidget {
                   smallGap,
                   Text(
                     stringOf(challenge['description']),
-                    style: const TextStyle(color: AgroColors.muted),
+                    style: TextStyle(color: context.agroColors.muted),
                   ),
                   if (challenge['completed'] != true) ...[
                     gap,
@@ -250,9 +343,9 @@ class ChallengesPage extends StatelessWidget {
             ),
             gap,
           ],
-          const Text(
+          Text(
             'Tus registros y conocimientos permanecen aunque cambies de campaña. El reconocimiento es opcional.',
-            style: TextStyle(color: AgroColors.muted),
+            style: TextStyle(color: context.agroColors.muted),
           ),
         ],
       ),
@@ -280,18 +373,18 @@ class RecognitionPage extends StatelessWidget {
           style: Theme.of(context).textTheme.headlineLarge,
         ),
         gap,
-        const Text(
+        Text(
           'Cada registro aporta contexto para conocer mejor tus cultivos. Sigue a tu ritmo.',
           textAlign: TextAlign.center,
-          style: TextStyle(color: AgroColors.muted, fontSize: 17),
+          style: TextStyle(color: context.agroColors.muted, fontSize: 17),
         ),
         const SizedBox(height: 28),
         LimePanel(
           child: Text(
             '${context.watch<AppState>().progress['points'] ?? 0} puntos acumulados',
             textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: AgroColors.background,
+            style: TextStyle(
+              color: context.agroColors.text,
               fontWeight: FontWeight.w700,
               fontSize: 20,
             ),

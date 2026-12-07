@@ -8,7 +8,6 @@ import {
   ClipboardList,
   ChartNoAxesCombined,
   GraduationCap,
-  UserRound,
   LogOut,
   Plus,
   ArrowUpRight,
@@ -29,14 +28,24 @@ import {
   BookOpen,
   CheckCircle2,
   Sprout,
+  Trash2,
 } from "lucide-react";
 import { Brand } from "./brand";
+import { FarmerLibrary, ParcelServices } from "./parcel-services";
 import { useAuth, useApi } from "./auth-provider";
 import { SetupNotice } from "./auth-form";
+import { ExpandableDescription, LearningCover, useLearningRevision } from "./learning-media";
+import { TrainingVideo } from "./training-video";
+import { AccountAvatar, AccountMenu, SidebarHeader, useSidebar } from "./account-menu";
+import { AccountPlans, ParcelLimitNotice, type ParcelLimitCode } from "./account-plans";
+import { ParcelLocation } from "./parcel-location";
+import { ApiRequestError } from "@/lib/scoped-request";
+import { createUuid } from "@/lib/uuid";
 import { supabase } from "@/lib/supabase";
 import { Crop, CropType, Row, cropImage, date, label } from "@/lib/types";
 import {
   useResource,
+  useResourceWarmup,
   ErrorNotice,
   Loading,
   Empty,
@@ -48,6 +57,7 @@ import {
   options,
   localToday,
   FormActions,
+  WorkspaceModules,
 } from "./workspace-ui";
 
 export const fieldSections = [
@@ -58,40 +68,52 @@ export const fieldSections = [
   { id: "history", title: "Historial", icon: FileText },
   { id: "progress", title: "Progreso", icon: ChartNoAxesCombined },
   { id: "learning", title: "Aprender", icon: GraduationCap },
-  { id: "profile", title: "Perfil", icon: UserRound },
 ];
-type ModalState = { type: string; row?: Row; kind?: string };
-type WorkspaceProps = { embedded?: { view: string; onViewChange: (view: string) => void } };
+type ModalState = { type: string; row?: Row; kind?: string; recordId?: string };
+type WorkspaceProps = { initialSection?:string;accountPage?:boolean; embedded?: { view:string; onViewChange:(view:string)=>void; module:"field"|"manage" } };
 
 export default function Workspace(props: WorkspaceProps) {
   const { scope } = useAuth();
   return <WorkspaceSession key={scope.epoch} {...props} />;
 }
-function WorkspaceSession({ embedded }: WorkspaceProps) {
+function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProps) {
   const { api, post, patch, upload, exportCsv } = useApi();
   const auth = useAuth(),
     router = useRouter();
-  const [localView, setLocalView] = useState("home"),
+  const sidebar=useSidebar();
+  const [localView, setLocalView] = useState(fieldSections.some(item=>item.id===initialSection)?initialSection!:"home"),
     [revision, setRevision] = useState(0),
     [selectedId, setSelectedId] = useState(""),
     [modal, setModal] = useState<ModalState | null>(null),
     [notice, setNotice] = useState(""),
     [failure, setFailure] = useState(""),
+    [parcelLimit, setParcelLimit] = useState<ParcelLimitCode | null>(null),
     [busy, setBusy] = useState(false),
     [reportFilter, setReportFilter] = useState("all");
-  const view = embedded?.view ?? localView;
+  const view = accountPage ? "profile" : embedded?.view ?? localView;
   const setView = embedded?.onViewChange ?? setLocalView;
-  const crops = useResource<Crop[]>(auth.session && auth.profile ? (embedded ? "/crops?scope=own" : "/crops") : null, revision),
+  const crops = useResource<Crop[]>(auth.session && auth.profile ? "/crops?scope=own" : null, revision),
     types = useResource<CropType[]>(
       auth.session && auth.profile ? "/catalog/crop-types" : null,
     );
-  const selected = crops.data?.find((c) => c.id === selectedId);
+  const selected = crops.data?.find((c) => c.id === selectedId)??crops.data?.[0];
+  const warm=useResourceWarmup();
+  const activeCropId=selected?.id;
+  useEffect(()=>{
+    if(!activeCropId||accountPage)return;
+    const task=setTimeout(()=>warm([`/crops/${activeCropId}/reports`,`/crops/${activeCropId}/activities`]),600);
+    return ()=>clearTimeout(task);
+  },[accountPage,activeCropId,warm]);
+  const management = useResource<Row[]>(accountPage && modal?.type==="professional-access" && auth.profile && auth.profile.role !== "farmer"
+    ? auth.profile.role === "admin" ? "/admin/assignments" : "/crops" : null, revision);
+  const technicalPermissions = useResource<string[]>(accountPage && modal?.type==="professional-access" && auth.profile?.role === "agronomist"
+    ? "/me/mvp-permissions" : null, revision);
   const summary = useResource<Row>(
     selected ? `/crops/${selected.id}/summary` : null,
     revision,
   );
-  const fullTasks = useResource<Row[]>(
-      selected && view === "tasks" ? `/crops/${selected.id}/tasks` : null,
+  const fullTasks = useResource<Row>(
+      selected && view === "tasks" ? `/crops/${selected.id}/agenda` : null,
       revision,
     ),
     fullReports = useResource<Row[]>(
@@ -108,13 +130,18 @@ function WorkspaceSession({ embedded }: WorkspaceProps) {
     selected ? `/crops/${selected.id}/plans` : null,
     revision,
   );
+  const activityPlanVersions = useResource<Row[]>(
+    selected ? `/crops/${selected.id}/plan-versions` : null, revision,
+  );
   const progress = useResource<Row>(
-    auth.session && auth.profile && view === "progress" ? "/progress" : null,
+    auth.session && auth.profile && ["progress","learning"].includes(view) ? "/progress" : null,
     revision,
   );
+  const learningRevision = useLearningRevision(!!auth.session && !!auth.profile && view === "learning" && modal?.type !== "course");
   const courses = useResource<Row[]>(
     auth.session && auth.profile && view === "learning" ? "/learning/courses" : null,
-    revision,
+    revision + learningRevision,
+    true,
   );
   const notifications = useResource<Row[]>(
     auth.session && auth.profile ? "/notifications" : null,
@@ -122,9 +149,10 @@ function WorkspaceSession({ embedded }: WorkspaceProps) {
   );
   const reload = () => setRevision((v) => v + 1);
   const closeModal = useCallback(() => setModal(null), []);
+  const closeParcelLimit = useCallback(() => setParcelLimit(null), []);
   const open = (type: string, row?: Row, kind?: string) => {
     setFailure("");
-    setModal({ type, row, kind });
+    setModal({ type, row, kind, recordId: type === 'activity' ? createUuid() : undefined });
   };
   useEffect(() => {
     if (!auth.loading && auth.configured && !auth.session)
@@ -148,7 +176,12 @@ function WorkspaceSession({ embedded }: WorkspaceProps) {
       if (close) closeModal();
       setNotice(message);
     } catch (e) {
-      setFailure((e as Error).message);
+      if (modal?.type!=="free-plan"&&e instanceof ApiRequestError && e.status === 409 &&
+          (e.code === "PARCEL_LIMIT_REACHED" || e.code === "PARCEL_LIMIT_PENDING")) {
+        setParcelLimit(e.code);
+      } else {
+        setFailure((e as Error).message);
+      }
     } finally {
       setBusy(false);
     }
@@ -170,9 +203,10 @@ function WorkspaceSession({ embedded }: WorkspaceProps) {
   if (auth.loading || !auth.session)
     return (
       <div className="loading-page">
-        <Loading />
+        <Loading page />
       </div>
     );
+  if (!auth.profile && !auth.error) return <div className="loading-page"><Loading page /></div>;
   if (!auth.profile) return (
     <main className="setup-page">
       <div className="setup-card">
@@ -181,14 +215,14 @@ function WorkspaceSession({ embedded }: WorkspaceProps) {
           <h1>No pudimos abrir tu espacio.</h1>
           <ErrorNotice message={auth.error} />
           {failure && <ErrorNotice message={failure} />}
-          <button className="button button-lime" disabled={busy} onClick={async () => { setBusy(true); try { await auth.refreshProfile(); } finally { setBusy(false); } }}>{busy ? "Comprobando…" : "Volver a comprobar"}</button>
+          <button className="button button-green" disabled={busy} onClick={async () => { setBusy(true); try { await auth.refreshProfile(); } finally { setBusy(false); } }}>{busy ? "Comprobando…" : "Volver a comprobar"}</button>
           <button className="button button-outline setup-sign-out" onClick={() => void logout()}>Cerrar sesión</button>
         </> : <Loading />}
       </div>
     </main>
   );
   const tasks = (
-      view === "tasks" ? fullTasks.data || [] : summary.data?.tasks || []
+      view === "tasks" ? fullTasks.data?.tasks || [] : summary.data?.tasks || []
     ) as Row[],
     reports = (
       view === "reports" ? fullReports.data || [] : summary.data?.reports || []
@@ -258,7 +292,7 @@ function WorkspaceSession({ embedded }: WorkspaceProps) {
         photos.push(item.path);
       }
       return post(`/crops/${selected.id}/reports`, {
-        id: crypto.randomUUID(),
+        id: createUuid(),
         kind: d.get("kind"),
         title: String(d.get("title")).trim(),
         notes: d.get("notes") || "",
@@ -291,17 +325,24 @@ function WorkspaceSession({ embedded }: WorkspaceProps) {
     await action(
       () =>
         post(`/crops/${selected.id}/activities`, {
-          id: crypto.randomUUID(),
+          id: modal?.recordId,
           ...(modal?.row?.id ? { task_id: modal.row.id } : {}),
           title: d.get("title"),
-          category: d.get("category"),
+          category: modal?.row?.category ?? d.get("category"),
           status: d.get("status"),
-          performed_at:
-            String(d.get("performed_at")) === localToday()
-              ? new Date().toISOString()
-              : new Date(`${d.get("performed_at")}T12:00:00`).toISOString(),
+          performed_at: new Date(`${d.get("performed_at")}T00:00:00`).toISOString(),
           notes: d.get("notes") || "",
-          details: {},
+          details: {
+            ...((modal?.row?.category ?? d.get("category")) === "fertilization" ? {stage:selected.stage || "unknown"} : {}),
+            ...(d.get("plan_version_id") ? {plan_version_id:d.get("plan_version_id")} : {}),
+            ...(d.get("expense") && String(d.get("campaign") || "").trim() ? {campaign:String(d.get("campaign")).trim()} : {}),
+            ...(d.get("status") !== "skipped" && d.get("product") ? { product: String(d.get("product")).trim() } : {}),
+            ...(d.get("status") !== "skipped" && d.get("quantity") ? { quantity: Number(d.get("quantity")), unit: d.get("unit") } : {}),
+            ...(d.has('capture_incomplete') ? {capture_incomplete:true} : {}),
+            ...(d.get('plants_treated') ? {plants_treated:Number(d.get('plants_treated'))} : {}),
+            ...(d.get('hectares_treated') ? {hectares_treated:Number(d.get('hectares_treated'))} : {}),
+            ...(String(d.get("expense") ?? "").length ? { expense: Number(d.get("expense")), currency: "PEN" } : {}),
+          },
         }),
       "Labor registrada. La agenda refleja lo que realizaste.",
     );
@@ -321,6 +362,9 @@ function WorkspaceSession({ embedded }: WorkspaceProps) {
           ...(modal?.row?.details || {}),
           goal: d.get("goal"),
           last_application: d.get("last_application") || null,
+          fertilization_mode: d.get("fertilization_mode") || null,
+          plants_per_ha: d.get("plants_per_ha") ? Number(d.get("plants_per_ha")) : null,
+          target_yield_qq_ha: d.get("target_yield_qq_ha") ? Number(d.get("target_yield_qq_ha")) : null,
           stage: selected.stage,
           area_ha: selected.area_ha,
         },
@@ -334,7 +378,11 @@ function WorkspaceSession({ embedded }: WorkspaceProps) {
     fieldSections.map((item) => (
       <button
         className={view === item.id ? "active" : ""}
+        aria-label={item.title} title={item.title}
+        onPointerEnter={()=>warmField(item.id)}
+        onFocus={()=>warmField(item.id)}
         onClick={() => {
+          if(accountPage){router.push(`/app?section=${item.id}`);return;}
           setView(item.id);
           setNotice("");
         }}
@@ -342,54 +390,42 @@ function WorkspaceSession({ embedded }: WorkspaceProps) {
         data-section={item.id}
       >
         <item.icon />
-        {item.title}
+        <span className="sidebar-label">{item.title}</span>
       </button>
     ));
+  function warmField(section:string) {
+    if(section==="learning")warm(["/learning/courses","/progress"]);
+    if(section==="progress")warm(["/progress"]);
+    if(!activeCropId)return;
+    const path=`/crops/${activeCropId}`;
+    if(section==="reports")warm([`${path}/reports`]);
+    if(section==="history")warm([`${path}/activities`]);
+    if(section==="tasks")warm([`${path}/plans`]);
+  }
   const content = (
     <>
       {!embedded && <aside className="workspace-sidebar">
-        <Brand dark />
-        <p className="sidebar-title">MI CAMPO</p>
-        <nav>{sections}</nav>
-        <div className="sidebar-bottom">
-          <div className="sidebar-user">
-            <span className="avatar">
-              {userName
-                .split(" ")
-                .map((s: string) => s[0])
-                .slice(0, 2)
-                .join("")
-                .toUpperCase()}
-            </span>
-            <div>
-              <strong>{userName}</strong>
-              <small>{label(auth.profile?.role || "farmer")}</small>
-            </div>
-          </div>
-          <button onClick={logout}>
-            <LogOut size={17} />
-            Cerrar sesión
-          </button>
-        </div>
+        <SidebarHeader open={sidebar.open} toggle={sidebar.toggle} />
+        <WorkspaceModules active="field" field={sections} compact={!sidebar.open} onExpand={sidebar.expand}/>
       </aside>}
       <main className="workspace-main">
         <header className="workspace-topbar">
           <div>
             <span className="breadcrumb">
-              Mi campo <span style={{ opacity: 0.4, padding: "0 9px" }}>/</span>{" "}
-              {fieldSections.find((m) => m.id === view)?.title || "Notificaciones"}
+              {accountPage ? "Mi cuenta" : `Mi campo / ${fieldSections.find((m) => m.id === view)?.title || "Notificaciones"}`}
             </span>
           </div>
           <div>
+            {!accountPage && <>
             <select
               aria-label="Cambiar cultivo activo"
               className="crop-select"
-              value={selectedId}
+              value={selected?.id??""}
+              disabled={!crops.data||!crops.data.length}
               onChange={(e) => setSelectedId(e.target.value)}
             >
-              {!crops.data?.length && (
-                <option value="">Sin cultivos registrados</option>
-              )}
+              {crops.data?.length===0&&<option value="">Sin cultivos registrados</option>}
+              {!crops.data&&<option value="">Cultivo activo</option>}
               {crops.data?.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.crop_type?.name || "Cultivo"} · {c.name}
@@ -406,6 +442,8 @@ function WorkspaceSession({ embedded }: WorkspaceProps) {
                 <span className="notification-dot" />
               )}
             </button>
+            </>}
+            <AccountMenu logout={logout} from={embedded?.module??"field"}/>
           </div>
         </header>
         <div className="workspace-body">
@@ -435,6 +473,8 @@ function WorkspaceSession({ embedded }: WorkspaceProps) {
               onRetry={reload}
             />
           )}
+          {selected && view === "home" && <ParcelServices key={selected.id} cropId={selected.id} professional={embedded != null} />}
+          {view === "home" && <FarmerLibrary />}
           {view === "home" && (
             <>
               <div className="page-heading">
@@ -447,7 +487,7 @@ function WorkspaceSession({ embedded }: WorkspaceProps) {
                   <p>Lo que pasa en tu cultivo y lo que sigue por hacer.</p>
                 </div>
                 <button
-                  className="button button-orange"
+                  className="button button-green"
                   onClick={() => open("crop")}
                 >
                   <Plus size={16} />
@@ -456,14 +496,14 @@ function WorkspaceSession({ embedded }: WorkspaceProps) {
               </div>
               {crops.loading ? (
                 <Loading />
-              ) : !selected ? (
+              ) : crops.error&&!crops.data ? null : !selected ? (
                 <div className="card">
                   <Empty
                     title="El primer paso empieza en tu parcela."
                     description="Registra un cultivo y comienza a construir su historia, una observación a la vez."
                   >
                     <button
-                      className="button button-orange"
+                      className="button button-green"
                       onClick={() => open("crop")}
                     >
                       Registrar mi primer cultivo <ArrowUpRight size={16} />
@@ -584,6 +624,7 @@ function WorkspaceSession({ embedded }: WorkspaceProps) {
                             Ver agenda <ChevronRight size={14} />
                           </button>
                         </div>
+                        {summary.error&&<ErrorNotice message={summary.error} onRetry={reload}/>}
                         {summary.loading ? (
                           <Loading />
                         ) : pending.length ? (
@@ -605,7 +646,7 @@ function WorkspaceSession({ embedded }: WorkspaceProps) {
                               </button>
                             ))}
                           </div>
-                        ) : (
+                        ) : summary.data&&(
                           <Empty
                             title="Tu agenda está despejada."
                             description="Añade una tarea para recordar la próxima visita o labor."
@@ -673,7 +714,7 @@ function WorkspaceSession({ embedded }: WorkspaceProps) {
                 subtitle="Un espacio propio y un historial independiente para cada parcela."
                 action={
                   <button
-                    className="button button-orange"
+                    className="button button-green"
                     onClick={() => open("crop")}
                   >
                     <Plus size={16} />
@@ -683,7 +724,7 @@ function WorkspaceSession({ embedded }: WorkspaceProps) {
               />
               {crops.loading ? (
                 <Loading />
-              ) : crops.data?.length ? (
+              ) : crops.error&&!crops.data ? null : crops.data?.length ? (
                 <div className="data-grid">
                   {crops.data.map((c) => (
                     <article className="data-crop-card" key={c.id}>
@@ -708,7 +749,7 @@ function WorkspaceSession({ embedded }: WorkspaceProps) {
                         </p>
                         <div>
                           <button
-                            className="button button-lime"
+                            className="button button-green"
                             onClick={() => selectCrop(c)}
                           >
                             Ver cultivo <ArrowUpRight size={15} />
@@ -719,6 +760,9 @@ function WorkspaceSession({ embedded }: WorkspaceProps) {
                             onClick={() => open("crop", c)}
                           >
                             <Pencil size={16} />
+                          </button>
+                          <button type="button" className="icon-button" title="Ubicar parcela" aria-label={`Ubicar ${c.name}`} onClick={()=>open("crop",c,"location")}>
+                            <MapPin size={16}/>
                           </button>
                         </div>
                       </div>
@@ -742,7 +786,7 @@ function WorkspaceSession({ embedded }: WorkspaceProps) {
                 subtitle={cropLabel}
                 action={
                   <button
-                    className="button button-lime"
+                    className="button button-green"
                     disabled={!selected}
                     onClick={() => open("report")}
                   >
@@ -751,7 +795,7 @@ function WorkspaceSession({ embedded }: WorkspaceProps) {
                   </button>
                 }
               />
-              <NoCrop selected={selected} />
+              {crops.loading?<Loading />:crops.data&&<NoCrop selected={selected} />}
               {selected && (
                 <>
                   <div className="tabs">
@@ -772,7 +816,7 @@ function WorkspaceSession({ embedded }: WorkspaceProps) {
                   </div>
                   {fullReports.loading ? (
                     <Loading />
-                  ) : (
+                  ) : fullReports.data&&(
                     <section className="card">
                       <div className="list-stack">
                         {reports
@@ -827,7 +871,7 @@ function WorkspaceSession({ embedded }: WorkspaceProps) {
                 subtitle={cropLabel}
                 action={
                   <button
-                    className="button button-lime"
+                    className="button button-green"
                     disabled={!selected}
                     onClick={() => open("task")}
                   >
@@ -836,7 +880,7 @@ function WorkspaceSession({ embedded }: WorkspaceProps) {
                   </button>
                 }
               />
-              <NoCrop selected={selected} />
+              {crops.loading?<Loading />:crops.data&&<NoCrop selected={selected} />}
               {selected && (
                 <>
                   <div className="two-column">
@@ -847,6 +891,9 @@ function WorkspaceSession({ embedded }: WorkspaceProps) {
                           Registrar labor <Plus size={14} />
                         </button>
                       </div>
+                      <button className="button button-outline" type="button" onClick={() => open('field-assistant')}>Consultar mi agenda</button>
+                      {fullTasks.data?.missing?.map((message:string)=><p key={message}>{message}</p>)}
+                      {!!fullTasks.data?.review_count && <p>Hay labores que requieren revisión individual del agrónomo.</p>}
                       {fullTasks.loading ? (
                         <Loading />
                       ) : tasks.length ? (
@@ -861,13 +908,15 @@ function WorkspaceSession({ embedded }: WorkspaceProps) {
                                 <small>
                                   {date(t.due_at)} · {label(t.category)}
                                 </small>
+                                {t.blocked_reason && <p>{t.blocked_reason}</p>}
+                                {t.rule && <details><summary>Por qué corresponde</summary><p>{t.rule.explanation}</p>{!t.blocked_reason && <ol>{t.rule.steps?.map((step:string,index:number)=><li key={index}>{step}</li>)}</ol>}</details>}
                                 <span
                                   style={{ display: "block", marginTop: 7 }}
                                 >
                                   <Badge value={t.status} />
                                 </span>
                               </div>
-                              {!["completed", "skipped"].includes(t.status) && (
+                              {!t.blocked_reason && !["completed", "skipped"].includes(t.status) && (
                                 <button
                                   className="icon-button"
                                   title="Registrar lo realizado"
@@ -880,7 +929,7 @@ function WorkspaceSession({ embedded }: WorkspaceProps) {
                             </div>
                           ))}
                         </div>
-                      ) : (
+                      ) : fullTasks.data&&(
                         <Empty
                           title="Todavía no hay tareas."
                           description="Organiza una próxima labor o registra una que ya realizaste."
@@ -927,7 +976,7 @@ function WorkspaceSession({ embedded }: WorkspaceProps) {
                             </div>
                           ))}
                         </div>
-                      ) : (
+                      ) : plans.data&&(
                         <Empty
                           title="Dale contexto a tu plan."
                           description="Guarda los datos de tu cultivo y el análisis de suelo, y solicita la revisión de un agrónomo."
@@ -974,7 +1023,7 @@ function WorkspaceSession({ embedded }: WorkspaceProps) {
                   </button>
                 }
               />
-              <NoCrop selected={selected} />
+              {crops.loading?<Loading />:crops.data&&<NoCrop selected={selected} />}
               {selected && (
                 <section className="card">
                   <div className="card-header">
@@ -1003,7 +1052,7 @@ function WorkspaceSession({ embedded }: WorkspaceProps) {
                         </div>
                       ))}
                     </div>
-                  ) : (
+                  ) : fullActivities.data&&(
                     <Empty
                       title="Tu historial empieza con la primera labor."
                       description="Registra qué se hizo, cuándo y si la actividad quedó completa o parcial."
@@ -1048,7 +1097,7 @@ function WorkspaceSession({ embedded }: WorkspaceProps) {
                     <div className="card">
                       <div className="card-header">
                         <h2>Tus desafíos</h2>
-                        <span className="badge badge-lime">A tu ritmo</span>
+                        <span className="badge badge-green">A tu ritmo</span>
                       </div>
                       <div className="list-stack">
                         {progress.data.challenges?.map((c: Row) => (
@@ -1066,7 +1115,7 @@ function WorkspaceSession({ embedded }: WorkspaceProps) {
                             </div>
                             <span
                               className={
-                                "badge " + (c.completed ? "badge-lime" : "")
+                                "badge " + (c.completed ? "badge-green" : "")
                               }
                             >
                               {c.completed
@@ -1093,30 +1142,31 @@ function WorkspaceSession({ embedded }: WorkspaceProps) {
                 title="Aprende a tu ritmo."
                 subtitle="Conocimientos para acompañar el trabajo de cada día."
               />
+              {progress.data && <p>{progress.data.points} puntos · {progress.data.level?.label ?? 'Inicio'}{progress.data.next_level && ` · Faltan ${progress.data.next_level.minimum_points-progress.data.points} para ${progress.data.next_level.label}`}</p>}
               {courses.error && <ErrorNotice message={courses.error} />}
-              {courses.loading ? (
+              {courses.loading && !courses.data ? (
                 <Loading />
               ) : courses.data?.length ? (
                 <div className="data-grid">
                   {courses.data.map((c) => (
                     <article className="card course-card" key={c.id}>
-                      <img
-                        className="course-image"
-                        src={"/images/" + (c.image || "farmer.webp")}
-                        alt={c.title}
-                      />
+                      <LearningCover url={c.locked?null:c.youtube_url} title={c.title} image={c.image || "farmer.webp"}
+                        onPlay={c.locked?undefined:()=>open("course",c)} />
                       <h3>{c.title}</h3>
-                      <p>{c.description}</p>
+                      <ExpandableDescription text={c.description} />
+                      {(c.teacher || c.institution) && <p>{[c.teacher,c.institution].filter(Boolean).join(' · ')}</p>}
+                      {c.locked ? <p>Disponible desde {c.required_level} · Faltan {c.points_needed} puntos</p> : (
                       <button
                         className="button button-outline"
                         onClick={() => open("course", c)}
                       >
                         Abrir capacitación <ArrowUpRight size={16} />
                       </button>
+                      )}
                     </article>
                   ))}
                 </div>
-              ) : (
+              ) : courses.data&&(
                 <div className="card">
                   <Empty
                     title="Las capacitaciones aparecerán aquí."
@@ -1127,25 +1177,24 @@ function WorkspaceSession({ embedded }: WorkspaceProps) {
             </>
           )}
           {view === "profile" && (
-            <>
+            <div className="account-page-content">
               <Heading
                 title="Mi cuenta"
                 subtitle="Tus datos, tus preferencias y tu espacio."
+                eyebrow="AGROCIC"
+                action={<div className="profile-actions">
+                  {auth.profile.role!=="farmer"&&<button type="button" className="button button-outline" onClick={()=>open("professional-access")}><ShieldCheck size={17}/> Acceso profesional</button>}
+                  <button type="button" className="button button-danger" onClick={()=>open("delete-account")}><Trash2 size={17}/> Eliminar mi cuenta</button>
+                </div>}
               />
-              <div className="two-column">
-                <section className="card">
+              <div className="account-form-grid">
+                <section className="card account-personal">
                   <div className="profile-header">
-                    <span className="avatar">
-                      {userName
-                        .split(" ")
-                        .map((s: string) => s[0])
-                        .slice(0, 2)
-                        .join("")
-                        .toUpperCase()}
-                    </span>
+                    <AccountAvatar />
                     <div>
                       <h2>{userName}</h2>
                       <p>{auth.session.user.email}</p>
+                      <span className="badge">{label(auth.profile.role)}</span>
                     </div>
                   </div>
                   <form
@@ -1158,6 +1207,7 @@ function WorkspaceSession({ embedded }: WorkspaceProps) {
                           await patch("/me", {
                             full_name: d.get("full_name"),
                             phone: d.get("phone") || null,
+                            ...((d.get("avatar") as File)?.size ? {avatar_path:(await upload(d.get("avatar") as File)).path} : {}),
                           });
                           await auth.refreshProfile();
                         },
@@ -1172,18 +1222,19 @@ function WorkspaceSession({ embedded }: WorkspaceProps) {
                       value={userName}
                       required
                     />
+                    <label className="field">Foto de perfil<input name="avatar" type="file" accept="image/*" /></label>
                     <Input
                       label="Teléfono (opcional)"
                       name="phone"
                       value={auth.profile?.phone}
                       type="tel"
                     />
-                    <button className="button button-lime" disabled={busy}>
+                    <button className="button button-green" disabled={busy}>
                       Guardar cambios
                     </button>
                   </form>
                 </section>
-                <div>
+                <div className="account-settings-stack">
                   <section className="card">
                     <div className="card-header">
                       <h2>Preferencias</h2>
@@ -1237,7 +1288,7 @@ function WorkspaceSession({ embedded }: WorkspaceProps) {
                       habilitados.
                     </p>
                   </section>
-                  <section className="card" style={{ marginTop: 22 }}>
+                  <section className="card">
                     <div className="card-header">
                       <h2>Acceso y seguridad</h2>
                       <ShieldCheck size={18} />
@@ -1275,22 +1326,14 @@ function WorkspaceSession({ embedded }: WorkspaceProps) {
                       Cerrar sesión
                     </button>
                   </section>
-                  <section className="card danger-zone">
-                    <h3>Eliminar mi cuenta</h3>
-                    <p className="muted" style={{ margin: "12px 0 17px" }}>
-                      Esta acción elimina tu cuenta y sus datos asociados.
-                      Exporta antes la información que quieras conservar.
-                    </p>
-                    <button
-                      className="button button-danger"
-                      onClick={() => open("delete-account")}
-                    >
-                      Solicitar eliminación
-                    </button>
-                  </section>
                 </div>
+                <section className="card account-plan-section" id="planes">
+                  <h2>Modalidad de cuenta</h2>
+                  {crops.data&&<p>{crops.data.length} cultivos activos en Mi campo.</p>}
+                  <AccountPlans current={auth.profile.modality === "premium" ? "premium" : "free"} onSelectFree={()=>open("free-plan")} />
+                </section>
               </div>
-            </>
+            </div>
           )}
           {view === "notifications" && (
             <>
@@ -1309,7 +1352,7 @@ function WorkspaceSession({ embedded }: WorkspaceProps) {
                     <article className="notification-item" key={n.id}>
                       <Bell
                         size={19}
-                        color={n.read_at ? "#7e8d72" : "#b7f34b"}
+                        color={n.read_at ? "#7e8d72" : "#009f08"}
                       />
                       <div>
                         <h3>{n.title}</h3>
@@ -1333,7 +1376,7 @@ function WorkspaceSession({ embedded }: WorkspaceProps) {
                       )}
                     </article>
                   ))
-                ) : (
+                ) : notifications.data&&(
                   <Empty
                     title="Todo al día."
                     description="Las novedades de tus revisiones aparecerán aquí."
@@ -1344,10 +1387,10 @@ function WorkspaceSession({ embedded }: WorkspaceProps) {
           )}
         </div>
       </main>
-      {!embedded && <nav className="mobile-workspace-nav" aria-label="Navegación móvil">
+      {!embedded && !accountPage && <nav className="mobile-workspace-nav" aria-label="Navegación móvil">
         {fieldSections
           .filter((m) =>
-            ["home", "crops", "tasks", "reports", "profile"].includes(m.id),
+            ["home", "crops", "tasks", "reports", "learning"].includes(m.id),
           )
           .map((item) => (
             <button
@@ -1369,6 +1412,7 @@ function WorkspaceSession({ embedded }: WorkspaceProps) {
               : cropLabel
           }
           onClose={closeModal}
+          suspended={parcelLimit !== null}
         >
           {failure && <ErrorNotice message={failure} />}
           {modal.type === "crop" && (
@@ -1378,7 +1422,7 @@ function WorkspaceSession({ embedded }: WorkspaceProps) {
                 <div className="field">
                   Tipo de cultivo
                   <span
-                    className="badge badge-lime"
+                    className="badge badge-green"
                     style={{ alignSelf: "flex-start" }}
                   >
                     {modal.row.crop_type?.name ||
@@ -1408,12 +1452,7 @@ function WorkspaceSession({ embedded }: WorkspaceProps) {
                 placeholder="Ej. El Mirador"
                 required
               />
-              <Input
-                label="Localidad"
-                name="location_label"
-                value={modal.row?.location_label}
-                placeholder="Distrito, provincia o referencia"
-              />
+              <ParcelLocation key={modal.row?.id??"new"} crop={modal.row} showMap={modal.kind==="location"} />
               <div className="field-inline">
                 <Input
                   label="Superficie (hectáreas)"
@@ -1447,30 +1486,6 @@ function WorkspaceSession({ embedded }: WorkspaceProps) {
                 type="date"
                 value={modal.row?.planted_at?.slice(0, 10)}
               />
-              <div className="field-inline">
-                <Input
-                  label="Latitud (opcional)"
-                  name="latitude"
-                  type="number"
-                  min={-90}
-                  max={90}
-                  step="any"
-                  value={modal.row?.latitude}
-                />
-                <Input
-                  label="Longitud (opcional)"
-                  name="longitude"
-                  type="number"
-                  min={-180}
-                  max={180}
-                  step="any"
-                  value={modal.row?.longitude}
-                />
-              </div>
-              <p className="notice-small">
-                Si aún no conoces un dato, puedes completarlo después. Las
-                coordenadas permiten consultar el clima de la parcela.
-              </p>
               {modal.row && (
                 <button
                   type="button"
@@ -1608,13 +1623,14 @@ function WorkspaceSession({ embedded }: WorkspaceProps) {
                 label="Fecha real de la labor"
                 name="performed_at"
                 type="date"
-                value={localToday()}
+                value={modal.row?.date ?? localToday()}
                 max={localToday()}
                 required
               />
               <Select
                 label="Resultado de la labor"
                 name="status"
+                value={modal.row?.draft_status}
                 options={options(["completed", "partial", "skipped"])}
               />
               <Textarea
@@ -1622,6 +1638,18 @@ function WorkspaceSession({ embedded }: WorkspaceProps) {
                 name="notes"
                 hint="Si fue parcial, indica qué parte quedó pendiente."
               />
+              <Input label="Producto utilizado" name="product" />
+              <label className="check-label"><input type="checkbox" name="capture_incomplete" /> Hay datos que aún desconozco</label>
+              <Input name="plants_treated" label="Plantas tratadas (opcional)" type="number" min={1} step="1" />
+              <Input name="hectares_treated" label="Superficie tratada (ha, opcional)" type="number" min={0.000001} step="any" />
+              <label className="field">Cantidad real<input name="quantity" type="number" min="0.000001" step="any" /></label>
+              <label className="field">Unidad<select name="unit">{["kg", "g", "L", "mL", "g/planta"].map(unit => <option key={unit}>{unit}</option>)}</select></label>
+              <label className="field">Gasto registrado (PEN)<input name="expense" type="number" min="0" step="0.01" /></label>
+              <Input label="Campaña del gasto (opcional)" name="campaign" />
+              <label className="field">Versión del plan<select name="plan_version_id">
+                <option value="">Sin plan vinculado</option>
+                {activityPlanVersions.data?.map(row=><option key={row.revision} value={row.revision}>Revisión {row.revision} · {date(row.recorded_at)}</option>)}
+              </select></label>
               <p className="notice-small">
                 Registra lo que realmente se hizo. Consultar un plan no confirma
                 que lo hayas aplicado.
@@ -1650,6 +1678,11 @@ function WorkspaceSession({ embedded }: WorkspaceProps) {
                 name="last_application"
                 value={modal.row?.details?.last_application}
               />
+              <label className="field">Modalidad de fertilización<select name="fertilization_mode" defaultValue={modal.row?.details?.fertilization_mode??""}>
+                <option value="">Por definir</option><option value="chemical">Química</option><option value="organic">Orgánica</option>
+              </select></label>
+              <label className="field">Densidad (plantas/ha)<input name="plants_per_ha" type="number" min="1" step="1" defaultValue={modal.row?.details?.plants_per_ha??""}/></label>
+              <label className="field">Rendimiento objetivo (qq/ha)<input name="target_yield_qq_ha" type="number" min="0.01" step="any" defaultValue={modal.row?.details?.target_yield_qq_ha??""}/></label>
               <Textarea
                 label="Contexto y observaciones"
                 name="notes"
@@ -1750,7 +1783,7 @@ function WorkspaceSession({ embedded }: WorkspaceProps) {
                     Editar borrador
                   </button>
                   <button
-                    className="button button-lime"
+                    className="button button-green"
                     disabled={busy}
                     onClick={() =>
                       action(
@@ -1796,6 +1829,26 @@ function WorkspaceSession({ embedded }: WorkspaceProps) {
               </div>
             </>
           )}
+          {modal.type==="professional-access"&&<div className="form-stack">
+            <p>{label(auth.profile.role)}</p>
+            {management.loading&&<Loading />}
+            {management.error&&<ErrorNotice message={management.error}/>}
+            {management.data&&crops.data&&<p>{auth.profile.role==="admin"
+              ? `Asignaciones activas: ${management.data.length}`
+              : `Parcelas asignadas: ${management.data.filter(parcel=>!crops.data?.some(owned=>owned.id===parcel.id)).length}`}</p>}
+            {technicalPermissions.data?.includes("principal_agronomist")&&<p>Permiso de publicación técnica habilitado</p>}
+            <a className="button button-green" href="/panel?section=reports">Ir a Gestionar</a>
+          </div>}
+          {modal.type==="free-plan"&&<form className="form-stack" onSubmit={event=>{
+            event.preventDefault();
+            void action(async()=>{
+              await post("/me/modality/free");
+              await auth.refreshProfile();
+            },"Ya tienes el plan Gratuito.");
+          }}>
+            <p>Tu historial se conserva. Se aplicará el cupo vigente del plan Gratuito y terminará el acceso a los servicios Premium.</p>
+            <FormActions busy={busy} label="Cambiar al plan Gratuito" onClose={closeModal} />
+          </form>}
           {modal.type === "delete-account" && (
             <form
               className="form-stack"
@@ -1850,12 +1903,20 @@ function WorkspaceSession({ embedded }: WorkspaceProps) {
           {modal.type === "course" && modal.row && (
             <CourseDetail courseId={modal.row.id} onComplete={() => reload()} />
           )}
+          {modal.type === 'field-assistant' && selected && (
+            <FieldAssistant cropId={selected.id} onDraft={(draft) => {
+              if (!crops.data?.some(crop => crop.id === draft.crop_id)) return;
+              setSelectedId(draft.crop_id);
+              open('activity', {...draft, draft_status:draft.status});
+            }} />
+          )}
         </Modal>
       )}
+      {parcelLimit && <ParcelLimitNotice code={parcelLimit} plan={auth.profile.modality === "premium" ? "premium" : "free"} onClose={closeParcelLimit} />}
     </>
   );
   return (
-    <div className={embedded ? "workspace-main farmer-workspace" : "workspace farmer-workspace"}>
+    <div className={embedded ? "workspace-main farmer-workspace" : `workspace farmer-workspace ${sidebar.className}`}>
       {content}
     </div>
   );
@@ -1864,17 +1925,19 @@ function Heading({
   title,
   subtitle,
   action,
+  eyebrow="AGROCIC · MI CAMPO",
 }: {
   title: string;
   subtitle: string;
   action?: React.ReactNode;
+  eyebrow?:string;
 }) {
   return (
     <div className="page-heading">
       <div>
         <div className="kicker">
           <span />
-          AGROCIC · MI CAMPO
+          {eyebrow}
         </div>
         <h1>{title}</h1>
         <p>{subtitle}</p>
@@ -1898,6 +1961,7 @@ function modalTitle(m: ModalState) {
     (
       {
         crop: m.row ? "Datos del cultivo" : "Agrega un cultivo",
+        "field-assistant": "Consulta de campo",
         report: "Registra lo que observas",
         task: "Planifica una tarea",
         activity: "Registra lo realizado",
@@ -1906,14 +1970,44 @@ function modalTitle(m: ModalState) {
         "plan-detail": "Tu plan de fertilización",
         archive: "Archivar cultivo",
         "delete-account": "Eliminar cuenta",
+        "professional-access": "Acceso profesional",
+        "free-plan": "Cambiar al plan Gratuito",
         weather: "Clima de la parcela",
         course: "Tu capacitación",
       } as Record<string, string>
     )[m.type] || "AgroCIC"
   );
 }
+
+function FieldAssistant({cropId,onDraft}:{cropId:string;onDraft:(draft:Row)=>void}) {
+  const {post}=useApi();
+  const [answer,setAnswer]=useState<Row|null>(null);
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState('');
+  async function ask(event:FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if(busy)return;
+    const message=String(new FormData(event.currentTarget).get('message')??'').trim();
+    if(!message)return;
+    setBusy(true);setError('');setAnswer(null);
+    try {setAnswer(await post('/assistant',{message,crop_id:cropId}));}
+    catch(failure){setError((failure as Error).message);} finally{setBusy(false);}
+  }
+  return <>
+    <form className="form-stack" onSubmit={ask}>
+      <Textarea name="message" label="¿Qué quieres consultar?" hint="¿Qué me toca hacer hoy?" required />
+      <button className="button button-green" disabled={busy}>Consultar</button>
+    </form>
+    {error && <ErrorNotice message={error} />}
+    {answer && <section className="guidance-box">
+      <p>{answer.message}</p>
+      {answer.tasks?.map((task:Row)=><p key={task.id}>{date(task.due_at)} · {task.title}</p>)}
+      {answer.draft && <button className="button button-outline" type="button" onClick={()=>onDraft(answer.draft)}>Revisar la aplicación · {answer.draft.date}</button>}
+    </section>}
+  </>;
+}
 function ReportDetail({
-  report,
+  report: preview,
   onRequest,
   busy,
 }: {
@@ -1921,21 +2015,47 @@ function ReportDetail({
   onRequest: () => void;
   busy: boolean;
 }) {
-  const guidance = useResource<Row>(`/reports/${report.id}/guidance`),
-    reviews = useResource<Row[]>(`/reports/${report.id}/reviews`);
+  const {post}=useApi();
+  const detail=useResource<Row>(`/reports/${preview.id}`);
+  const report=detail.data ?? preview;
+  const guidance = useResource<Row>(`/reports/${preview.id}/guidance`),
+    reviews = useResource<Row[]>(`/reports/${preview.id}/reviews`);
+  const [proposal,setProposal]=useState<Row|null>(null);
+  const [consulting,setConsulting]=useState(false);
+  const [consultError,setConsultError]=useState('');
+  const answers=report.details ?? {};
+  const options: Record<string,string>={dry:'Seco',moist:'Húmedo',waterlogged:'Encharcado',spots:'Manchas en hojas o frutos',yellowing:'Amarillamiento',insects:'Insectos o daños visibles',low_vigor:'Menor vigor o marchitez',other:'Otro cambio',few:'Unas pocas',some:'Varias plantas',many:'Muchas plantas',same_sector:'Mismo sector',same_plant:'Misma planta',different:'Otro lugar'};
   return (
     <>
       <div className="detail-meta">
         <Badge value={report.status} />
         <span className="badge">{date(report.observed_at)}</span>
         <span className="badge">{label(report.kind)}</span>
+        {report.crop?.name && <span className="badge">{report.crop.name}</span>}
+        {report.created_at && <span className="badge">Recibido · {date(report.created_at)}</span>}
       </div>
       <h3>{report.title}</h3>
       <p className="detail-notes">{report.notes || "No se añadieron notas."}</p>
+      {answers.no_new_changes_observed === true && <p>Visita sin novedades</p>}
+      {[answers.soil_condition,answers.symptom,answers.extent,answers.location_match].filter((code)=>options[code]).map((code,index)=><p key={`${code}-${index}`}>{options[code]}</p>)}
+      {answers.sector && <p>Sector o planta · {answers.sector}</p>}
+      {detail.error && <ErrorNotice message={detail.error} />}
       {report.photo_paths?.map((p: string) => (
         <SignedPhoto path={p} key={p} />
       ))}
       {guidance.error && <ErrorNotice message={guidance.error} />}
+      <button type="button" className="button button-outline" disabled={consulting} onClick={async()=>{
+        setConsulting(true); setConsultError('');
+        try {setProposal(await post(`/reports/${preview.id}/assistant`));} catch(error){setConsultError((error as Error).message);} finally {setConsulting(false);}
+      }}>{consulting ? 'Consultando…' : 'Consultar orientación con IA'}</button>
+      {consultError && <ErrorNotice message={consultError} />}
+      {proposal && <section className="guidance-box">
+        <h3>{proposal.source==='openai'?'Sugerencia de IA':'Orientación del historial'}</h3>
+        {proposal.provider_status!=='available' && <p>La consulta de IA está indisponible. Tu reporte sigue guardado.</p>}
+        {proposal.image_quality==='unclear' && <p>Puedes adjuntar una imagen más clara como seguimiento.</p>}
+        {proposal.signal && <p>{proposal.signal}</p>}
+        <p>{proposal.question}</p>
+      </section>}
       {guidance.data && (
         <div className="guidance-box">
           <h3>Orientación inicial</h3>
@@ -1948,6 +2068,8 @@ function ReportDetail({
           <p style={{ marginTop: 10, fontSize: 10 }}>
             Fuente: reglas de orientación · La causa no está confirmada.
           </p>
+          {!!guidance.data.antecedents?.length && <details><summary>Antecedentes de esta parcela</summary>{guidance.data.antecedents.map((item:Row)=><p key={item.id}>{date(item.observed_at)} · {item.title}</p>)}</details>}
+          {!!guidance.data.followups?.length && <details><summary>Seguimientos</summary>{guidance.data.followups.map((item:Row)=><p key={item.id}>{date(item.observed_at)} · {item.title}</p>)}</details>}
           {guidance.data.context?.length > 0 && (
             <details style={{ marginTop: 16 }}>
               <summary
@@ -1955,7 +2077,7 @@ function ReportDetail({
                   cursor: "pointer",
                   fontSize: 12,
                   fontWeight: 700,
-                  color: "var(--lime)",
+                  color: "var(--brand-highlight)",
                 }}
               >
                 Guías relacionadas con tu cultivo
@@ -2000,7 +2122,7 @@ function ReportDetail({
       {report.status === "saved" && (
         <div className="modal-actions">
           <button
-            className="button button-lime"
+            className="button button-green"
             disabled={busy}
             onClick={onRequest}
           >
@@ -2070,7 +2192,7 @@ function Weather({
   return (
     <>
       <div className="weather-box">
-        <CloudSun size={39} color="#b7f34b" />
+        <CloudSun size={39} color="#009f08" />
         <div>
           <strong>
             {current?.temperature_2m ?? current?.temperature ?? "—"} °C
@@ -2093,101 +2215,17 @@ function Weather({
     </>
   );
 }
-function CourseDetail({
-  courseId,
-  onComplete,
-}: {
-  courseId: string;
-  onComplete: () => void;
-}) {
-  const { post } = useApi();
-  const course = useResource<Row>(`/learning/courses/${courseId}`),
-    progress = useResource<Row[]>("/learning/progress");
-  const [lesson, setLesson] = useState(0),
-    [busy, setBusy] = useState(false),
-    [error, setError] = useState(""),
-    [completed, setCompleted] = useState<string[]>([]);
-  if (course.loading) return <Loading />;
-  if (course.error) return <ErrorNotice message={course.error} />;
-  const lessons = course.data?.lessons || [],
-    current = lessons[lesson];
-  return (
-    <>
-      {course.data?.image && (
-        <img
-          className="course-image"
-          src={"/images/" + course.data.image}
-          alt={course.data.title}
-        />
-      )}
-      <h3>{course.data?.title}</h3>
-      {!current ? (
-        <Empty
-          title="Contenido en preparación."
-          description="Las lecciones publicadas aparecerán aquí."
-        />
-      ) : (
-        <>
-          <div className="tabs" style={{ marginTop: 20 }}>
-            {lessons.map((l: Row, i: number) => (
-              <button
-                className={lesson === i ? "active" : ""}
-                key={l.id}
-                onClick={() => setLesson(i)}
-              >
-                Lección {i + 1}
-              </button>
-            ))}
-          </div>
-          <h3>{current.title}</h3>
-          <div className="lesson-content">
-            {typeof current.body === "string"
-              ? current.body
-              : JSON.stringify(current.body, null, 2)}
-          </div>
-          {error && <ErrorNotice message={error} />}
-          {completed.includes(current.id) ||
-          progress.data?.some((p) => p.lesson_id === current.id) ? (
-            <div className="alert alert-success">
-              <CheckCircle2 size={18} />
-              Lección completada.
-            </div>
-          ) : (
-            <button
-              className="button button-lime"
-              disabled={busy}
-              onClick={async () => {
-                setBusy(true);
-                setError("");
-                try {
-                  await post(`/learning/lessons/${current.id}/complete`);
-                  setCompleted((c) => [...c, current.id]);
-                  onComplete();
-                } catch (e) {
-                  setError((e as Error).message);
-                } finally {
-                  setBusy(false);
-                }
-              }}
-            >
-              {busy ? "Guardando…" : "Marcar como vista"} <Check size={16} />
-            </button>
-          )}
-          {lesson < lessons.length - 1 && (
-            <button
-              style={{ marginLeft: 10 }}
-              className="button button-outline"
-              onClick={() => setLesson((v) => v + 1)}
-            >
-              Siguiente <ChevronRight size={16} />
-            </button>
-          )}
-          <p className="notice-small">
-            Tu avance de aprendizaje es independiente de las labores registradas
-            en el campo.
-          </p>
-        </>
-      )}
-    </>
-  );
+function CourseDetail({courseId,onComplete}:{courseId:string;onComplete:()=>void}) {
+  const revision=useLearningRevision(true);
+  const course=useResource<Row>(`/learning/courses/${courseId}`,revision,true);
+  if(course.loading&&!course.data)return <Loading />;
+  if(course.error)return <ErrorNotice message={course.error} />;
+  const row=course.data;
+  if(!row)return null;
+  return <div className="course-detail">
+    {row.youtube_url ? <TrainingVideo key={row.youtube_url} id={courseId} url={row.youtube_url} title={row.title} image={row.image}
+      initialFinished={!!row.watch?.finished_at} initialMarked={!!row.watch?.marked_at} onSeen={onComplete} />
+      : <LearningCover image={row.image} title={row.title} />}
+    <ExpandableDescription text={row.description} />
+  </div>;
 }

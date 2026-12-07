@@ -2,9 +2,10 @@
   --cream: #f7f7f1;
   --forest: #0a3528;
   --forest-deep: #082b20;
-  --orange: #e76b1d;
-  --orange-hover: #cc5310;
-  --lime: #b7f34b;
+  --brand-green: #009f08;
+  --brand-action: #008307;
+  --brand-hover: #006e06;
+  --brand-highlight: #60d764;
   --ink: #142e23;
   --muted: #667168;
   --line: #d9dfd4;
@@ -87,7 +88,7 @@ textarea {
   min-width: 0;
 }
 ::selection {
-  background: var(--lime);
+  background: var(--brand-highlight);
   color: var(--forest-deep);
 }
 .skip-link {
@@ -122,13 +123,13 @@ textarea {
 .button:hover {
   transform: translateY(-1px);
 }
-.button-orange {
-  background: var(--orange);
+.button-green {
+  background: var(--brand-action);
   color: #fff;
-  box-shadow: 0 5px 12px #d65e1820;
+  box-shadow: 0 5px 12px #00830726;
 }
-.button-orange:hover {
-  background: var(--orange-hover);
+.button-green:hover {
+  background: var(--brand-hover);
 }
 .button-forest {
   background: var(--forest);
@@ -167,10 +168,11 @@ textarea {
   font-weight: 800;
   line-height: 1;
 }
-.brand img {
+.brand .brand-mark {
   width: 39px;
   height: 39px;
-  object-fit: contain;
+  flex: none;
+  background: url('/images/logo-mark.webp') center / contain no-repeat;
 }
 .brand-dark {
   color: var(--white);
@@ -213,7 +215,7 @@ textarea {
 }
 .floating-header nav a:hover,
 .login-link:hover {
-  color: var(--orange);
+  color: var(--brand-action);
 }
 .header-actions {
   display: flex;
@@ -310,7 +312,7 @@ textarea {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--lime);
+  background: var(--brand-highlight);
 }
 .hero-product {
   position: relative;
@@ -346,7 +348,7 @@ textarea {
   margin: 0 1px 17px;
   gap: 5px;
 }
-.preview-sidebar .brand img {
+.preview-sidebar .brand .brand-mark {
   width: 27px;
   height: 27px;
 }
@@ -359,7 +361,7 @@ textarea {
   border-radius: 6px;
 }
 .preview-sidebar > div.current {
-  background: #b7f34b20;
+  background: #009f0820;
 }
 .preview-sidebar-note {
   font-size: 10px;
@@ -422,7 +424,7 @@ textarea {
   display: flex;
   align-items: center;
   gap: 4px;
-  background: var(--orange);
+  background: var(--brand-action);
   color: white;
   border-radius: 6px;
   font-size: 10px;
@@ -638,7 +640,7 @@ textarea {
   width: 44px;
   height: 44px;
   border-radius: 50%;
-  background: var(--orange);
+  background: var(--brand-action);
   color: white;
   margin-bottom: 22px;
 }
@@ -672,7 +674,7 @@ textarea {
   background: #bacbac;
 }
 .carousel-dots > .active {
-  background: var(--orange);
+  background: var(--brand-action);
 }
 .features-section {
   padding-bottom: 64px;
@@ -881,7 +883,7 @@ textarea {
   margin-bottom: 19px;
 }
 .intelligence .kicker > span {
-  background: var(--orange);
+  background: var(--brand-action);
 }
 .intelligence h2 {
   font-size: 42px;
@@ -993,7 +995,7 @@ textarea {
   letter-spacing: -0.8px;
   gap: 5px;
 }
-.phone-content .brand img {
+.phone-content .brand .brand-mark {
   width: 26px;
   height: 26px;
 }
@@ -1071,7 +1073,7 @@ textarea {
   height: 6px;
   width: 6px;
   border-radius: 50%;
-  background: var(--lime);
+  background: var(--brand-highlight);
 }
 .phone-content h4 {
   font-size: 13px;
@@ -1090,7 +1092,7 @@ textarea {
   margin-left: auto;
 }
 .phone-camera {
-  background: var(--orange);
+  background: var(--brand-action);
   color: #15200e;
   font-size: 10px;
   font-weight: 700;
@@ -1116,7 +1118,7 @@ textarea {
   gap: 4px;
 }
 .phone-nav .active {
-  color: var(--lime);
+  color: var(--brand-highlight);
 }
 .phone-home {
   position: absolute;
@@ -1197,7 +1199,7 @@ textarea {
   height: 44px;
   flex-shrink: 0;
   border-radius: 50%;
-  background: var(--orange);
+  background: var(--brand-action);
   color: #fff;
   display: grid;
   place-items: center;
@@ -1269,10 +1271,10 @@ textarea {
   margin-top: 18px;
 }
 .role-card:hover > div > span {
-  color: var(--orange);
+  color: var(--brand-action);
 }
 .orange {
-  color: var(--orange);
+  color: var(--brand-action);
 }
 .role-admin-art {
   background: #dadbd0;
@@ -1373,7 +1375,7 @@ textarea {
   text-align: left;
 }
 .faq-list article > button > svg {
-  color: var(--orange);
+  color: var(--brand-action);
 }
 .faq-list article > div > p {
   font-size: 13px;
@@ -1442,7 +1444,7 @@ textarea {
   font-size: 21px;
   letter-spacing: -0.9px;
 }
-.footer .brand img {
+.footer .brand .brand-mark {
   width: 29px;
   height: 29px;
 }
@@ -1460,7 +1462,7 @@ textarea {
   font-size: 11px;
 }
 .footer nav a:hover {
-  color: var(--orange);
+  color: var(--brand-action);
 }
 .footer-bottom {
   display: flex;
@@ -1768,8 +1770,8 @@ textarea {
 .spinner {
   width: 26px;
   height: 26px;
-  border: 2px solid #b7f34b30;
-  border-top-color: var(--lime);
+  border: 2px solid #009f0830;
+  border-top-color: var(--brand-highlight);
   border-radius: 50%;
   animation: spin 0.8s linear infinite;
   margin: 0 auto 14px;
@@ -1791,7 +1793,7 @@ textarea {
 }
 .workspace a:focus-visible,
 .workspace button:focus-visible {
-  outline: 2px solid var(--lime);
+  outline: 2px solid var(--brand-highlight);
 }
 .workspace-sidebar {
   position: sticky;
@@ -1808,7 +1810,7 @@ textarea {
   padding: 0 8px;
   margin-bottom: 43px;
 }
-.workspace-sidebar > .brand img {
+.workspace-sidebar > .brand .brand-mark {
   width: 36px;
   height: 36px;
 }
@@ -1836,8 +1838,8 @@ textarea {
   font-size: 13px;
 }
 .workspace-sidebar nav .active {
-  background: #b7f34b15;
-  color: var(--lime);
+  background: #009f0815;
+  color: var(--brand-highlight);
 }
 .workspace-sidebar nav button:hover,
 .workspace-sidebar nav > a:hover {
@@ -1861,7 +1863,7 @@ textarea {
 }
 .avatar {
   background: #344427;
-  color: #d3f599;
+  color: #a1e7a3;
   display: grid;
   place-items: center;
   width: 37px;
@@ -1980,17 +1982,6 @@ textarea {
   padding: 10px 16px;
   gap: 8px;
 }
-.button-lime {
-  background: var(--lime);
-  color: #17200c;
-}
-.button-lime:hover {
-  background: #c7fd6b;
-}
-.workspace .button-orange {
-  color: #19200d;
-  background: #f07926;
-}
 .workspace .button-outline {
   border-color: #46533b;
   color: #d5e1c6;
@@ -2021,7 +2012,7 @@ textarea {
 .workspace .field input:focus,
 .workspace .field textarea:focus,
 .workspace .field select:focus {
-  outline-color: var(--lime);
+  outline-color: var(--brand-highlight);
 }
 .workspace .field option {
   background: #172014;
@@ -2061,7 +2052,7 @@ textarea {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--orange);
+  background: var(--brand-action);
 }
 .crop-select {
   border: 1px solid var(--dark-line);
@@ -2098,7 +2089,7 @@ textarea {
 .card-header > button,
 .card-header > a {
   font-size: 11px;
-  color: var(--lime);
+  color: var(--brand-highlight);
   display: flex;
   align-items: center;
   gap: 5px;
@@ -2170,9 +2161,9 @@ textarea {
   color: #ccd8bf;
   font-weight: 600;
 }
-.badge-lime {
-  background: #b7f34b1c;
-  color: var(--lime);
+.badge-green {
+  background: #009f081c;
+  color: var(--brand-highlight);
 }
 .badge-orange {
   background: #f0792624;
@@ -2204,7 +2195,7 @@ textarea {
   min-height: 77px;
 }
 .quick-action > svg {
-  color: var(--lime);
+  color: var(--brand-highlight);
   width: 23px;
 }
 .quick-action strong {
@@ -2231,7 +2222,7 @@ textarea {
 .info-progress > span {
   display: block;
   height: 100%;
-  background: var(--lime);
+  background: var(--brand-highlight);
   border-radius: 10px;
 }
 .information-card {
@@ -2383,8 +2374,8 @@ textarea {
   color: #a8b89b;
 }
 .tabs > button.active {
-  background: var(--lime);
-  border-color: var(--lime);
+  background: var(--brand-highlight);
+  border-color: var(--brand-highlight);
   color: #1b2a0d;
   font-weight: 700;
 }
@@ -2414,7 +2405,7 @@ textarea {
   font-size: 30px;
   letter-spacing: -1px;
   margin-top: 11px;
-  color: var(--lime);
+  color: var(--brand-highlight);
 }
 .stat > small {
   font-size: 10px;
@@ -2649,7 +2640,7 @@ textarea {
   margin-top: 10px;
 }
 .review-card {
-  border-left: 2px solid var(--lime);
+  border-left: 2px solid var(--brand-highlight);
   padding: 12px 15px;
   background: #203019;
   margin-top: 14px;
@@ -2697,7 +2688,7 @@ textarea {
   color: #c4d1b6;
 }
 .workspace input[type="checkbox"] {
-  accent-color: var(--lime);
+  accent-color: var(--brand-highlight);
   width: 17px;
   height: 17px;
 }
@@ -2716,7 +2707,7 @@ textarea {
 }
 .weather-box strong {
   font-size: 22px;
-  color: var(--lime);
+  color: var(--brand-highlight);
 }
 .weather-box p {
   font-size: 11px;
@@ -2895,7 +2886,7 @@ textarea {
   .floating-header .brand {
     font-size: 24px;
   }
-  .floating-header .brand img {
+  .floating-header .brand .brand-mark {
     width: 33px;
     height: 33px;
   }
@@ -2969,7 +2960,7 @@ textarea {
     font-size: 16px;
     letter-spacing: -0.6px;
   }
-  .preview-sidebar .brand img {
+  .preview-sidebar .brand .brand-mark {
     width: 22px;
     height: 22px;
   }
@@ -3337,7 +3328,7 @@ textarea {
   .footer .brand {
     font-size: 19px;
   }
-  .footer .brand img {
+  .footer .brand .brand-mark {
     width: 27px;
   }
   .auth-layout {
@@ -3384,7 +3375,7 @@ textarea {
     text-align: left;
   }
   .mobile-module-menu button.active {
-    color: var(--lime);
+    color: var(--brand-highlight);
   }
   .mobile-module-menu svg {
     width: 17px;
@@ -3427,7 +3418,7 @@ textarea {
     min-width: 50px;
   }
   .mobile-workspace-nav .active {
-    color: var(--lime);
+    color: var(--brand-highlight);
   }
   .mobile-workspace-nav svg {
     width: 21px;
@@ -3458,7 +3449,7 @@ textarea {
     font-size: 21px;
     letter-spacing: -1px;
   }
-  .floating-header .brand img {
+  .floating-header .brand .brand-mark {
     width: 29px;
     height: 29px;
   }

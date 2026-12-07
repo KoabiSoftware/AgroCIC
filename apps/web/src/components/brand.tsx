@@ -2,18 +2,15 @@ import Link from "next/link";
 export function Brand({
   dark = false,
   linked = true,
+  image,
 }: {
   dark?: boolean;
   linked?: boolean;
+  image?: string;
 }) {
   const body = (
     <>
-      <img
-        src={`/images/logo-mark${dark ? "-lime" : ""}.webp`}
-        alt=""
-        width="42"
-        height="42"
-      />
+      <span className="brand-mark" aria-hidden="true" style={image?{backgroundImage:`url(${JSON.stringify(image)})`}:undefined} />
       <span>AgroCIC</span>
     </>
   );

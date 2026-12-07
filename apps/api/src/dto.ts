@@ -1,5 +1,7 @@
-import { IsArray, IsBoolean, IsDateString, IsIn, IsNumber, IsObject, IsOptional, IsString, IsUUID, Max, MaxLength, Min, MinLength, ArrayMaxSize, Matches } from 'class-validator';
+import { IsArray, IsBoolean, IsDateString, IsEmail, IsIn, IsNumber, IsObject, IsOptional, IsString, IsUUID, Max, MaxLength, Min, MinLength, ArrayMaxSize, Matches } from 'class-validator';
 import { PartialType, OmitType, ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Transform } from 'class-transformer';
+import { normalizeYoutubeUrl, youtubeWatchUrl } from './youtube';
 export class ProfileDto {
  @ApiPropertyOptional() @IsOptional() @IsString() @MinLength(1) @MaxLength(120) full_name?: string;
  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(32) phone?: string;
@@ -68,6 +70,15 @@ export class PlanReviewDto {
  @ApiPropertyOptional() @IsOptional() @IsObject() details?: Record<string,unknown>;
 }
 export class RoleDto { @IsIn(['farmer','agronomist','admin']) role: string; }
+export class EditAccountDto extends RoleDto {
+ @IsString() @MaxLength(120) @Matches(/\S/) full_name: string;
+ @IsOptional() @IsString() @MaxLength(32) phone?: string;
+}
+export class CreateAccountDto extends EditAccountDto {
+ @IsEmail() @MaxLength(254) email: string;
+ @IsString() @MinLength(10) @MaxLength(72) password: string;
+}
+export class AccountStatusDto { @IsIn(['active','paused']) status: 'active'|'paused'; }
 export class AssignmentDto { @IsUUID() crop_id: string; @IsUUID() agronomist_id: string; }
 export class CropTypeDto {
  @ApiProperty() @IsString() @Matches(/^[a-z0-9-]{2,60}$/) slug: string;
@@ -76,15 +87,33 @@ export class CropTypeDto {
  @ApiPropertyOptional() @IsOptional() @IsBoolean() active?: boolean;
 }
 export class UpdateCropTypeDto extends PartialType(CropTypeDto) {}
-export class CourseDto {
+class LearningVideoDto {
+ @ApiPropertyOptional({type:String,nullable:true}) @Transform(({value})=>normalizeYoutubeUrl(value))
+ @IsOptional() @IsString() @Matches(youtubeWatchUrl,{message:'Ingresa un enlace válido de un video de YouTube.'}) youtube_url?: string|null;
+}
+export class CourseDto extends LearningVideoDto {
+ @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(160) teacher?: string|null;
+ @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(160) institution?: string|null;
+ @ApiPropertyOptional() @IsOptional() @IsUUID() required_level_id?: string|null;
  @ApiProperty() @IsString() @Matches(/^[a-z0-9-]{2,80}$/) slug: string;
  @ApiProperty() @IsString() @MinLength(1) @MaxLength(160) title: string;
  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(3000) description?: string;
  @ApiPropertyOptional() @IsOptional() @IsString() @Matches(/^[a-z0-9-]+\.webp$/) image?: string;
+ @IsOptional() @IsUUID() cover_resource_id?: string|null;
  @ApiPropertyOptional() @IsOptional() @IsBoolean() published?: boolean;
 }
 export class UpdateCourseDto extends PartialType(CourseDto) {}
-export class LessonDto {
+export class CourseResourceDto {
+ @IsString() @Matches(/\S/) @MaxLength(100) name:string;
+ @IsString() @MaxLength(2048) @Matches(/^(?:https:\/\/[^\s]+|[a-z0-9-]+\.webp|http:\/\/(?:localhost|127\.0\.0\.1):[0-9]+\/storage\/v1\/object\/public\/agrocic-landing\/resources\/[0-9a-f-]+\.webp)$/) url:string;
+}
+export class CourseWatchDto {
+ @IsString() @Matches(youtubeWatchUrl) youtube_url:string;
+ @IsNumber() @Min(0) @Max(43201) position:number;
+ @IsNumber() @Min(0.01) @Max(43200) duration:number;
+ @IsBoolean() ended:boolean;
+}
+export class LessonDto extends LearningVideoDto {
  @ApiProperty() @IsUUID() course_id: string;
  @ApiProperty() @IsString() @MinLength(1) @MaxLength(160) title: string;
  @ApiProperty() @IsString() @MinLength(1) @MaxLength(30000) body: string;
@@ -101,3 +130,8 @@ export class RuleDto {
 }
 export class UpdateRuleDto extends PartialType(RuleDto) {}
 export class DeleteMeDto { @IsString() @IsIn(['ELIMINAR']) confirmation: string; }
+export class AccountPlanDto {
+ @IsIn(['free','premium']) plan: 'free'|'premium';
+ @IsOptional() @Matches(/^\d{4}-\d{2}-\d{2}$/) from?: string;
+ @IsOptional() @Matches(/^\d{4}-\d{2}-\d{2}$/) until?: string;
+}

@@ -8,6 +8,8 @@ import '../core/models.dart';
 import '../core/theme.dart';
 import '../widgets/ui.dart';
 import '../widgets/parcel_location_picker.dart';
+import 'parcel_services.dart';
+import 'work.dart' show ActivityHistoryPage;
 
 class CropListPage extends StatelessWidget {
   const CropListPage({super.key});
@@ -15,8 +17,8 @@ class CropListPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
     return AgroPage(
-      title: 'Mis cultivos',
-      subtitle: 'Cada cultivo conserva sus tareas, reportes e historial.',
+      title: 'Mis parcelas',
+      subtitle: '${state.crops.length} parcela(s) activa(s)',
       bottom: PrimaryButton(
         'Agregar cultivo',
         icon: Icons.add,
@@ -35,20 +37,27 @@ class CropListPage extends StatelessWidget {
                   if (context.mounted) Navigator.pop(context);
                 },
                 padding: const EdgeInsets.all(14),
-                child: Row(
+                child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     ClipRRect(
                       borderRadius: BorderRadius.circular(15),
-                      child: Image.asset(
-                        'assets/images/${cropImage(crop)}',
-                        height: 108,
-                        width: 88,
-                        fit: BoxFit.cover,
-                      ),
+                      child:
+                          crop['photo_path'] is String
+                              ? SignedPhoto(
+                                crop['photo_path'] as String,
+                                height: 130,
+                              )
+                              : Image.asset(
+                                'assets/images/${cropImage(crop)}',
+                                height: 130,
+                                width: double.infinity,
+                                fit: BoxFit.cover,
+                              ),
                     ),
-                    const SizedBox(width: 14),
-                    Expanded(
+                    smallGap,
+                    SizedBox(
+                      width: double.infinity,
                       child: Padding(
                         padding: const EdgeInsets.symmetric(vertical: 4),
                         child: Row(
@@ -67,10 +76,14 @@ class CropListPage extends StatelessWidget {
                                     crop['area_ha'] == null
                                         ? 'Superficie por completar'
                                         : '${crop['area_ha']} ha',
-                                    style: const TextStyle(
-                                      color: AgroColors.muted,
+                                    style: TextStyle(
+                                      color: context.agroColors.muted,
                                       fontSize: 12,
                                     ),
+                                  ),
+                                  Text(
+                                    stageLabels[crop['stage']] ??
+                                        'Etapa por confirmar',
                                   ),
                                   smallGap,
                                   StatusPill(
@@ -84,16 +97,16 @@ class CropListPage extends StatelessWidget {
                                       crop['location_label'],
                                       'Sin ubicación',
                                     ),
-                                    style: const TextStyle(
-                                      color: AgroColors.muted,
+                                    style: TextStyle(
+                                      color: context.agroColors.muted,
                                     ),
                                   ),
                                 ],
                               ),
                             ),
-                            const Icon(
+                            Icon(
                               Icons.arrow_forward,
-                              color: AgroColors.orange,
+                              color: context.agroColors.orange,
                             ),
                           ],
                         ),
@@ -227,7 +240,47 @@ class _CropWizardPageState extends State<CropWizardPage> {
         );
       }
     } catch (failure) {
-      if (mounted) setState(() => error = errorMessage(failure));
+      if (!mounted) return;
+      final code = parcelLimitCode(failure);
+      if (code == null) {
+        setState(() => error = errorMessage(failure));
+      } else {
+        final pending = code == 'PARCEL_LIMIT_PENDING';
+        final premium = state.profile['modality'] == 'premium';
+        final plan = premium ? 'Premium' : 'Gratuito';
+        final details = await showDialog<bool>(
+          context: context,
+          builder:
+              (dialogContext) => AlertDialog(
+                icon: const Icon(Icons.grass_outlined),
+                title: Text(
+                  pending
+                      ? 'Cupo de parcelas en configuración'
+                      : 'Límite de parcelas alcanzado',
+                  textAlign: TextAlign.center,
+                ),
+                content: Text(
+                  pending
+                      ? 'El cupo del plan $plan está pendiente de configuración.'
+                      : 'Tu cuenta alcanzó el cupo del plan $plan al enviar el formulario. Consulta el límite vigente en los detalles del plan.\n\nPuedes archivar una parcela activa y conservar su historial.',
+                  textAlign: TextAlign.center,
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.of(dialogContext).pop(false),
+                    child: const Text('Entendido'),
+                  ),
+                  FilledButton(
+                    onPressed: () => Navigator.of(dialogContext).pop(true),
+                    child: const Text('Ver más información'),
+                  ),
+                ],
+              ),
+        );
+        if (details == true && mounted) {
+          await pushPage(context, const ModalityPage());
+        }
+      }
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -275,9 +328,9 @@ class _CropWizardPageState extends State<CropWizardPage> {
               onChanged:
                   (value) =>
                       setState(() => search = value.trim().toLowerCase()),
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 hintText: 'Buscar cultivo',
-                prefixIcon: Icon(Icons.search, color: AgroColors.lime),
+                prefixIcon: Icon(Icons.search, color: context.agroColors.green),
               ),
             ),
             const SizedBox(height: 20),
@@ -320,12 +373,14 @@ class _CropWizardPageState extends State<CropWizardPage> {
                       selected: selected,
                       label: stringOf(type['name']),
                       child: Material(
-                        color: AgroColors.surface,
+                        color: context.agroColors.surface,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(19),
                           side: BorderSide(
                             color:
-                                selected ? AgroColors.lime : AgroColors.border,
+                                selected
+                                    ? context.agroColors.green
+                                    : context.agroColors.border,
                             width: selected ? 2 : 1,
                           ),
                         ),
@@ -342,9 +397,9 @@ class _CropWizardPageState extends State<CropWizardPage> {
                                   fit: StackFit.expand,
                                   children: [
                                     if (type['slug'] == 'otro')
-                                      const Icon(
+                                      Icon(
                                         Icons.add_circle_outline,
-                                        color: AgroColors.lime,
+                                        color: context.agroColors.accent,
                                         size: 46,
                                       )
                                     else
@@ -353,16 +408,17 @@ class _CropWizardPageState extends State<CropWizardPage> {
                                         fit: BoxFit.cover,
                                       ),
                                     if (selected)
-                                      const Positioned(
+                                      Positioned(
                                         top: 10,
                                         right: 10,
                                         child: CircleAvatar(
                                           radius: 13,
-                                          backgroundColor: AgroColors.lime,
+                                          backgroundColor:
+                                              context.agroColors.action,
                                           child: Icon(
                                             Icons.check,
                                             size: 18,
-                                            color: AgroColors.background,
+                                            color: context.agroColors.onAction,
                                           ),
                                         ),
                                       ),
@@ -419,8 +475,11 @@ class _CropWizardPageState extends State<CropWizardPage> {
               },
             ),
             DropdownButtonFormField<String>(
+              isExpanded: true,
               initialValue: stage,
-              decoration: const InputDecoration(labelText: 'Etapa del cultivo'),
+              decoration: const InputDecoration(
+                labelText: 'Etapa declarada del cultivo',
+              ),
               items:
                   stageLabels.entries
                       .map(
@@ -454,9 +513,9 @@ class _CropWizardPageState extends State<CropWizardPage> {
               ),
             ),
             gap,
-            const Text(
+            Text(
               'Puedes completar o corregir estos datos más adelante.',
-              style: TextStyle(color: AgroColors.muted),
+              style: TextStyle(color: context.agroColors.muted),
             ),
           ],
           if (step == 2) ...[
@@ -468,6 +527,7 @@ class _CropWizardPageState extends State<CropWizardPage> {
             ParcelLocationPicker(
               latitude: latitude,
               longitude: longitude,
+              locality: location,
               onChanged: () {
                 if (error != null) setState(() => error = null);
               },
@@ -490,18 +550,18 @@ class CropCreatedPage extends StatelessWidget {
       padding: const EdgeInsets.all(20),
       children: [
         const SizedBox(height: 32),
-        const Icon(
+        Icon(
           Icons.check_circle_outline,
-          color: AgroColors.lime,
+          color: context.agroColors.accent,
           size: 80,
         ),
         const SizedBox(height: 28),
         const CropContext(),
         gap,
-        const Text(
+        Text(
           'Ahora puedes registrar observaciones, organizar tareas y seguir lo que ocurre en tu parcela.',
           textAlign: TextAlign.center,
-          style: TextStyle(color: AgroColors.muted),
+          style: TextStyle(color: context.agroColors.muted),
         ),
         const SizedBox(height: 32),
         PrimaryButton(
@@ -521,6 +581,89 @@ class CropCreatedPage extends StatelessWidget {
       ],
     ),
   );
+}
+
+class CropOverviewPage extends StatelessWidget {
+  const CropOverviewPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final crop = context.watch<AppState>().crop;
+    if (crop == null) return const SizedBox.shrink();
+    return AgroPage(
+      title: 'Ficha de la parcela',
+      bottom: PrimaryButton(
+        'Editar ficha',
+        icon: Icons.edit_outlined,
+        onPressed: () => pushPage(context, const CropDetailsPage()),
+      ),
+      child: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(16),
+            child:
+                crop['photo_path'] is String
+                    ? SignedPhoto(crop['photo_path'] as String, height: 160)
+                    : Image.asset(
+                      'assets/images/${cropImage(crop)}',
+                      height: 160,
+                      width: double.infinity,
+                      fit: BoxFit.cover,
+                    ),
+          ),
+          gap,
+          Text(
+            cropTitle(crop),
+            style: Theme.of(context).textTheme.headlineMedium,
+          ),
+          smallGap,
+          Surface(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const StatusPill('Cultivo'),
+                smallGap,
+                Text(
+                  'Etapa · ${stageLabels[crop['stage']] ?? 'Por confirmar'}',
+                ),
+                Text(
+                  'Variedad · ${stringOf(crop['variety'], 'Sin registrar')}',
+                ),
+                const Divider(),
+                const StatusPill('Parcela'),
+                smallGap,
+                Text(
+                  crop['area_ha'] == null
+                      ? 'Superficie por completar'
+                      : 'Superficie · ${crop['area_ha']} ha',
+                ),
+                Text(
+                  'Localidad · ${stringOf(crop['location_label'], 'Sin registrar')}',
+                ),
+              ],
+            ),
+          ),
+          gap,
+          ActionRow(
+            icon: Icons.science_outlined,
+            title: 'Análisis de suelo',
+            onTap:
+                () => pushPage(
+                  context,
+                  const ParcelServicePage(ParcelService.soil),
+                ),
+          ),
+          smallGap,
+          ActionRow(
+            icon: Icons.history,
+            title: 'Historial de la parcela',
+            onTap: () => pushPage(context, const ActivityHistoryPage()),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class CropDetailsPage extends StatefulWidget {
@@ -636,115 +779,137 @@ class _CropDetailsPageState extends State<CropDetailsPage> {
   }
 
   @override
-  Widget build(BuildContext context) => AgroPage(
-    title: 'Datos del cultivo',
-    bottom: PrimaryButton(
-      'Guardar cambios',
-      busy: busy,
-      onPressed: save,
-      orange: true,
-    ),
-    child: Form(
-      key: form,
-      child: ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          const CropContext(),
-          gap,
-          OutlinedButton.icon(
-            onPressed: busy ? null : photo,
-            icon: const Icon(Icons.add_a_photo_outlined),
-            label: const Text('Actualizar foto de la parcela'),
-          ),
-          gap,
-          formField('Nombre de la parcela', name, required: true),
-          formField('Localidad', location),
-          formField(
-            'Superficie (ha)',
-            area,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            validator:
-                (value) =>
-                    value != null &&
-                            value.trim().isNotEmpty &&
-                            (double.tryParse(value.replaceAll(',', '.')) ??
-                                    -1) <=
-                                0
-                        ? 'Escribe un área mayor que cero.'
-                        : null,
-          ),
-          DropdownButtonFormField<String>(
-            initialValue: stage,
-            decoration: const InputDecoration(labelText: 'Etapa'),
-            items:
-                stageLabels.entries
-                    .map(
-                      (entry) => DropdownMenuItem(
-                        value: entry.key,
-                        child: Text(entry.value),
-                      ),
-                    )
-                    .toList(),
-            onChanged: (value) => stage = value ?? 'unknown',
-          ),
-          gap,
-          formField('Variedad', variety),
-          Row(
-            children: [
-              Expanded(
-                child: formField(
-                  'Latitud',
-                  latitude,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                    signed: true,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: formField(
-                  'Longitud',
-                  longitude,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                    signed: true,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          if (error != null) ErrorPanel(error!),
-          const SizedBox(height: 20),
-          TextButton.icon(
-            onPressed:
-                busy
-                    ? null
-                    : () async {
-                      final approved = await confirmAction(
-                        context,
-                        title: 'Archivar este cultivo',
-                        message:
-                            'El cultivo dejará de aparecer entre tus cultivos activos. Sus registros se conservarán.',
-                        confirm: 'Archivar',
-                      );
-                      if (!approved || !context.mounted) return;
-                      final state = context.read<AppState>();
-                      try {
-                        await state.api.delete('/crops/$cropId');
-                        await state.refresh();
-                        if (context.mounted) Navigator.pop(context);
-                      } catch (failure) {
-                        if (context.mounted) {
-                          showMessage(context, errorMessage(failure));
-                        }
-                      }
-                    },
-            icon: const Icon(Icons.archive_outlined),
-            label: const Text('Archivar cultivo'),
-          ),
-        ],
+  Widget build(BuildContext context) {
+    final crop =
+        context
+            .watch<AppState>()
+            .crops
+            .where((row) => row['id'] == cropId)
+            .firstOrNull ??
+        <String, dynamic>{};
+    return AgroPage(
+      title: 'Datos de la parcela',
+      bottom: PrimaryButton(
+        'Guardar cambios',
+        busy: busy,
+        onPressed: save,
+        orange: true,
       ),
-    ),
-  );
+      child: Form(
+        key: form,
+        child: ListView(
+          padding: const EdgeInsets.all(20),
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(16),
+              child:
+                  crop['photo_path'] is String
+                      ? SignedPhoto(crop['photo_path'] as String, height: 140)
+                      : Image.asset(
+                        'assets/images/${cropImage(crop)}',
+                        height: 140,
+                        width: double.infinity,
+                        fit: BoxFit.cover,
+                      ),
+            ),
+            smallGap,
+            const CropContext(),
+            gap,
+            OutlinedButton.icon(
+              onPressed: busy ? null : photo,
+              icon: const Icon(Icons.add_a_photo_outlined),
+              label: const Text('Actualizar foto de la parcela'),
+            ),
+            gap,
+            formField('Nombre de la parcela', name, required: true),
+            formField('Localidad', location),
+            formField(
+              'Superficie (ha)',
+              area,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              validator:
+                  (value) =>
+                      value != null &&
+                              value.trim().isNotEmpty &&
+                              (double.tryParse(value.replaceAll(',', '.')) ??
+                                      -1) <=
+                                  0
+                          ? 'Escribe un área mayor que cero.'
+                          : null,
+            ),
+            DropdownButtonFormField<String>(
+              isExpanded: true,
+              initialValue: stage,
+              decoration: const InputDecoration(labelText: 'Etapa'),
+              items:
+                  stageLabels.entries
+                      .map(
+                        (entry) => DropdownMenuItem(
+                          value: entry.key,
+                          child: Text(entry.value),
+                        ),
+                      )
+                      .toList(),
+              onChanged: (value) => stage = value ?? 'unknown',
+            ),
+            gap,
+            formField('Variedad', variety),
+            Surface(
+              padding: EdgeInsets.zero,
+              child: ExpansionTile(
+                leading: Icon(
+                  Icons.place_outlined,
+                  color: context.agroColors.accent,
+                ),
+                title: const Text('Ubicación de la parcela'),
+                subtitle: const Text('Ver mapa y editar coordenadas'),
+                childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                children: [
+                  ParcelLocationPicker(
+                    latitude: latitude,
+                    longitude: longitude,
+                    locality: location,
+                    onChanged: () {
+                      if (error != null) setState(() => error = null);
+                    },
+                  ),
+                ],
+              ),
+            ),
+            if (error != null) ErrorPanel(error!),
+            const SizedBox(height: 20),
+            TextButton.icon(
+              onPressed:
+                  busy
+                      ? null
+                      : () async {
+                        final approved = await confirmAction(
+                          context,
+                          title: 'Archivar este cultivo',
+                          message:
+                              'El cultivo dejará de aparecer entre tus cultivos activos. Sus registros se conservarán.',
+                          confirm: 'Archivar',
+                        );
+                        if (!approved || !context.mounted) return;
+                        final state = context.read<AppState>();
+                        try {
+                          await state.api.delete('/crops/$cropId');
+                          await state.refresh();
+                          if (context.mounted) Navigator.pop(context);
+                        } catch (failure) {
+                          if (context.mounted) {
+                            showMessage(context, errorMessage(failure));
+                          }
+                        }
+                      },
+              icon: const Icon(Icons.archive_outlined),
+              label: const Text('Archivar cultivo'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }

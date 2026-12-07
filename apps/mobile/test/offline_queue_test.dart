@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -17,6 +19,26 @@ class FakeApi extends Api {
       );
   Object? failure;
   final List<Json> sent = [];
+  final List<String> uploads = [];
+  String? failPhotoName;
+  @override
+  Future<Json> upload(
+    Uint8List bytes,
+    String filename, {
+    String? cropId,
+    String path = '/uploads',
+    Json metadata = const {},
+  }) async {
+    uploads.add(path);
+    if (filename == failPhotoName) {
+      throw DioException(
+        requestOptions: RequestOptions(path: path),
+        type: DioExceptionType.connectionError,
+      );
+    }
+    return {'path': 'private/${path.split('/').last}.webp'};
+  }
+
   @override
   Future<dynamic> post(String path, [Json? body]) async {
     sent.add({'path': path, ...?body});
@@ -91,15 +113,17 @@ void main() {
       );
       expect(result.queued, isTrue);
       expect(queue.count, 1);
+      expect(await queue.flush(), isFalse);
       api.failure = null;
-      await queue.flush();
+      expect(await queue.flush(), isTrue);
       expect(queue.count, 0);
       expect(api.sent.map((item) => item['id']), [
         'same-client-uuid',
         'same-client-uuid',
+        'same-client-uuid',
       ]);
-      await queue.flush();
-      expect(api.sent.length, 2);
+      expect(await queue.flush(), isFalse);
+      expect(api.sent.length, 3);
     },
   );
 
@@ -151,6 +175,40 @@ void main() {
     await queue.activate(actor);
     expect(queue.count, 0);
   });
+
+  test(
+    'only the failed photo retries after the report and first image are received',
+    () async {
+      api.failPhotoName = 'second.jpg';
+      final result = await queue.save(
+        path: '/crops/crop-a/reports',
+        cropId: 'crop-a',
+        body: {'id': 'same-report'},
+        independentPhotos: true,
+        photos: [
+          {'name': 'first.jpg', 'bytes': 'AA=='},
+          {'name': 'second.jpg', 'bytes': 'AA=='},
+        ],
+      );
+      expect(result.queued, isTrue);
+      expect(queue.items.single['report_saved'], isTrue);
+      final first = api.uploads.first;
+      final second = api.uploads.last;
+      expect(first, isNot(second));
+      expect(api.sent.single['id'], 'same-report');
+      await queue.activate(null);
+      actor = 'farmer-b';
+      await queue.activate(actor);
+      expect(queue.items, isEmpty);
+      actor = 'farmer-a';
+      await queue.activate(actor);
+      api.failPhotoName = null;
+      expect(await queue.flush(), isTrue);
+      expect(api.sent, hasLength(1));
+      expect(api.uploads, [first, second, second]);
+      expect(queue.items, isEmpty);
+    },
+  );
 
   test('authentication and permission failures never classify as offline', () {
     for (final status in [400, 401, 403, 404, 409, 422]) {

@@ -1,6 +1,6 @@
 # AgroCIC — Centro de Inteligencia del Cultivo
 
-Aplicación para organizar cultivos y parcelas, registrar observaciones y labores, preparar planes y solicitar revisión agronómica.
+Aplicación para caficultores que registra parcelas, análisis de suelo, aplicaciones, gastos y producción. Los planes de abonamiento están pendientes de las fórmulas aprobadas. Consulta [las siete decisiones del cliente](docs/DECISIONES_CLIENTE.md).
 
 Este repositorio contiene una landing en **Next.js**, un espacio web para agricultores y profesionales, una API en **NestJS** y la app del agricultor en **Flutter/Dart**. La autenticación, PostgreSQL y los archivos privados utilizan **Supabase**. No contiene Firebase ni Firestore.
 
@@ -10,11 +10,13 @@ Este repositorio contiene una landing en **Next.js**, un espacio web para agricu
 |---|---|
 | Web pública | Landing de la referencia: barra flotante redondeada, hero editorial, carrusel de cultivos, funciones, agronomía, pasos, roles, FAQ y fotografía de cierre. Responsive. |
 | Web autenticada | Cuenta, múltiples cultivos, observaciones, fotos, tareas, labores, planes, documentos, clima, CSV, formación y perfil. |
-| Panel profesional | Revisión de reportes y planes, asignaciones de agrónomos, usuarios y roles, catálogo de especies, cursos, lecciones y guías. |
+| Panel profesional | Revisión de reportes y planes, asignaciones, usuarios, catálogo, capacitación y **Suelo y fertilización**, con muestras, importaciones, mapa y métodos versionados. |
 | Flutter | Flujo del agricultor: acceso, alta de cultivos, ubicación, inicio, observaciones, cámara/galería, seguimiento, agenda, fertilización, labores, cola local, historial, progreso, perfil y cursos. |
 | Backend | Validación, autorización, RLS, archivos privados convertidos a WebP, URLs firmadas, historial transaccional, revisión profesional, exportación y clima. |
 
 La landing conserva la paleta crema/verde/naranja. La app utiliza carbón, **verde lima `#B7F34B`** y naranja `#F07926`.
+
+Para registrar una muestra, revisar un original o configurar un método, abre **Panel → Suelo y fertilización**. Consulta el [recorrido de uso](docs/FLOWS.md#suelo-y-fertilización), las [rutas y migraciones](docs/API.md#suelo-y-fertilización) y el [registro de validación](docs/VALIDATION.md).
 
 ## Requisitos
 
@@ -47,7 +49,7 @@ MOBILE_API_URL=http://10.0.2.2:4000/v1
 AUTH_REDIRECT_URL=io.agrocic.app://login-callback/
 ```
 
-Usa la clave **publishable** o la antigua **anon**, nunca una clave secreta en la web o el teléfono. El script rechaza claves `service_role` en la configuración pública. `SUPABASE_SERVICE_ROLE_KEY` es opcional y se utiliza únicamente en el backend para eliminar una cuenta y sus archivos; sin ella, esa operación responde con un error explícito.
+Usa la clave **publishable** o la antigua **anon**, nunca una clave secreta en la web o el teléfono. El script rechaza claves `service_role` en la configuración pública. `SUPABASE_SERVICE_ROLE_KEY` es opcional y se utiliza únicamente en el backend para almacenar la extracción de análisis y eliminar cuentas con sus archivos. Los originales se pueden subir y revisar con la clave pública y una sesión válida. Para extraer texto localmente instala Poppler (`pdftotext`, `pdftoppm`) y Tesseract con el idioma español (`spa`) en el PATH de la API. Dockerfile.api incluye las herramientas. Ejecuta `npm run check:soil-tools` para comprobar los ejecutables y el idioma. En PDF escaneados se intenta OCR de la primera página.
 
 Ejecuta de nuevo:
 
@@ -71,9 +73,9 @@ npx supabase db push --remote
 
 Con Supabase CLI 3, `--remote` selecciona el proyecto alojado vinculado; sin ese indicador, `db push` apunta a PostgreSQL local. Revisa primero el resultado de `--dry-run` antes de aplicar las migraciones.
 
-Las migraciones crean las tablas, restricciones, funciones, permisos, bucket privado y catálogos iniciales. El catálogo y las lecciones iniciales vienen en la segunda migración; no hace falta crear registros manualmente.
+Las migraciones crean las tablas, restricciones, funciones, permisos, bucket privado y catálogos iniciales. Los catálogos iniciales vienen en la segunda migración. La última migración activa café para las nuevas altas y deja la biblioteca técnica vacía hasta incorporar material revisado.
 
-Alternativa: abre el SQL Editor de tu proyecto y ejecuta, en orden, los cuatro archivos de `supabase/migrations/`. También se incluye `supabase/bootstrap.sql` con las cuatro migraciones para instalar una base nueva, incluidas las cuentas registradas antes de crear las tablas. Utiliza **una sola** de estas rutas. El bootstrap no es un script para reiniciar datos y no debe ejecutarse repetidamente sobre una instalación existente.
+Alternativa: abre el SQL Editor de tu proyecto y ejecuta, en orden, todos los archivos de `supabase/migrations/`. También se incluye `supabase/bootstrap.sql` con todas las migraciones para instalar una base nueva, incluidas las cuentas registradas antes de crear las tablas. Utiliza **una sola** de estas rutas. El bootstrap no es un script para reiniciar datos y no debe ejecutarse repetidamente sobre una instalación existente.
 
 ### 3. Configurar Supabase Auth
 
@@ -90,6 +92,8 @@ Si un correo móvil abre `localhost` o una cuenta ya creada no carga su perfil, 
 
 ### 4. Ejecutar web y API
 
+Los puertos de esta sección son los predeterminados para una instalación nueva. Para reproducir la ronda de validación del Redmi con el APK guardado, sigue la [guía de demostración en Windows](docs/DEMO.md). El APK probado usa el puerto 4001 en el teléfono y el túnel lo lleva al puerto 4002 de Windows.
+
 ```bash
 npm run dev
 ```
@@ -104,6 +108,8 @@ npm run dev
 | `http://localhost:4000/docs` | Documentación Swagger en desarrollo |
 
 Para iniciarlos por separado: `npm run dev:api` y `npm run dev:web` en dos terminales. La landing funciona sin credenciales. Las pantallas que necesitan una cuenta muestran la configuración pendiente en lugar de simular una sesión.
+
+En PowerShell de Windows, usa `npm.cmd` en estos comandos si la política de ejecución bloquea `npm.ps1`.
 
 ### 5. Ejecutar Flutter
 
@@ -120,6 +126,7 @@ flutter run --dart-define-from-file=config/local.json
 | Emulador Android | `http://10.0.2.2:4000/v1` |
 | Simulador iOS en la misma Mac | `http://localhost:4000/v1` |
 | Teléfono físico | `http://IP_LOCAL_DE_TU_PC:4000/v1` en la misma red |
+| Redmi de la demostración con el APK validado | `http://127.0.0.1:4001/v1` por túnel ADB al puerto 4002 de Windows |
 | Producción | `https://tu-api.example/v1` |
 
 `localhost` dentro de un teléfono apunta al propio teléfono. Para un dispositivo físico, actualiza `MOBILE_API_URL` y ejecuta `npm run setup` nuevamente; comprueba además que el firewall local permita llegar al puerto 4000.
@@ -165,7 +172,7 @@ agrocic/
 
 ## Decisiones que mantienen los datos consistentes
 
-1. **Una cuenta, múltiples unidades de cultivo.** Cada registro representa una especie cultivada en una parcela con nombre. Puedes tener dos parcelas de café y una de cacao, con historiales separados. El catálogo de especies es una entidad distinta y admite nuevas entradas desde el panel.
+1. **Una parcela activa gratuita y cinco Premium.** Las altas nuevas se limitan a café. La migración incremental del MVP conserva las parcelas existentes y sus historiales. Consulta las [respuestas y límites del MVP](docs/MVP_CAFE_20261201.md).
 2. **Supabase Auth identifica; NestJS valida; PostgreSQL autoriza.** La API consulta usando el token del usuario. Las políticas de filas siguen aplicándose aunque alguien intente acceder directamente a la API de Supabase.
 3. **Información incompleta y salud son conceptos separados.** Completar una ficha no incrementa una supuesta precisión ni mejora artificialmente el estado del cultivo.
 4. **Registrar lo realizado requiere una acción explícita.** La guía de una labor no la marca como terminada. Un registro parcial se conserva como parcial. La tarea y su actividad se actualizan en una transacción.
@@ -221,9 +228,9 @@ Usa el mismo Supabase externo. Las variables `NEXT_PUBLIC_*` de Next.js se incor
 
 - La orientación implementada utiliza reglas descriptivas y revisión humana. **No se presenta una foto como diagnóstico confirmado ni se calculan dosis automáticamente por clima.** Un proveedor de IA generativa no está conectado ni se exige una clave de IA para ejecutar el sistema.
 - Las notificaciones son internas a la aplicación. El envío push con APNs/FCM no está implementado; FCM no es una dependencia de este proyecto.
-- La cola sin conexión trabaja al abrir/volver a la app y mediante sincronización manual. No se promete ejecución de sincronización con la aplicación cerrada. Conserva la sesión hasta enviar los pendientes.
+- La cola sin conexión se reintenta mientras la app está abierta, al volver a la app y mediante sincronización manual. Los planes históricos y las guías revisadas se pueden guardar para consultarlos sin conexión. No se promete ejecución de sincronización con la aplicación cerrada. Conserva la sesión hasta enviar los pendientes.
 - Los cursos iniciales son lecciones de texto con imágenes. Puedes gestionar el contenido desde el panel; no incluyen videos o certificaciones inventados.
-- Reglas y planes avanzados requieren el contenido validado de tus agrónomos. Agregar una especie al catálogo permite registrar su manejo, pero no crea automáticamente un protocolo agronómico específico.
+- El motor registra solicitudes pendientes de configuración. Las fórmulas, dosis, fechas y recálculos requieren validación con el equipo agronómico.
 - El funcionamiento de correo, Auth y Storage de **tu** proyecto necesita una comprobación final con tus credenciales y configuración. El repositorio no crea ni configura una cuenta Supabase en tu nombre.
 - Las páginas legales son una base editable. Antes de una publicación pública, completa los datos del responsable y el canal de contacto (`CONTACT_EMAIL` en `.env`).
 

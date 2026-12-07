@@ -4,12 +4,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ClipboardList,
+  Layers,
   Leaf,
   Users,
   UserRoundCheck,
   BookOpen,
   SlidersHorizontal,
-  LogOut,
   Plus,
   CheckCircle2,
   ChevronRight,
@@ -20,20 +20,41 @@ import {
   Camera,
   FileText,
   Check,
+  Pause,
+  Play,
+  Images,
+  Globe,
+  LayoutDashboard,
+  CreditCard,
+  ChevronDown,
+  Sprout,
 } from "lucide-react";
 import { Brand } from "./brand";
+import { CoffeeAdministration } from "./coffee-administration";
+import { SoilWorkspace } from "./soil-workspace";
+import { PlanAdministration } from "./plan-administration";
+import { RewardAdministration } from "./reward-admin";
+import { CoffeeStaff, FieldReviewQueue } from "./coffee-staff";
+import { AssignedParcels } from "./parcel-services";
 import { useAuth, useApi } from "./auth-provider";
 import Workspace, { fieldSections } from "./workspace";
 import { SetupNotice } from "./auth-form";
+import { ExpandableDescription, LearningCover, YoutubeField, useLearningRevision, useTableRevision } from "./learning-media";
 import { Row, Crop, CropType, date, label } from "@/lib/types";
+import { AccountMenu, PersonAvatar, SidebarHeader, useSidebar } from "./account-menu";
+import { CourseResourcePicker, CourseResources } from "./course-resources";
+import { LandingAdmin } from "./landing-admin";
+import { ProfessionalDashboard } from "./professional-dashboard";
 import {
   useResource,
+  useResourceWarmup,
   ErrorNotice,
   Loading,
   Empty,
   Badge,
   Modal,
   Input,
+  localToday,
   Select,
   Textarea,
   options,
@@ -43,6 +64,10 @@ import {
 } from "./workspace-ui";
 
 const entries = [
+  { id: "dashboard", title: "Dashboard", icon: LayoutDashboard },
+  { id: "soil", title: "Suelo y fertilización", icon: Leaf },
+  { id: "coffee", title: "Configuración de AgroCIC", icon: ShieldCheck, admin: true },
+  { id: "account-plans", title: "Planes de cuenta", icon: Layers, admin: true },
   { id: "reports", title: "Revisar reportes", icon: ClipboardList },
   { id: "plans", title: "Planes de manejo", icon: Leaf },
   {
@@ -54,6 +79,8 @@ const entries = [
   { id: "users", title: "Usuarios y roles", icon: Users, admin: true },
   { id: "catalog", title: "Tipos de cultivo", icon: Leaf, admin: true },
   { id: "courses", title: "Capacitaciones", icon: BookOpen, admin: true },
+  { id: "resources", title: "Recursos", icon: Images, admin: true },
+  { id: "landing", title: "Web y mantenimiento", icon: Globe, admin: true },
   {
     id: "rules",
     title: "Guías agronómicas",
@@ -61,19 +88,33 @@ const entries = [
     admin: true,
   },
 ];
+const managementGroups=[
+  {title:"Agronomía",icon:Sprout,sections:["soil","reports","plans","rules"]},
+  {title:"Administración",icon:ShieldCheck,sections:["assignments","users","account-plans","catalog","coffee"]},
+  {title:"Contenidos y web",icon:Globe,sections:["courses","resources","landing"]},
+];
+const managementRequests:Record<string,string[]>={
+  dashboard:["/agronomy/dashboard"],soil:["/soil-workspace/summary"],reports:["/agronomy/reports"],plans:["/agronomy/plans"],
+  assignments:["/admin/assignments","/crops","/admin/users"],users:["/admin/users"],catalog:["/admin/crop-types"],courses:["/admin/courses"],
+  resources:["/admin/course-resources"],landing:["/admin/platform"],rules:["/admin/rules","/admin/crop-types"],"account-plans":["/admin/modalities"],
+};
 type Edit = { kind: string; row?: Row };
-export default function ProfessionalPanel({ initialModule = "manage" }: { initialModule?: WorkspaceModule }) {
+type PanelProps={initialModule?:WorkspaceModule;initialSection?:string;accountPage?:boolean};
+export default function ProfessionalPanel({ initialModule = "manage",initialSection,accountPage }:PanelProps) {
   const { scope, profile } = useAuth();
-  if (initialModule === "field" && (!profile || profile.role === "farmer")) return <Workspace />;
-  return <ProfessionalPanelSession key={scope.epoch} initialModule={initialModule} />;
+  if ((initialModule === "field"||accountPage) && (!profile || profile.role === "farmer")) return <Workspace initialSection={initialSection} accountPage={accountPage}/>;
+  return <ProfessionalPanelSession key={`${scope.epoch}:${initialModule}:${initialSection??""}:${accountPage??false}`}
+    initialModule={initialModule} initialSection={initialSection} accountPage={accountPage}/>;
 }
-function ProfessionalPanelSession({ initialModule }: { initialModule: WorkspaceModule }) {
+function ProfessionalPanelSession({ initialModule="manage",initialSection,accountPage }:PanelProps) {
   const [module, setModule] = useState(initialModule);
-  const [fieldView, setFieldView] = useState("home");
+  const sidebar=useSidebar();
+  const [revealManagement,setRevealManagement]=useState(false);
+  const [fieldView, setFieldView] = useState(initialModule==="field"&&fieldSections.some(row=>row.id===initialSection)?initialSection!:"home");
   const { api, post, patch } = useApi();
   const auth = useAuth(),
     router = useRouter();
-  const [view, setView] = useState("reports"),
+  const [view, setView] = useState(initialModule==="manage"&&entries.some(row=>row.id===initialSection&&(!row.admin||auth.profile?.role==="admin"))?initialSection!:"dashboard"),
     [revision, setRevision] = useState(0),
     [edit, setEdit] = useState<Edit | null>(null),
     [busy, setBusy] = useState(false),
@@ -82,53 +123,65 @@ function ProfessionalPanelSession({ initialModule }: { initialModule: WorkspaceM
   const authorized =
       !!auth.session && !!auth.profile && auth.profile.role !== "farmer",
     admin = auth.profile?.role === "admin";
-  const managing = authorized && module === "manage";
+  const managing = authorized && module === "manage" && !accountPage;
+  const warm=useResourceWarmup();
+  useEffect(()=>{
+    if(!managing)return;
+    const task=setTimeout(()=>warm(admin?managementRequests.assignments:managementRequests.reports),550);
+    return ()=>clearTimeout(task);
+  },[admin,managing,warm]);
+  const learningRevision = useLearningRevision(managing && admin && view === "courses");
+  const accountsRevision = useTableRevision(managing && admin && (view==="users"||view==="assignments"), "admin_accounts_revision");
   const reports = useResource<Row[]>(
-      managing ? "/agronomy/reports" : null,
+      managing && view==="reports" ? "/agronomy/reports" : null,
       revision,
     ),
-    plans = useResource<Row[]>(managing ? "/agronomy/plans" : null, revision),
+    plans = useResource<Row[]>(managing&&view==="plans" ? "/agronomy/plans" : null, revision),
     users = useResource<Row[]>(
-      managing && admin ? "/admin/users" : null,
-      revision,
+      managing && admin && (view==="users"||view==="assignments") ? "/admin/users" : null,
+      revision + accountsRevision,
+      true,
     ),
     crops = useResource<Crop[]>(
-      managing && admin ? "/crops" : null,
+      managing && admin && view==="assignments" ? "/crops" : null,
       revision,
     ),
     types = useResource<CropType[]>(
-      managing ? (admin ? "/admin/crop-types" : "/catalog/crop-types") : null,
+      managing && (view==="catalog"||view==="rules") ? "/admin/crop-types" : null,
       revision,
     ),
     assignments = useResource<Row[]>(
-      managing && admin ? "/admin/assignments" : null,
+      managing && admin && view==="assignments" ? "/admin/assignments" : null,
       revision,
     ),
     courses = useResource<Row[]>(
-      managing && admin ? "/admin/courses" : null,
-      revision,
+      managing && admin && view==="courses" ? "/admin/courses" : null,
+      revision + learningRevision,
+      true,
     ),
     rules = useResource<Row[]>(
-      managing && admin ? "/admin/rules" : null,
+      managing && admin && view==="rules" ? "/admin/rules" : null,
       revision,
     );
   const close = useCallback(() => setEdit(null), []);
   const reload = () => setRevision((v) => v + 1);
+  const rewardLevels = useResource<Row[]>(managing && admin && view === 'courses' ? '/admin/rewards/levels' : null, revision);
   const open = (kind: string, row?: Row) => {
     setError("");
     setEdit({ kind, row });
   };
   useEffect(() => {
     if (!auth.loading && auth.configured && !auth.session)
-      router.replace("/auth/ingresar?next=/panel");
-  }, [auth.loading, auth.configured, auth.session, router]);
+      router.replace(`/auth/ingresar?next=${accountPage?"/cuenta":"/panel"}`);
+  }, [auth.loading, auth.configured, auth.session, router,accountPage]);
   if (!auth.configured) return <SetupNotice />;
   if (auth.loading || !auth.session)
     return (
       <div className="loading-page">
-        <Loading />
+        <Loading page />
       </div>
     );
+  if (!auth.profile && !auth.error) return <div className="loading-page"><Loading page /></div>;
   if (!auth.profile)
     return (
       <div className="setup-page">
@@ -159,7 +212,7 @@ function ProfessionalPanelSession({ initialModule }: { initialModule: WorkspaceM
             administradores autorizados. Tu cuenta de agricultor conserva todas
             sus herramientas en Mi campo.
           </p>
-          <Link href="/app" className="button button-lime">
+          <Link href="/app" className="button button-green">
             Ir a mis cultivos <ArrowUpRight size={17} />
           </Link>
         </div>
@@ -228,7 +281,7 @@ function ProfessionalPanelSession({ initialModule }: { initialModule: WorkspaceM
             status: d.get("status"),
             notes: d.get("notes"),
           }),
-        "Revisión del plan guardada.",
+        "Propuesta guardada para revisión.",
       );
     if (edit.kind === "assignment")
       return action(
@@ -239,12 +292,15 @@ function ProfessionalPanelSession({ initialModule }: { initialModule: WorkspaceM
           }),
         "Cultivo asignado al agrónomo.",
       );
-    if (edit.kind === "role")
-      return action(
-        () =>
-          patch(`/admin/users/${edit.row!.id}/role`, { role: d.get("role") }),
-        "Rol actualizado.",
-      );
+    if (edit.kind === "account") {
+      const payload = { full_name: d.get("full_name"), phone: d.get("phone"), role: d.get("role") };
+      return edit.row ? action(async () => {
+        const id = edit.row!.id;
+        await patch(`/admin/users/${id}`, payload);
+        if (id === auth.profile?.id) await auth.refreshProfile();
+      }, "Cuenta actualizada.")
+        : action(() => post("/admin/users", { ...payload, email: d.get("email"), password: d.get("password") }), "Cuenta creada.");
+    }
     if (edit.kind === "catalog") {
       const body = {
         name: d.get("name"),
@@ -265,7 +321,11 @@ function ProfessionalPanelSession({ initialModule }: { initialModule: WorkspaceM
         title: d.get("title"),
         slug: d.get("slug"),
         description: d.get("description"),
-        image: d.get("image"),
+        cover_resource_id: d.get("cover_resource_id") || null,
+        youtube_url: d.get("youtube_url"),
+        teacher: String(d.get('teacher')||'').trim() || null,
+        institution: String(d.get('institution')||'').trim() || null,
+        required_level_id: d.get('required_level_id') || null,
         published: d.has("published"),
       };
       return action(
@@ -274,21 +334,6 @@ function ProfessionalPanelSession({ initialModule }: { initialModule: WorkspaceM
             ? patch(`/admin/courses/${edit.row.id}`, body)
             : post("/admin/courses", body),
         "Capacitación guardada.",
-      );
-    }
-    if (edit.kind === "lesson") {
-      const body = {
-        course_id: edit.row!.course_id,
-        title: d.get("title"),
-        body: d.get("body"),
-        position: Number(d.get("position")),
-      };
-      return action(
-        () =>
-          edit.row?.id
-            ? patch(`/admin/lessons/${edit.row.id}`, body)
-            : post("/admin/lessons", body),
-        "Lección guardada.",
       );
     }
     if (edit.kind === "rule") {
@@ -308,82 +353,77 @@ function ProfessionalPanelSession({ initialModule }: { initialModule: WorkspaceM
       );
     }
   }
-  const sections =
-    entries
-      .filter((m) => !m.admin || admin)
-      .map((m) => (
+  function openManageSection(id:string) {
+    if(id==="dashboard"&&!sidebar.open)sidebar.expand();
+    if(accountPage){router.push(`/panel?section=${id}`);return;}
+    setNotice("");setError("");setView(id);setModule("manage");
+  }
+  function openFieldSection(id:string) {
+    if(accountPage){router.push(`/app?section=${id}`);return;}
+    setFieldView(id);
+    setModule("field");
+  }
+  const visibleEntries=entries.filter(entry=>!entry.admin||admin);
+  const sectionButton=(m:(typeof entries)[number])=>(
         <button
-          className={module === "manage" && view === m.id ? "active" : ""}
-          aria-current={module === "manage" && view === m.id ? "true" : undefined}
+          type="button"
+          className={[m.id==="dashboard"?"sidebar-dashboard":"",!accountPage&&module==="manage"&&view===m.id?"active":""].join(" ")}
+          aria-current={!accountPage&&module === "manage" && view === m.id ? "page" : undefined}
+          title={m.title}
+          aria-label={m.title}
           key={m.id}
-          onClick={() => {
-            setView(m.id);
-            setModule("manage");
-          }}
+          onPointerEnter={()=>warm(managementRequests[m.id]??[])}
+          onFocus={()=>warm(managementRequests[m.id]??[])}
+          onClick={() => openManageSection(m.id)}
         >
           <m.icon />
-          {m.title}
+          <span className="sidebar-label">{m.title}</span>
         </button>
-      ));
+  );
+  const sections=managementGroups.map(group=>{
+    const links=group.sections.flatMap(id=>visibleEntries.filter(entry=>entry.id===id));
+    if(!links.length)return null;
+    return <details key={group.title} className="sidebar-section-group" open={revealManagement||group.sections.includes(view)}>
+      <summary><group.icon size={16}/><span>{group.title}</span><ChevronDown size={13} className="sidebar-group-chevron" /></summary>
+      <div>{links.map(sectionButton)}</div>
+    </details>;
+  });
   const fieldNavigation = fieldSections.map((section) => (
     <button
       key={section.id}
       type="button"
-      className={module === "field" && fieldView === section.id ? "active" : ""}
-      aria-current={module === "field" && fieldView === section.id ? "true" : undefined}
-      onClick={() => {
-        setFieldView(section.id);
-        setModule("field");
-      }}
+      className={!accountPage&&module === "field" && fieldView === section.id ? "active" : ""}
+      aria-current={!accountPage&&module === "field" && fieldView === section.id ? "page" : undefined}
+      title={section.title}
+      aria-label={section.title}
+      onPointerEnter={()=>warm(["/crops?scope=own","/catalog/crop-types"])}
+      onFocus={()=>warm(["/crops?scope=own","/catalog/crop-types"])}
+      onClick={() => openFieldSection(section.id)}
     >
       <section.icon />
-      {section.title}
+      <span className="sidebar-label">{section.title}</span>
     </button>
   ));
   return (
-    <div className="workspace panel-layout">
+    <div className={`workspace panel-layout ${sidebar.className}`}>
       <aside className="workspace-sidebar">
-        <Brand dark />
-        <WorkspaceModules active={module} field={fieldNavigation} manage={sections} />
-        <div className="sidebar-bottom">
-          <div className="sidebar-user">
-            <span className="avatar">
-              {auth.profile.full_name
-                ?.split(" ")
-                .map((s) => s[0])
-                .slice(0, 2)
-                .join("")}
-            </span>
-            <div>
-              <strong>{auth.profile.full_name}</strong>
-              <small>{label(auth.profile.role)}</small>
-            </div>
-          </div>
-          <button onClick={logout}>
-            <LogOut size={16} />
-            Cerrar sesión
-          </button>
-        </div>
+        <SidebarHeader open={sidebar.open} toggle={sidebar.toggle} />
+        <WorkspaceModules active={module==="manage"&&view==="dashboard"&&!accountPage?"dashboard":module}
+          dashboard={sectionButton(entries[0])} field={fieldNavigation} manage={sections} compact={!sidebar.open}
+          onExpand={target=>{if(target==="manage")setRevealManagement(true);sidebar.expand();}} />
       </aside>
-      <details className="mobile-module-menu">
-        <summary>Módulos</summary>
-        <WorkspaceModules active={module} field={fieldNavigation} manage={sections} />
-      </details>
-      {module === "field" ? (
-        <Workspace embedded={{ view: fieldView, onViewChange: setFieldView }} />
+      {module === "field" || accountPage ? (
+        <Workspace accountPage={accountPage} embedded={{ view: fieldView, onViewChange: setFieldView, module }} />
       ) : (
       <main className="workspace-main">
         <header className="workspace-topbar">
           <div>
             <span className="breadcrumb">
-              Gestionar / {currentMenu.title}
+              {view==="dashboard"?"Dashboard":`Gestionar / ${currentMenu.title}`}
             </span>
           </div>
           <div>
-            <span className="badge badge-lime">
-              <ShieldCheck size={12} />
-              {label(auth.profile.role)}
-            </span>
+            <AccountMenu logout={logout} from="manage" />
           </div>
         </header>
         <div className="workspace-body">
@@ -395,30 +435,37 @@ function ProfessionalPanelSession({ initialModule }: { initialModule: WorkspaceM
               </div>
               <h1>{currentMenu.title}</h1>
               <p>
-                {view === "reports"
+                {view === "dashboard"
+                  ? admin ? "Parcelas, reportes y análisis de la plataforma." : "Seguimiento de las parcelas y reportes que tienes asignados."
+                  : view === "resources"
+                    ? "Biblioteca de imágenes para capacitaciones y portada."
+                    : view === "reports"
                   ? "Cada observación merece contexto y una respuesta clara."
                   : view === "plans"
-                    ? "Revisa los datos disponibles antes de aprobar un plan."
+                    ? "Consulta el historial y propone correcciones para revisión."
                     : view === "assignments"
                       ? "Define quién acompaña cada cultivo."
                       : view === "users"
                         ? "Los permisos se asignan de forma explícita y se validan en el servidor."
                         : view === "catalog"
-                          ? "Amplía las especies disponibles en la plataforma."
+                          ? "Gestiona el catálogo de especies. Las nuevas altas están habilitadas para café."
                           : view === "courses"
                             ? "Publica contenidos útiles para el trabajo en el campo."
-                            : "Mantén orientaciones documentadas y aplicables al contexto del cultivo."}
+                            : view === "account-plans"
+                              ? "Actualiza el cupo de parcelas activas por modalidad."
+                              : "Mantén orientaciones documentadas y aplicables al contexto del cultivo."}
               </p>
             </div>
             {admin &&
-              ["assignments", "catalog", "courses", "rules"].includes(view) && (
+              ["assignments", "catalog", "courses", "rules", "users"].includes(view) && (
                 <button
-                  className="button button-lime"
+                  className="button button-green"
                   onClick={() =>
                     open(
                       (
                         {
                           assignments: "assignment",
+                          users: "account",
                           catalog: "catalog",
                           courses: "course",
                           rules: "rule",
@@ -428,10 +475,20 @@ function ProfessionalPanelSession({ initialModule }: { initialModule: WorkspaceM
                   }
                 >
                   <Plus size={16} />
-                  {view === "assignments" ? "Asignar cultivo" : "Agregar"}
+                  {view === "assignments" ? "Asignar cultivo" : view === "users" ? "Agregar persona" : "Agregar"}
                 </button>
               )}
           </div>
+          {view === "reports" && <AssignedParcels />}
+          {view === "reports" && <FieldReviewQueue />}
+          {["reports","plans","rules","coffee"].includes(view) && <CoffeeStaff />}
+          {view === "dashboard" && <ProfessionalDashboard navigate={openManageSection} openField={openFieldSection} />}
+          {view === "soil" && <SoilWorkspace />}
+          {view === "coffee" && admin && <CoffeeAdministration />}
+          {view === "account-plans" && admin && <PlanAdministration />}
+          {view === "resources" && admin && <CourseResources />}
+          {view === "landing" && admin && <LandingAdmin />}
+          {view === "courses" && admin && <RewardAdministration onChange={reload} />}
           {notice && (
             <div className="alert alert-success" role="status">
               <CheckCircle2 size={18} />
@@ -445,9 +502,9 @@ function ProfessionalPanelSession({ initialModule }: { initialModule: WorkspaceM
           {resource?.error && (
             <ErrorNotice message={resource.error} onRetry={reload} />
           )}
-          {resource?.loading ? (
+          {resource?.loading || (view==="assignments"&&!!assignments.data?.length&&(crops.loading||users.loading)) ? (
             <Loading />
-          ) : (
+          ) : resource?.error&&!resource.data ? null : (
             <>
               {view === "reports" && (
                 <section className="card">
@@ -540,13 +597,14 @@ function ProfessionalPanelSession({ initialModule }: { initialModule: WorkspaceM
                 </section>
               )}
               {view === "users" && (
-                <div className="table-wrap">
+                <div className="table-wrap user-table">
                   <table>
                     <thead>
                       <tr>
                         <th>PERSONA</th>
                         <th>ROL</th>
                         <th>CUENTA</th>
+                        <th>PLAN</th>
                         <th>ACCIÓN</th>
                       </tr>
                     </thead>
@@ -554,23 +612,33 @@ function ProfessionalPanelSession({ initialModule }: { initialModule: WorkspaceM
                       {users.data?.map((u) => (
                         <tr key={u.id}>
                           <td>
-                            {u.full_name || "Sin nombre"}
-                            <small>{u.phone || "Sin teléfono"}</small>
+                            <div className="user-person"><PersonAvatar source={u.avatar_url}/><div>
+                              {u.full_name || "Sin nombre"}
+                              <small>{u.phone || "Sin teléfono"}</small>
+                            </div></div>
                           </td>
                           <td>
                             <span className="badge">{label(u.role)}</span>
                           </td>
                           <td>
-                            {date(u.created_at)}
-                            <small>{u.id}</small>
+                            {u.email || "Sin correo"}
+                            <small>{u.account_status === "paused" ? "Pausada" : "Activa"} · {date(u.created_at)}</small>
+                          </td>
+                          <td><span className="badge">{u.modality==="premium"?"Premium":"Gratuito"}</span>
+                            {u.premium_from&&u.premium_until&&<small>{u.premium_from.split("-").reverse().join("/")} – {u.premium_until.split("-").reverse().join("/")}</small>}
                           </td>
                           <td>
-                            <button
-                              className="button button-outline"
-                              onClick={() => open("role", u)}
-                            >
-                              Cambiar rol
-                            </button>
+                            <div className="account-actions">
+                              <button className="icon-button" aria-label="Editar" title="Editar" onClick={() => open("account", u)}><Pencil size={16} /></button>
+                              <button className="icon-button" aria-label={`Asignar plan a ${u.full_name||u.email||"esta cuenta"}`} title="Asignar plan" onClick={()=>open("account-plan",u)}><CreditCard size={16}/></button>
+                              {u.id !== auth.profile?.id && <>
+                                <button className="icon-button" title={u.account_status === "paused" ? "Reactivar" : "Pausar"}
+                                  aria-label={u.account_status === "paused" ? "Reactivar" : "Pausar"} onClick={() => open("account-status", u)}>
+                                  {u.account_status === "paused" ? <Play size={16} /> : <Pause size={16} />}
+                                </button>
+                                <button className="icon-button destructive-icon" aria-label="Eliminar" title="Eliminar" onClick={() => open("account-remove", u)}><Trash2 size={16} /></button>
+                              </>}
+                            </div>
                           </td>
                         </tr>
                       ))}
@@ -641,7 +709,7 @@ function ProfessionalPanelSession({ initialModule }: { initialModule: WorkspaceM
                       <div className="row-between">
                         <h3>{t.name}</h3>
                         <span
-                          className={"badge " + (t.active ? "badge-lime" : "")}
+                          className={"badge " + (t.active ? "badge-green" : "")}
                         >
                           {t.active ? "Activo" : "Inactivo"}
                         </span>
@@ -662,32 +730,28 @@ function ProfessionalPanelSession({ initialModule }: { initialModule: WorkspaceM
                 <div className="data-grid">
                   {courses.data?.map((c) => (
                     <article className="card course-card" key={c.id}>
-                      <img
-                        className="course-image"
-                        src={"/images/" + (c.image || "farmer.webp")}
-                        alt={c.title}
-                      />
+                      <LearningCover url={c.youtube_url} title={c.title} image={c.image || "farmer.webp"} playable />
                       <span
-                        className={"badge " + (c.published ? "badge-lime" : "")}
+                        className={"badge " + (c.published ? "badge-green" : "")}
                         style={{ alignSelf: "flex-start", marginBottom: 13 }}
                       >
                         {c.published ? "Publicado" : "Borrador"}
                       </span>
                       <h3>{c.title}</h3>
-                      <p>{c.description}</p>
-                      <div style={{ display: "flex", gap: 9 }}>
+                      <ExpandableDescription text={c.description} />
+                      <div className="account-actions">
                         <button
-                          className="button button-outline"
+                          className="icon-button"
+                          title="Editar capacitación" aria-label="Editar capacitación"
                           onClick={() => open("course", c)}
                         >
                           <Pencil size={14} />
-                          Editar
                         </button>
                         <button
-                          className="button button-lime"
-                          onClick={() => open("lessons", c)}
+                          className="icon-button destructive-icon" title="Eliminar capacitación" aria-label="Eliminar capacitación"
+                          onClick={() => open("course-remove", c)}
                         >
-                          Lecciones <ChevronRight size={14} />
+                          <Trash2 size={16} />
                         </button>
                       </div>
                     </article>
@@ -696,7 +760,7 @@ function ProfessionalPanelSession({ initialModule }: { initialModule: WorkspaceM
                     <div className="card all-width">
                       <Empty
                         title="El aprendizaje comienza con una buena guía."
-                        description="Crea una capacitación y añade sus lecciones antes de publicarla."
+                        description="Crea una capacitación con su descripción y el video."
                       />
                     </div>
                   )}
@@ -732,7 +796,7 @@ function ProfessionalPanelSession({ initialModule }: { initialModule: WorkspaceM
                           </span>
                           <span
                             className={
-                              "badge " + (r.active ? "badge-lime" : "")
+                              "badge " + (r.active ? "badge-green" : "")
                             }
                           >
                             {r.active ? "Activa" : "Inactiva"}
@@ -766,13 +830,15 @@ function ProfessionalPanelSession({ initialModule }: { initialModule: WorkspaceM
                 report: "Revisión agronómica",
                 plan: "Revisar plan de manejo",
                 assignment: "Asignar acompañamiento",
-                role: "Permisos de la cuenta",
+                account: edit.row ? "Editar persona" : "Agregar persona",
+                "account-status": edit.row?.account_status === "paused" ? "Reactivar cuenta" : "Pausar cuenta",
+                "account-plan": "Asignar plan",
+                "account-remove": "Eliminar acceso",
                 catalog: edit.row
                   ? "Editar tipo de cultivo"
                   : "Nuevo tipo de cultivo",
                 course: edit.row ? "Editar capacitación" : "Nueva capacitación",
-                lessons: "Lecciones de la capacitación",
-                lesson: edit.row?.id ? "Editar lección" : "Agregar lección",
+                "course-remove": "Eliminar capacitación",
                 rule: edit.row
                   ? "Editar guía agronómica"
                   : "Nueva guía agronómica",
@@ -780,7 +846,7 @@ function ProfessionalPanelSession({ initialModule }: { initialModule: WorkspaceM
               } as Record<string, string>
             )[edit.kind]
           }
-          subtitle={edit.kind === "role" ? edit.row?.full_name : undefined}
+          subtitle={edit.kind.startsWith("account") ? edit.row?.full_name : undefined}
           onClose={close}
         >
           {error && <ErrorNotice message={error} />}
@@ -874,7 +940,7 @@ function ProfessionalPanelSession({ initialModule }: { initialModule: WorkspaceM
                   <Select
                     label="Resultado de la revisión"
                     name="status"
-                    options={options(["changes_requested", "approved"])}
+                    options={options(["changes_requested"])}
                   />
                   <Textarea
                     label="Observaciones y condiciones del plan"
@@ -912,14 +978,14 @@ function ProfessionalPanelSession({ initialModule }: { initialModule: WorkspaceM
                 label="Agrónomo"
                 name="agronomist_id"
                 options={(users.data || [])
-                  .filter((u) => u.role === "agronomist")
+                  .filter((u) => u.role === "agronomist" && u.account_status !== "paused")
                   .map((u) => ({ value: u.id, label: u.full_name || u.id }))}
               />
               <p className="notice-small">
                 El agrónomo tendrá acceso al contexto y los reportes de este
                 cultivo. Puedes revocar la asignación después.
               </p>
-              {!users.data?.some((u) => u.role === "agronomist") && (
+              {!users.data?.some((u) => u.role === "agronomist" && u.account_status !== "paused") && (
                 <p className="alert alert-info">
                   Primero asigna el rol Agrónomo a una cuenta desde Usuarios y
                   roles.
@@ -929,7 +995,7 @@ function ProfessionalPanelSession({ initialModule }: { initialModule: WorkspaceM
                 busy={
                   busy ||
                   !crops.data?.length ||
-                  !users.data?.some((u) => u.role === "agronomist")
+                  !users.data?.some((u) => u.role === "agronomist" && u.account_status !== "paused")
                 }
                 onClose={close}
                 label="Asignar cultivo"
@@ -964,13 +1030,19 @@ function ProfessionalPanelSession({ initialModule }: { initialModule: WorkspaceM
               </div>
             </>
           )}
-          {edit.kind === "role" && edit.row && (
+          {edit.kind === "account" && (
             <form className="form-stack" onSubmit={save}>
+              <label className="field">Nombre completo<input name="full_name" defaultValue={edit.row?.full_name} required maxLength={120} /></label>
+              <label className="field">Teléfono (opcional)<input type="tel" name="phone" defaultValue={edit.row?.phone} maxLength={32} /></label>
+              {edit.row ? <p className="notice-small">{edit.row.email}</p> : <>
+                <label className="field">Correo de acceso<input type="email" name="email" required maxLength={254} autoComplete="off" /></label>
+                <label className="field">Contraseña inicial<input type="password" name="password" required minLength={10} maxLength={72} autoComplete="new-password" /></label>
+              </>}
               <Select
                 label="Rol de la persona"
                 name="role"
                 options={options(["farmer", "agronomist", "admin"])}
-                value={edit.row.role}
+                value={edit.row?.role || "farmer"}
               />
               <p className="notice-small">
                 Un administrador puede gestionar personas, contenidos y
@@ -980,9 +1052,37 @@ function ProfessionalPanelSession({ initialModule }: { initialModule: WorkspaceM
               <FormActions
                 busy={busy}
                 onClose={close}
-                label="Confirmar cambio"
+                label={edit.row ? "Guardar cambios" : "Crear cuenta"}
               />
             </form>
+          )}
+          {edit.kind === "account-plan" && edit.row && <AccountPlanEditor row={edit.row} busy={busy} onClose={close}
+            onSave={body=>void action(async()=>{
+              await patch(`/admin/users/${edit.row!.id}/plan`,body);
+              if(edit.row!.id===auth.profile?.id)await auth.refreshProfile();
+            },"Plan asignado.")} />}
+          {edit.kind === "account-status" && edit.row && (
+            <>
+              <p>{edit.row.account_status === "paused" ? "La persona podrá volver a iniciar sesión." : "Se cerrarán sus sesiones y el acceso quedará suspendido hasta que lo reactives."}</p>
+              <div className="modal-actions">
+                <button className="button button-outline" onClick={close}>Cancelar</button>
+                <button className="button button-green" disabled={busy} onClick={() => {
+                  const paused = edit.row!.account_status === "paused";
+                  void action(() => patch(`/admin/users/${edit.row!.id}/status`, {status: paused ? "active" : "paused"}), paused ? "Cuenta reactivada." : "Cuenta pausada.");
+                }}>{edit.row.account_status === "paused" ? "Reactivar cuenta" : "Pausar cuenta"}</button>
+              </div>
+            </>
+          )}
+          {edit.kind === "account-remove" && edit.row && (
+            <>
+              <p>La persona perderá el acceso y su cuenta desaparecerá de la lista. Sus expedientes y el historial se conservarán.</p>
+              <div className="modal-actions">
+                <button className="button button-outline" onClick={close}>Cancelar</button>
+                <button className="button button-danger" disabled={busy} onClick={() => void action(
+                  () => api(`/admin/users/${edit.row!.id}`, {method: "DELETE"}), "Acceso eliminado.",
+                )}>Eliminar acceso</button>
+              </div>
+            </>
           )}
           {edit.kind === "catalog" && (
             <form className="form-stack" onSubmit={save}>
@@ -1037,12 +1137,14 @@ function ProfessionalPanelSession({ initialModule }: { initialModule: WorkspaceM
                 value={edit.row?.description}
                 required
               />
-              <Select
-                label="Fotografía de portada"
-                name="image"
-                value={edit.row?.image || "farmer.webp"}
-                options={imageOptions}
-              />
+              <CourseResourcePicker initial={edit.row?.cover_resource_id} fallback={edit.row?.image} />
+              <YoutubeField key={`course-${edit.row?.id || "new"}`} initial={edit.row?.youtube_url} title={edit.row?.title || "Capacitación"} />
+              <Input label="Docente" name="teacher" value={edit.row?.teacher ?? ''} />
+              <Input label="Universidad o institución" name="institution" value={edit.row?.institution ?? ''} />
+              <label className="field">Nivel mínimo<select name="required_level_id" defaultValue={edit.row?.required_level_id ?? ''}>
+                <option value="">Abierta a todos</option>
+                {rewardLevels.data?.map(level=><option key={level.id} value={level.id}>{level.label} · {level.minimum_points} puntos</option>)}
+              </select></label>
               <label className="check-label">
                 <input
                   type="checkbox"
@@ -1051,84 +1153,13 @@ function ProfessionalPanelSession({ initialModule }: { initialModule: WorkspaceM
                 />
                 Publicar para los agricultores
               </label>
-              <p className="notice-small">
-                Después de guardar, abre Lecciones para crear el contenido de la
-                capacitación.
-              </p>
               <FormActions busy={busy} onClose={close} />
             </form>
           )}
-          {edit.kind === "lessons" && edit.row && (
-            <>
-              <h3>{edit.row.title}</h3>
-              <div className="list-stack" style={{ marginTop: 20 }}>
-                {(edit.row.lessons || [])
-                  .sort((a: Row, b: Row) => a.position - b.position)
-                  .map((l: Row) => (
-                    <button
-                      className="list-row"
-                      key={l.id}
-                      onClick={() =>
-                        open("lesson", { ...l, course_id: edit.row!.id })
-                      }
-                    >
-                      <span className="badge">{l.position}</span>
-                      <span className="list-copy">
-                        <strong>{l.title}</strong>
-                      </span>
-                      <Pencil size={15} />
-                    </button>
-                  ))}
-              </div>
-              {!edit.row.lessons?.length && (
-                <Empty
-                  title="Añade la primera lección."
-                  description="Divide el contenido en pasos breves y fáciles de consultar."
-                />
-              )}
-              <div className="modal-actions">
-                <button
-                  className="button button-lime"
-                  onClick={() =>
-                    open("lesson", {
-                      course_id: edit.row!.id,
-                      position: (edit.row!.lessons?.length || 0) + 1,
-                    })
-                  }
-                >
-                  <Plus size={15} />
-                  Agregar lección
-                </button>
-              </div>
-            </>
-          )}
-          {edit.kind === "lesson" && (
-            <form className="form-stack" onSubmit={save}>
-              <Input
-                label="Título de la lección"
-                name="title"
-                value={edit.row?.title}
-                required
-              />
-              <Input
-                label="Posición en el curso"
-                name="position"
-                type="number"
-                value={edit.row?.position || 1}
-                min={1}
-                max={200}
-                required
-              />
-              <Textarea
-                label="Contenido"
-                name="body"
-                value={edit.row?.body}
-                required
-                hint="Usa párrafos claros. El contenido se muestra como texto seguro, sin ejecutar HTML."
-              />
-              <FormActions busy={busy} onClose={close} />
-            </form>
-          )}
+          {edit.kind === "course-remove" && edit.row && <><p>La capacitación «{edit.row.title}» saldrá del catálogo. Se conservará el historial de quienes la vieron.</p>
+            <div className="modal-actions"><button className="button button-outline" onClick={close}>Cancelar</button>
+              <button className="button button-danger" disabled={busy} onClick={()=>void action(()=>api(`/admin/courses/${edit.row!.id}`,{method:"DELETE"}),"Capacitación eliminada.")}>Eliminar capacitación</button>
+            </div></>}
           {edit.kind === "rule" && (
             <form className="form-stack" onSubmit={save}>
               <Input
@@ -1223,6 +1254,29 @@ function ReviewDocument({ path }: { path: string }) {
       Consultar análisis <ArrowUpRight size={14} />
     </a>
   ) : null;
+}
+
+function AccountPlanEditor({row,busy,onSave,onClose}:{row:Row;busy:boolean;onSave:(body:{plan:string;from?:string;until?:string})=>void;onClose:()=>void}) {
+  const [plan,setPlan]=useState(row.modality==="premium"||row.premium_until>=localToday()?"premium":"free");
+  const [from,setFrom]=useState(row.premium_until>=localToday()?row.premium_from:localToday());
+  const [until,setUntil]=useState(row.premium_until>=localToday()?row.premium_until:"");
+  return <form className="form-stack" onSubmit={event=>{
+    event.preventDefault();
+    if(!busy)onSave(plan==="premium"?{plan,from,until}:{plan});
+  }}>
+    <label className="field">Plan <select value={plan} onChange={event=>setPlan(event.target.value)}>
+      <option value="free">Gratuito</option><option value="premium">Premium</option>
+    </select></label>
+    {plan==="premium"&&<>
+      <div className="plan-dates">
+        <label className="field">Desde<input type="date" value={from} onChange={event=>setFrom(event.target.value)} required/></label>
+        <label className="field">Hasta<input type="date" value={until} min={from>localToday()?from:localToday()} onChange={event=>setUntil(event.target.value)} required/></label>
+      </div>
+      <p className="notice-small">El último día está incluido. Se aplica la hora de Perú.</p>
+    </>}
+    {plan==="free"&&<p className="notice-small">El cambio se aplica al guardar. Conserva las parcelas existentes y aplica el cupo Gratuito a nuevas altas.</p>}
+    <FormActions busy={busy} onClose={onClose} label="Guardar plan"/>
+  </form>;
 }
 
 function ReviewHistory({ reportId }: { reportId: string }) {

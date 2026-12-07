@@ -1,0 +1,39 @@
+import type { SessionScope } from "./session-scope";
+import type { ApiClient } from "./api";
+import { ApiRequestError } from "./scoped-request";
+
+type Entry={data?:unknown; readAt:number; pending?:Promise<unknown>};
+const scopes=new WeakMap<SessionScope,Map<string,Entry>>();
+const freshFor=8_000;
+const keepFor=120_000;
+
+export function resourceKey(role:string|undefined,path:string) {
+  return `${role??""}:${path}`;
+}
+
+export function cachedResource<T>(scope:SessionScope,key:string):T|undefined {
+  const entry=scopes.get(scope)?.get(key);
+  return scope.isCurrent()&&entry&&Date.now()-entry.readAt<keepFor?entry.data as T:undefined;
+}
+
+export function loadResource<T>(scope:SessionScope,client:Pick<ApiClient,"api">,key:string,path:string,force=false):Promise<T> {
+  let entries=scopes.get(scope);
+  if(!entries){entries=new Map();scopes.set(scope,entries);}
+  const old=entries.get(key);
+  if(!force&&old?.pending)return old.pending as Promise<T>;
+  if(!force&&old&&Date.now()-old.readAt<freshFor&&scope.isCurrent())return Promise.resolve(old.data as T);
+  const entry:Entry={data:old?.data,readAt:old?.readAt??0};
+  entries.delete(key);
+  entries.set(key,entry);
+  if(entries.size>160)entries.delete(entries.keys().next().value!);
+  const pending=client.api<T>(path,{signal:AbortSignal.timeout(20_000)}).then(data=>{
+    if(scope.isCurrent()&&entries.get(key)===entry){entry.data=data;entry.readAt=Date.now();}
+    return data;
+  }).catch(error=>{
+    if(entries.get(key)===entry&&error instanceof ApiRequestError&&[401,403,404].includes(error.status))entries.delete(key);
+    if(scope.isCurrent()&&error instanceof Error&&error.name==="AbortError")throw new Error("La consulta tardó demasiado. Vuelve a intentarlo.");
+    throw error;
+  }).finally(()=>{delete entry.pending;});
+  entry.pending=pending;
+  return pending;
+}

@@ -2,8 +2,11 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../core/app_state.dart';
+import '../core/models.dart';
 import '../core/parcel_location.dart';
 import '../core/theme.dart';
 import 'ui.dart';
@@ -13,12 +16,14 @@ class ParcelLocationPicker extends StatefulWidget {
     super.key,
     required this.latitude,
     required this.longitude,
+    this.locality,
     this.onChanged,
     this.source = const DeviceParcelLocationSource(),
     this.showTiles = true,
   });
   final TextEditingController latitude;
   final TextEditingController longitude;
+  final TextEditingController? locality;
   final VoidCallback? onChanged;
   final ParcelLocationSource source;
   final bool showTiles;
@@ -38,6 +43,9 @@ class _ParcelLocationPickerState extends State<ParcelLocationPicker>
   String? locationError;
   bool locating = false, tracking = false, mapReady = false, writing = false;
   int epoch = 0;
+  int localityRequest = 0;
+  String suggestedLocality = '';
+  String usedSuggestion = '';
   String mode = 'Sin punto seleccionado';
 
   @override
@@ -137,6 +145,7 @@ class _ParcelLocationPickerState extends State<ParcelLocationPicker>
 
   void manualChanged() {
     if (writing) return;
+    localityRequest++;
     if (tracking || locating) stopTracking();
     widget.onChanged?.call();
     manualDebounce?.cancel();
@@ -150,6 +159,7 @@ class _ParcelLocationPickerState extends State<ParcelLocationPicker>
         point = next;
         accuracy = null;
         locationError = null;
+        suggestedLocality = '';
         mode =
             next == null
                 ? 'Completa ambas coordenadas'
@@ -157,6 +167,31 @@ class _ParcelLocationPickerState extends State<ParcelLocationPicker>
       });
       if (next != null) moveTo(next);
     });
+  }
+
+  Future<void> identifyLocality(LatLng selected) async {
+    final field = widget.locality;
+    if (field == null) return;
+    final request = ++localityRequest;
+    setState(() => suggestedLocality = '');
+    try {
+      final result = asJson(
+        await context.read<AppState>().api.get(
+          '/geography/parcel-location?latitude=${selected.latitude}&longitude=${selected.longitude}',
+        ),
+      );
+      if (!mounted || request != localityRequest) return;
+      final label = result['locality'];
+      if (label is! String || label.isEmpty) return;
+      if (field.text.trim().isEmpty || field.text == usedSuggestion) {
+        field.text = label;
+        usedSuggestion = label;
+      } else if (field.text != label) {
+        setState(() => suggestedLocality = label);
+      }
+    } catch (_) {
+      // The selected point and the user's place name remain available offline.
+    }
   }
 
   void useFix(ParcelFix fix) {
@@ -181,6 +216,7 @@ class _ParcelLocationPickerState extends State<ParcelLocationPicker>
       final fix = await widget.source.locate();
       if (!mounted || request != epoch) return;
       useFix(fix);
+      unawaited(identifyLocality(fix.point));
       setState(() {
         locating = false;
         tracking = true;
@@ -272,6 +308,7 @@ class _ParcelLocationPickerState extends State<ParcelLocationPicker>
                   onTap: (_, next) {
                     stopTracking();
                     setPoint(next, label: 'Punto elegido en el mapa');
+                    unawaited(identifyLocality(next));
                   },
                 ),
                 children: [
@@ -288,8 +325,12 @@ class _ParcelLocationPickerState extends State<ParcelLocationPicker>
                           point: point!,
                           radius: accuracy!.clamp(3, 2000),
                           useRadiusInMeter: true,
-                          color: AgroColors.lime.withValues(alpha: .15),
-                          borderColor: AgroColors.lime.withValues(alpha: .65),
+                          color: context.agroColors.green.withValues(
+                            alpha: .15,
+                          ),
+                          borderColor: context.agroColors.green.withValues(
+                            alpha: .65,
+                          ),
                           borderStrokeWidth: 1.5,
                         ),
                       ],
@@ -313,9 +354,10 @@ class _ParcelLocationPickerState extends State<ParcelLocationPicker>
                                         height: 30 + pulse.value * 40,
                                         decoration: BoxDecoration(
                                           shape: BoxShape.circle,
-                                          color: AgroColors.lime.withValues(
-                                            alpha: .3 * (1 - pulse.value),
-                                          ),
+                                          color: context.agroColors.green
+                                              .withValues(
+                                                alpha: .3 * (1 - pulse.value),
+                                              ),
                                         ),
                                       ),
                                     Container(
@@ -324,8 +366,8 @@ class _ParcelLocationPickerState extends State<ParcelLocationPicker>
                                       decoration: BoxDecoration(
                                         color:
                                             tracking
-                                                ? AgroColors.lime
-                                                : AgroColors.orange,
+                                                ? context.agroColors.green
+                                                : context.agroColors.orange,
                                         shape: BoxShape.circle,
                                         border: Border.all(
                                           color: Colors.white,
@@ -342,7 +384,7 @@ class _ParcelLocationPickerState extends State<ParcelLocationPicker>
                                         tracking
                                             ? Icons.my_location
                                             : Icons.location_on,
-                                        color: AgroColors.background,
+                                        color: context.agroColors.background,
                                         size: 18,
                                       ),
                                     ),
@@ -373,9 +415,9 @@ class _ParcelLocationPickerState extends State<ParcelLocationPicker>
                   left: 12,
                   right: 12,
                   child: Material(
-                    color: AgroColors.background,
+                    color: context.agroColors.background,
                     borderRadius: BorderRadius.circular(12),
-                    child: const Padding(
+                    child: Padding(
                       padding: EdgeInsets.all(13),
                       child: Row(
                         children: [
@@ -384,7 +426,7 @@ class _ParcelLocationPickerState extends State<ParcelLocationPicker>
                             height: 18,
                             child: CircularProgressIndicator(
                               strokeWidth: 2,
-                              color: AgroColors.orange,
+                              color: context.agroColors.orange,
                             ),
                           ),
                           SizedBox(width: 10),
@@ -406,8 +448,8 @@ class _ParcelLocationPickerState extends State<ParcelLocationPicker>
                   child: IconButton.filled(
                     tooltip: 'Centrar en el punto',
                     style: IconButton.styleFrom(
-                      backgroundColor: AgroColors.background,
-                      foregroundColor: AgroColors.lime,
+                      backgroundColor: context.agroColors.background,
+                      foregroundColor: context.agroColors.green,
                     ),
                     onPressed: () => moveTo(point!),
                     icon: const Icon(Icons.center_focus_strong),
@@ -424,7 +466,10 @@ class _ParcelLocationPickerState extends State<ParcelLocationPicker>
           children: [
             Icon(
               tracking ? Icons.gps_fixed : Icons.place_outlined,
-              color: tracking ? AgroColors.lime : AgroColors.orange,
+              color:
+                  tracking
+                      ? context.agroColors.green
+                      : context.agroColors.orange,
               size: 19,
             ),
             const SizedBox(width: 8),
@@ -433,7 +478,7 @@ class _ParcelLocationPickerState extends State<ParcelLocationPicker>
                 accuracy == null
                     ? mode
                     : '$mode · precisión ±${accuracy!.round()} m',
-                style: const TextStyle(fontSize: 12, color: AgroColors.text),
+                style: TextStyle(fontSize: 12, color: context.agroColors.text),
               ),
             ),
           ],
@@ -454,6 +499,10 @@ class _ParcelLocationPickerState extends State<ParcelLocationPicker>
                 ? () {
                   stopTracking();
                   setState(() => mode = 'Punto GPS conservado');
+                  final retainedPoint = point;
+                  if (retainedPoint != null) {
+                    unawaited(identifyLocality(retainedPoint));
+                  }
                 }
                 : locate,
       ),
@@ -461,10 +510,19 @@ class _ParcelLocationPickerState extends State<ParcelLocationPicker>
         const SizedBox(height: 12),
         ErrorPanel(locationError!),
       ],
+      if (suggestedLocality.isNotEmpty)
+        TextButton(
+          onPressed: () {
+            widget.locality?.text = suggestedLocality;
+            usedSuggestion = suggestedLocality;
+            setState(() => suggestedLocality = '');
+          },
+          child: Text('Usar $suggestedLocality'),
+        ),
       const SizedBox(height: 12),
-      const Text(
+      Text(
         'El GPS se actualiza sólo mientras esta pantalla está abierta. Si escribes coordenadas o tocas el mapa, se detiene para respetar el punto que elijas.',
-        style: TextStyle(color: AgroColors.muted, fontSize: 12),
+        style: TextStyle(color: context.agroColors.muted, fontSize: 12),
       ),
       const SizedBox(height: 18),
       Row(
@@ -496,9 +554,9 @@ class _ParcelLocationPickerState extends State<ParcelLocationPicker>
         ],
       ),
       const SizedBox(height: 12),
-      const Text(
+      Text(
         'La ubicación es opcional y no mide el área de tu parcela.',
-        style: TextStyle(color: AgroColors.muted, fontSize: 12),
+        style: TextStyle(color: context.agroColors.muted, fontSize: 12),
       ),
     ],
   );

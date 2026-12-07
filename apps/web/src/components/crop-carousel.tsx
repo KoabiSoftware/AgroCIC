@@ -114,9 +114,9 @@ export function CropCarousel({ crops }: { crops: readonly Crop[] }) {
     <section className="section crop-section" id="cultivos" aria-roledescription="carrusel" aria-labelledby="cultivos-title">
       <div className="section-heading">
         <div>
-          <div className="kicker"><span />UN ESPACIO PARA CADA HISTORIA</div>
-          <h2 id="cultivos-title">Una cuenta. Todos tus cultivos.</h2>
-          <p>Añade distintos cultivos y gestiona cada uno con sus propias parcelas, tareas y reportes.</p>
+          <div className="kicker"><span />CULTIVOS</div>
+          <h2 id="cultivos-title">Empezamos por el café.</h2>
+          <p>Cacao, maíz y otros cultivos son posibles expansiones.</p>
         </div>
         <div className="carousel-buttons">
           <button type="button" aria-label="Cultivos anteriores" aria-controls="crop-track" onClick={() => navigate(-1)}><ArrowLeft size={17} /></button>
@@ -141,15 +141,15 @@ export function CropCarousel({ crops }: { crops: readonly Crop[] }) {
         {[0, 1, 2].map((copy) => (
           <div className="crop-carousel-group" key={copy} aria-hidden={copy !== 1 ? true : undefined}>
             {crops.map((crop) => (
-              <Link className="crop-card" href="/auth/registro" key={crop.name} tabIndex={copy !== 1 ? -1 : undefined} draggable={false}>
-                <img src={"/images/" + crop.image} alt={copy === 1 ? `Cultivo de ${crop.name.toLowerCase()}` : ""} loading="lazy" draggable={false} />
+              <article className="crop-card" key={crop.name}>
+                <img src={crop.image.startsWith("/")||crop.image.startsWith("https://")?crop.image:"/images/"+crop.image} alt={copy === 1 ? `Cultivo de ${crop.name.toLowerCase()}` : ""} loading="lazy" draggable={false} />
                 <div>
                   <span className="crop-icon"><Leaf size={23} /></span>
                   <h3>{crop.name}</h3>
                   <p>{crop.detail}</p>
-                  <ArrowUpRight className="crop-arrow" size={21} />
+                  {crop.name === "Café" && <Link href="/auth/registro" tabIndex={copy !== 1 ? -1 : undefined}>Registrar parcela <ArrowUpRight size={16} /></Link>}
                 </div>
-              </Link>
+              </article>
             ))}
           </div>
         ))}

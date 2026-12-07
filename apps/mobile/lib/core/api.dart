@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
@@ -9,6 +10,15 @@ import 'models.dart';
 
 class Api {
   Api(this.auth) {
+    _identity = auth.currentUser?.id;
+    _subscription = auth.onAuthStateChange.listen((event) {
+      final next = event.session?.user.id;
+      if (event.event == AuthChangeEvent.signedOut ||
+          (next != null && next != _identity)) {
+        _identity = next;
+        _epoch++;
+      }
+    });
     dio = Dio(
       BaseOptions(
         baseUrl: AppConfig.apiUrl,
@@ -22,7 +32,7 @@ class Api {
         onRequest: (options, handler) {
           final actor = auth.currentUser?.id;
           if (options.extra.containsKey('actor_user_id') &&
-              options.extra['actor_user_id'] != actor) {
+              !inCurrentSession(options)) {
             handler.reject(
               DioException(
                 requestOptions: options,
@@ -34,23 +44,35 @@ class Api {
             return;
           }
           options.extra['actor_user_id'] = actor;
+          options.extra['auth_epoch'] = _epoch;
           final token = auth.currentSession?.accessToken;
           if (token != null) options.headers['Authorization'] = 'Bearer $token';
           handler.next(options);
         },
+        onResponse: (response, handler) {
+          if (!inCurrentSession(response.requestOptions)) {
+            handler.reject(
+              DioException(
+                requestOptions: response.requestOptions,
+                type: DioExceptionType.cancel,
+                message: 'La sesión cambió.',
+              ),
+            );
+            return;
+          }
+          handler.next(response);
+        },
         onError: (error, handler) async {
           if (error.response?.statusCode == 401 &&
               error.requestOptions.extra['retried'] != true &&
-              error.requestOptions.extra['actor_user_id'] ==
-                  auth.currentUser?.id &&
+              inCurrentSession(error.requestOptions) &&
               auth.currentSession != null) {
             try {
               final result = await auth.refreshSession();
               if (result.session != null &&
                   result.session!.user.id ==
                       error.requestOptions.extra['actor_user_id'] &&
-                  auth.currentUser?.id ==
-                      error.requestOptions.extra['actor_user_id']) {
+                  inCurrentSession(error.requestOptions)) {
                 final options = error.requestOptions;
                 options.extra['retried'] = true;
                 if (options.data is FormData) {
@@ -71,6 +93,20 @@ class Api {
   }
   final GoTrueClient auth;
   late final Dio dio;
+  late final StreamSubscription<AuthState> _subscription;
+  String? _identity;
+  int _epoch = 0;
+  int get sessionEpoch => _epoch;
+
+  bool inCurrentSession(RequestOptions options) =>
+      options.extra['actor_user_id'] == auth.currentUser?.id &&
+      options.extra['auth_epoch'] == _epoch;
+
+  void dispose() {
+    unawaited(_subscription.cancel());
+    dio.close();
+  }
+
   Future<dynamic> get(String path) async => (await dio.get<dynamic>(path)).data;
   Future<dynamic> post(String path, [Json? body]) async =>
       (await dio.post<dynamic>(path, data: body ?? {})).data;
@@ -84,6 +120,8 @@ class Api {
     Uint8List bytes,
     String filename, {
     String? cropId,
+    String path = '/uploads',
+    Json metadata = const {},
   }) async {
     final extension = filename.split('.').last.toLowerCase();
     final type =
@@ -97,8 +135,9 @@ class Api {
         contentType: type,
       ),
       if (cropId != null) 'crop_id': cropId,
+      ...metadata,
     });
-    return asJson((await dio.post<dynamic>('/uploads', data: data)).data);
+    return asJson((await dio.post<dynamic>(path, data: data)).data);
   }
 
   Future<String> signedUrl(String path) async {
@@ -126,6 +165,15 @@ bool canRetryOffline(Object error) {
       error.type == DioExceptionType.sendTimeout ||
       error.type == DioExceptionType.receiveTimeout ||
       (error.response?.statusCode ?? 0) >= 500;
+}
+
+String? parcelLimitCode(Object error) {
+  if (error is! DioException || error.response?.statusCode != 409) return null;
+  final data = error.response?.data;
+  final code = data is Map ? data['code'] : null;
+  return code == 'PARCEL_LIMIT_REACHED' || code == 'PARCEL_LIMIT_PENDING'
+      ? code as String
+      : null;
 }
 
 String errorMessage(Object error) {

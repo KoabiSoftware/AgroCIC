@@ -10,6 +10,7 @@ import '../widgets/ui.dart';
 import 'auth.dart';
 import 'crops.dart';
 import 'learning.dart';
+import 'parcel_services.dart';
 import 'reports.dart';
 
 class ProfileTab extends StatelessWidget {
@@ -18,20 +19,15 @@ class ProfileTab extends StatelessWidget {
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
     final name = stringOf(state.profile['full_name'], 'Agricultor');
-    final initials =
-        name
-            .split(' ')
-            .where((part) => part.isNotEmpty)
-            .take(2)
-            .map((part) => part[0])
-            .join()
-            .toUpperCase();
+    final avatarUrl = state.profile['avatar_url'];
+    const avatarFallback = Icon(Icons.person_outline, size: 32);
     return RefreshIndicator(
       onRefresh: state.refresh,
       child: ListView(
         padding: const EdgeInsets.fromLTRB(20, 10, 20, 90),
         children: [
-          const SectionTitle('Mi perfil'),
+          Text('Tu perfil', style: Theme.of(context).textTheme.headlineMedium),
+          smallGap,
           Row(
             children: [
               Container(
@@ -39,25 +35,27 @@ class ProfileTab extends StatelessWidget {
                 height: 68,
                 clipBehavior: Clip.antiAlias,
                 decoration: BoxDecoration(
-                  color: AgroColors.lime,
-                  borderRadius: BorderRadius.circular(23),
+                  color: context.agroColors.accent,
+                  shape: BoxShape.circle,
                 ),
                 alignment: Alignment.center,
                 child:
-                    state.profile['avatar_path'] is String
+                    avatarUrl is String
+                        ? Image.network(
+                          avatarUrl,
+                          width: 68,
+                          height: 68,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) => avatarFallback,
+                        )
+                        : !state.profile.containsKey('avatar_url') &&
+                            state.profile['avatar_path'] is String
                         ? SignedPhoto(
                           state.profile['avatar_path'] as String,
                           key: ValueKey(state.profile['avatar_path']),
                           height: 68,
                         )
-                        : Text(
-                          initials.isEmpty ? 'A' : initials,
-                          style: const TextStyle(
-                            color: AgroColors.background,
-                            fontSize: 28,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
+                        : avatarFallback,
               ),
               const SizedBox(width: 14),
               Expanded(
@@ -70,7 +68,7 @@ class ProfileTab extends StatelessWidget {
                       'admin' => 'Administrador',
                       'agronomist' => 'Agrónomo',
                       _ => 'Agricultor',
-                    }, style: const TextStyle(color: AgroColors.muted)),
+                    }, style: TextStyle(color: context.agroColors.muted)),
                   ],
                 ),
               ),
@@ -93,9 +91,12 @@ class ProfileTab extends StatelessWidget {
                         style: Theme.of(context).textTheme.titleLarge,
                       ),
                       smallGap,
-                      const Text(
+                      Text(
                         'Cada uno con su propia historia.',
-                        style: TextStyle(color: AgroColors.muted, fontSize: 12),
+                        style: TextStyle(
+                          color: context.agroColors.muted,
+                          fontSize: 12,
+                        ),
                       ),
                     ],
                   ),
@@ -127,11 +128,19 @@ class ProfileTab extends StatelessWidget {
           gap,
           ActionRow(
             icon: Icons.grass_outlined,
-            title: 'Mis cultivos',
+            title: 'Mis parcelas',
             subtitle: 'Cambia o añade un cultivo',
             onTap: () => pushPage(context, const CropListPage()),
           ),
-          const SectionTitle('Sigue aprendiendo'),
+          const SectionTitle('Mi cuenta'),
+          ActionRow(
+            icon: Icons.badge_outlined,
+            title: 'Modalidad de cuenta',
+            subtitle:
+                state.profile['modality'] == 'premium' ? 'Premium' : 'Gratuita',
+            onTap: () => pushPage(context, const ModalityPage()),
+          ),
+          const SectionTitle('Aprender'),
           ActionRow(
             icon: Icons.school_outlined,
             title: 'Capacitaciones',
@@ -139,7 +148,26 @@ class ProfileTab extends StatelessWidget {
             orange: true,
             onTap: () => pushPage(context, const CoursesPage()),
           ),
-          const SectionTitle('Tu cuenta'),
+          ActionRow(
+            icon: Icons.download_outlined,
+            title: 'Biblioteca y guías descargadas',
+            onTap:
+                () => pushPage(
+                  context,
+                  const ParcelServicePage(ParcelService.library),
+                ),
+          ),
+          if (state.crop != null)
+            ActionRow(
+              icon: Icons.chat_outlined,
+              title: 'Soporte de la parcela',
+              onTap:
+                  () => pushPage(
+                    context,
+                    const ParcelServicePage(ParcelService.support),
+                  ),
+            ),
+          const SectionTitle('Preferencias'),
           ActionRow(
             icon: Icons.notifications_none,
             title: 'Notificaciones',
@@ -182,6 +210,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
   late final TextEditingController name;
   late final TextEditingController phone;
   String? avatar;
+  String? avatarUrl;
   bool busy = false;
   String? error;
   @override
@@ -191,6 +220,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
     name = TextEditingController(text: stringOf(profile['full_name']));
     phone = TextEditingController(text: stringOf(profile['phone']));
     avatar = profile['avatar_path'] as String?;
+    avatarUrl = profile['avatar_url'] as String?;
   }
 
   @override
@@ -215,7 +245,12 @@ class _EditProfilePageState extends State<EditProfilePage> {
         await image.readAsBytes(),
         image.name,
       );
-      if (mounted) setState(() => avatar = result['path'] as String);
+      if (mounted) {
+        setState(() {
+          avatar = result['path'] as String;
+          avatarUrl = result['signed_url'] as String?;
+        });
+      }
     } catch (failure) {
       if (mounted) setState(() => error = errorMessage(failure));
     } finally {
@@ -262,16 +297,30 @@ class _EditProfilePageState extends State<EditProfilePage> {
       child: ListView(
         padding: const EdgeInsets.all(20),
         children: [
-          if (avatar != null)
+          if (avatarUrl != null)
+            ClipRRect(
+              borderRadius: BorderRadius.circular(16),
+              child: Image.network(
+                avatarUrl!,
+                height: 160,
+                fit: BoxFit.cover,
+                errorBuilder:
+                    (_, __, ___) => const SizedBox(
+                      height: 160,
+                      child: Icon(Icons.person_outline),
+                    ),
+              ),
+            )
+          else if (avatar != null)
             SignedPhoto(avatar!, key: ValueKey(avatar), height: 160)
           else
-            const Center(
+            Center(
               child: CircleAvatar(
                 radius: 45,
-                backgroundColor: AgroColors.elevated,
+                backgroundColor: context.agroColors.elevated,
                 child: Icon(
                   Icons.person_outline,
-                  color: AgroColors.lime,
+                  color: context.agroColors.accent,
                   size: 46,
                 ),
               ),
@@ -293,9 +342,9 @@ class _EditProfilePageState extends State<EditProfilePage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
+                Text(
                   'Correo de la cuenta',
-                  style: TextStyle(color: AgroColors.muted),
+                  style: TextStyle(color: context.agroColors.muted),
                 ),
                 smallGap,
                 Text(
@@ -355,7 +404,7 @@ class _SettingsPageState extends State<SettingsPage> {
       title: 'Cerrar sesión',
       message:
           state.queue.count > 0
-              ? 'Tienes ${state.queue.count} registro(s) sin sincronizar. Si cierras sesión, se borrarán de este dispositivo. Puedes cancelar y sincronizar primero.'
+              ? 'Tienes ${state.queue.count} registro(s) sin sincronizar. Permanecerán pendientes en este dispositivo hasta que vuelvas a abrir esta cuenta.'
               : 'Podrás volver a entrar con tu correo y contraseña.',
       confirm: 'Cerrar sesión',
     );
@@ -402,9 +451,9 @@ class _SettingsPageState extends State<SettingsPage> {
                     Navigator.pop(context, true);
                   }
                 },
-                child: const Text(
+                child: Text(
                   'Eliminar cuenta',
-                  style: TextStyle(color: AgroColors.error),
+                  style: TextStyle(color: context.agroColors.error),
                 ),
               ),
             ],
@@ -414,7 +463,7 @@ class _SettingsPageState extends State<SettingsPage> {
     if (yes != true) return;
     try {
       await state.api.delete('/me', {'confirmation': 'ELIMINAR'});
-      await state.signOut();
+      await state.signOut(discardPending: true);
       if (mounted) Navigator.of(context).popUntil((route) => route.isFirst);
     } catch (failure) {
       if (mounted) showMessage(context, errorMessage(failure));
@@ -431,11 +480,19 @@ class _SettingsPageState extends State<SettingsPage> {
         padding: const EdgeInsets.all(20),
         children: [
           const SectionTitle('Apariencia'),
-          const ActionRow(
-            icon: Icons.dark_mode_outlined,
-            title: 'Modo oscuro',
-            subtitle: 'Carbón, verde lima y naranja',
-            trailing: Icon(Icons.check, color: AgroColors.lime),
+          Surface(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            child: SwitchListTile(
+              value: state.darkMode,
+              onChanged: state.setDarkMode,
+              secondary: Icon(
+                state.darkMode
+                    ? Icons.dark_mode_outlined
+                    : Icons.light_mode_outlined,
+                color: context.agroColors.accent,
+              ),
+              title: const Text('Modo oscuro'),
+            ),
           ),
           const SectionTitle('Notificaciones en la app'),
           Surface(
@@ -449,9 +506,9 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
           ),
           smallGap,
-          const Text(
+          Text(
             'Las respuestas también se conservan en el historial de cada cultivo.',
-            style: TextStyle(color: AgroColors.muted, fontSize: 12),
+            style: TextStyle(color: context.agroColors.muted, fontSize: 12),
           ),
           const SectionTitle('Tus registros'),
           ActionRow(
@@ -486,16 +543,16 @@ class _SettingsPageState extends State<SettingsPage> {
           gap,
           TextButton(
             onPressed: deleteAccount,
-            child: const Text(
+            child: Text(
               'Eliminar mi cuenta',
-              style: TextStyle(color: AgroColors.error),
+              style: TextStyle(color: context.agroColors.error),
             ),
           ),
           const SizedBox(height: 20),
-          const Text(
+          Text(
             'AgroCIC · 1.0.0',
             textAlign: TextAlign.center,
-            style: TextStyle(color: AgroColors.muted, fontSize: 12),
+            style: TextStyle(color: context.agroColors.muted, fontSize: 12),
           ),
         ],
       ),
@@ -546,13 +603,13 @@ class SyncPage extends StatelessWidget {
                   smallGap,
                   Text(
                     dateLabel(item['created_at']),
-                    style: const TextStyle(color: AgroColors.muted),
+                    style: TextStyle(color: context.agroColors.muted),
                   ),
                   if (item['error'] != null) ...[
                     gap,
                     Text(
                       item['error'] as String,
-                      style: const TextStyle(color: AgroColors.error),
+                      style: TextStyle(color: context.agroColors.error),
                     ),
                   ],
                   TextButton.icon(
@@ -585,9 +642,9 @@ class SyncPage extends StatelessWidget {
             ),
             gap,
           ],
-          const Text(
+          Text(
             'La sincronización se intenta al volver a la app y también puedes iniciarla desde aquí. Las fotografías adjuntas pueden tardar más.',
-            style: TextStyle(color: AgroColors.muted),
+            style: TextStyle(color: context.agroColors.muted),
           ),
         ],
       ),
@@ -644,8 +701,8 @@ class NotificationsPage extends StatelessWidget {
                                 : Icons.notifications_none,
                             color:
                                 item['read_at'] == null
-                                    ? AgroColors.orange
-                                    : AgroColors.muted,
+                                    ? context.agroColors.orange
+                                    : context.agroColors.muted,
                           ),
                           const SizedBox(width: 12),
                           Expanded(
@@ -661,8 +718,8 @@ class NotificationsPage extends StatelessWidget {
                       smallGap,
                       Text(
                         dateLabel(item['created_at']),
-                        style: const TextStyle(
-                          color: AgroColors.muted,
+                        style: TextStyle(
+                          color: context.agroColors.muted,
                           fontSize: 12,
                         ),
                       ),

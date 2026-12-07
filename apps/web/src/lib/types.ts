@@ -3,6 +3,12 @@ export interface Profile {
   id: string;
   full_name: string;
   phone?: string;
+  avatar_path?: string;
+  avatar_url?: string | null;
+  modality?: "free" | "premium";
+  premium_assignment_id?: string | null;
+  premium_from?: string | null;
+  premium_until?: string | null;
   role: "farmer" | "agronomist" | "admin";
   notification_preferences?: Record<string, boolean>;
 }

@@ -49,18 +49,18 @@
     "sha256": "74239869f432a3f35ff1088e75c848c35d5ff159d9b50b91b415a77aafcdf7ea"
   },
   {
-    "file": "logo-mark-lime.webp",
+    "file": "logo-launcher.webp",
     "width": 512,
     "height": 512,
-    "bytes": 61174,
-    "sha256": "ca15ff74bde2cdff25641cc6276cd7e3a2cd8c3c92ec06b4256606eecbdef4aa"
+    "bytes": 126782,
+    "sha256": "3759ac87542c9d7dfe52d627b3f7781ccc634cf2786a0d257b26ec3fb7faed49"
   },
   {
     "file": "logo-mark.webp",
     "width": 512,
     "height": 512,
-    "bytes": 61606,
-    "sha256": "8ef561c4d7c6e69cb96d19850ef86e588eca867a54cfe68904c140193d4a446b"
+    "bytes": 169352,
+    "sha256": "113975dd50d5bbec43b2e6e15b643ce9de3ee1c5400a7c9812c99d47c560b299"
   },
   {
     "file": "maiz.webp",

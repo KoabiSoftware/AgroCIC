@@ -1,4 +1,4 @@
 import ProfessionalPanel from "@/components/professional-panel";
-export default function Panel() {
-  return <ProfessionalPanel />;
+export default async function Panel({searchParams}:{searchParams:Promise<{section?:string}>}) {
+  return <ProfessionalPanel initialSection={(await searchParams).section} />;
 }

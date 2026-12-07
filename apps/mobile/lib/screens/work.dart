@@ -12,8 +12,118 @@ import '../core/api.dart';
 import '../core/app_state.dart';
 import '../core/models.dart';
 import '../core/theme.dart';
+import '../core/task_reminders.dart';
 import '../widgets/ui.dart';
+import '../widgets/realtime_body.dart';
 import 'reports.dart';
+import 'parcel_services.dart';
+
+String _limaDay(dynamic value) =>
+    DateTime.tryParse(stringOf(value))
+        ?.toUtc()
+        .subtract(const Duration(hours: 5))
+        .toIso8601String()
+        .substring(0, 10) ??
+    '';
+
+class FieldAssistantPage extends StatefulWidget {
+  const FieldAssistantPage({super.key});
+  @override
+  State<FieldAssistantPage> createState() => _FieldAssistantPageState();
+}
+
+class _FieldAssistantPageState extends State<FieldAssistantPage> {
+  final message = TextEditingController();
+  Json? answer;
+  String? error;
+  bool busy = false;
+
+  @override
+  void dispose() {
+    message.dispose();
+    super.dispose();
+  }
+
+  Future<void> ask() async {
+    if (busy || message.text.trim().isEmpty) return;
+    final app = context.read<AppState>();
+    setState(() {
+      busy = true;
+      error = null;
+      answer = null;
+    });
+    try {
+      final value = asJson(
+        await app.api.post('/assistant', {
+          'message': message.text.trim(),
+          'crop_id': app.selectedCropId,
+        }),
+      );
+      if (mounted) setState(() => answer = value);
+    } catch (failure) {
+      if (mounted) setState(() => error = errorMessage(failure));
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AgroPage(
+    title: 'Consulta de campo',
+    child: ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        const CropContext(),
+        gap,
+        formField(
+          '¿Qué quieres consultar?',
+          message,
+          maxLines: 3,
+          hint: '¿Qué me toca hacer hoy?',
+        ),
+        PrimaryButton('Consultar', busy: busy, onPressed: ask),
+        if (error != null) ...[gap, ErrorPanel(error!)],
+        if (answer case final result?) ...[
+          gap,
+          Surface(child: Text(stringOf(result['message']))),
+          if (result['kind'] == 'activity_draft') ...[
+            gap,
+            Text('Fecha propuesta · ${asJson(result['draft'])['date']}'),
+            PrimaryButton(
+              'Revisar la aplicación',
+              onPressed:
+                  () => pushPage(
+                    context,
+                    ActivityFormPage(draft: asJson(result['draft'])),
+                  ),
+            ),
+          ],
+          for (final task in asList(result['tasks']))
+            ActionRow(
+              icon: Icons.calendar_today,
+              title: stringOf(task['title']),
+              subtitle: dateLabel(task['due_at']),
+              onTap: () async {
+                final app = context.read<AppState>();
+                try {
+                  final actual = asJson(
+                    await app.api.get('/tasks/${task['id']}'),
+                  );
+                  if (context.mounted) {
+                    await pushPage(context, TaskDetailPage(task: actual));
+                  }
+                } catch (failure) {
+                  if (context.mounted) {
+                    showMessage(context, errorMessage(failure));
+                  }
+                }
+              },
+            ),
+        ],
+      ],
+    ),
+  );
+}
 
 class WorkTab extends StatelessWidget {
   const WorkTab({super.key});
@@ -31,16 +141,34 @@ class WorkTab extends StatelessWidget {
         ),
       );
     }
-    return RemoteBody(
-      key: ValueKey(cropId),
+    return RealtimeBody(
+      key: ValueKey((cropId, state.recordsRevision)),
+      table: 'soil_workspace_revision',
+      accountScoped: true,
       load:
           () => Future.wait([
-            state.api.get('/crops/$cropId/tasks'),
-            state.api.get('/crops/$cropId/plans'),
+            state.downloaded('/crops/$cropId/agenda').then((data) {
+              state.refreshTaskReminders();
+              return data;
+            }),
+            state.downloaded('/crops/$cropId/plans'),
           ]),
       builder: (data, reload) {
-        final tasks = asList((data as List)[0]);
+        final agenda = asJson((data as List)[0]);
+        final calculation = asJson(agenda['calculation']);
+        final tasks =
+            asList(agenda['tasks'])
+                .where(
+                  (task) =>
+                      !state.queue.items.any(
+                        (item) => asJson(item['body'])['task_id'] == task['id'],
+                      ),
+                )
+                .toList();
         final plans = asList(data[1]);
+        final currentPlan =
+            plans.where((plan) => plan['status'] == 'approved').firstOrNull ??
+            plans.firstOrNull;
         final pending =
             tasks
                 .where(
@@ -48,22 +176,86 @@ class WorkTab extends StatelessWidget {
                       task['status'] == 'pending' ||
                       task['status'] == 'partial',
                 )
-                .toList();
+                .toList()
+              ..sort(
+                (a, b) => stringOf(
+                  a['due_at'],
+                  '9999',
+                ).compareTo(stringOf(b['due_at'], '9999')),
+              );
         return ListView(
           padding: const EdgeInsets.fromLTRB(20, 10, 20, 100),
           children: [
             Text(
-              'Tus próximas labores',
+              'Organiza tus labores',
               style: Theme.of(context).textTheme.headlineMedium,
             ),
             smallGap,
-            const Text(
+            Text(
               'Planifica con tiempo y registra lo que realizaste.',
-              style: TextStyle(color: AgroColors.muted),
+              style: TextStyle(color: context.agroColors.muted),
             ),
             gap,
             const CropContext(),
-            const SectionTitle('Agenda'),
+            Text(
+              'Etapa · ${stageLabels[state.crop?['stage']] ?? 'Por confirmar'}',
+            ),
+            smallGap,
+            ActionRow(
+              icon: Icons.question_answer_outlined,
+              title: 'Consultar mi agenda o preparar una aplicación',
+              onTap: () => pushPage(context, const FieldAssistantPage()),
+            ),
+            ActionRow(
+              icon: Icons.notifications_outlined,
+              title: 'Avisos de labores',
+              onTap: () => pushPage(context, const TaskReminderSettingsPage()),
+            ),
+            Surface(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+              child: Row(
+                children: [
+                  const Expanded(child: Center(child: StatusPill('Agenda'))),
+                  Expanded(
+                    child: TextButton(
+                      onPressed:
+                          () => pushPage(context, const ActivityHistoryPage()),
+                      child: const Text('Realizado'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SectionTitle('Tus pendientes'),
+            for (final message in agenda['missing'] as List? ?? [])
+              Text(message.toString()),
+            if ((agenda['review_count'] as num? ?? 0) > 0)
+              const Text(
+                'Hay labores que requieren revisión individual del agrónomo.',
+              ),
+            if (!pending.any(
+              (task) =>
+                  _limaDay(task['due_at']) ==
+                  _limaDay(DateTime.now().toIso8601String()),
+            )) ...[
+              Text(
+                agenda['routine_evaluated'] == true ||
+                        currentPlan?['status'] == 'approved'
+                    ? 'Hoy no tienes labores programadas'
+                    : 'Plan pendiente de configuración agronómica',
+              ),
+              if (pending
+                      .where(
+                        (task) =>
+                            _limaDay(task['due_at']).compareTo(
+                              _limaDay(DateTime.now().toIso8601String()),
+                            ) >
+                            0,
+                      )
+                      .firstOrNull
+                  case final next?)
+                Text('Próxima labor · ${dateLabel(next['due_at'])}'),
+            ],
             if (pending.isEmpty)
               const EmptyState(
                 title: 'Tu agenda está al día',
@@ -83,12 +275,12 @@ class WorkTab extends StatelessWidget {
                       width: 52,
                       height: 58,
                       decoration: BoxDecoration(
-                        color: AgroColors.lime.withValues(alpha: .12),
+                        color: context.agroColors.green.withValues(alpha: .12),
                         borderRadius: BorderRadius.circular(13),
                       ),
-                      child: const Icon(
+                      child: Icon(
                         Icons.calendar_today,
-                        color: AgroColors.lime,
+                        color: context.agroColors.accent,
                       ),
                     ),
                     const SizedBox(width: 14),
@@ -103,17 +295,26 @@ class WorkTab extends StatelessWidget {
                           smallGap,
                           Text(
                             dateLabel(task['due_at']),
-                            style: const TextStyle(color: AgroColors.muted),
+                            style: TextStyle(color: context.agroColors.muted),
                           ),
+                          if (task['blocked_reason'] case final String reason)
+                            Text(reason),
                           smallGap,
                           StatusPill(
                             statusLabels[task['status']] ?? 'Pendiente',
                             orange: task['status'] == 'partial',
                           ),
+                          smallGap,
+                          Text(
+                            task['blocked_reason'] == null
+                                ? 'Comenzar'
+                                : 'Ver detalle',
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
                         ],
                       ),
                     ),
-                    const Icon(Icons.chevron_right, color: AgroColors.orange),
+                    Icon(Icons.chevron_right, color: context.agroColors.orange),
                   ],
                 ),
               ),
@@ -127,18 +328,64 @@ class WorkTab extends StatelessWidget {
               icon: const Icon(Icons.add),
               label: const Text('Nueva tarea'),
             ),
+            ActionRow(
+              icon: Icons.eco_outlined,
+              title: 'Plan de abonamiento',
+              subtitle:
+                  calculation['status'] == 'calculated'
+                      ? stringOf(
+                        calculation['source_message'],
+                        'Resultado disponible',
+                      )
+                      : stringOf(
+                        calculation['message'],
+                        'Pendiente de configuración agronómica',
+                      ),
+              onTap: () async {
+                await pushPage(
+                  context,
+                  const ParcelServicePage(ParcelService.calculation),
+                );
+                if (context.mounted) reload();
+              },
+            ),
+            smallGap,
+            PrimaryButton(
+              'Registrar aplicación',
+              icon: Icons.science_outlined,
+              onPressed: () async {
+                await pushPage(
+                  context,
+                  const ActivityFormPage(initialCategory: 'fertilization'),
+                );
+                reload();
+              },
+            ),
             const SectionTitle('Fertilización'),
-            if (plans.isEmpty)
+            if (currentPlan?['status'] == 'approved')
               ActionRow(
-                icon: Icons.eco_outlined,
-                title: 'Prepara tu plan',
-                subtitle: 'Añade contexto y solicita una revisión',
+                icon: Icons.tune,
+                title: 'Personalizar mi plan de fertilización',
                 onTap: () async {
-                  await pushPage(context, const PlanFormPage());
+                  await pushPage(context, PlanFormPage(template: currentPlan));
                   reload();
                 },
               )
-            else ...[
+            else if (currentPlan == null ||
+                ['draft', 'changes_requested'].contains(currentPlan['status']))
+              ActionRow(
+                icon: Icons.eco_outlined,
+                title:
+                    currentPlan == null
+                        ? 'Crear mi plan de fertilización'
+                        : 'Continuar mi plan',
+                subtitle: 'Añade contexto y solicita una revisión',
+                onTap: () async {
+                  await pushPage(context, PlanFormPage(plan: currentPlan));
+                  reload();
+                },
+              ),
+            if (plans.isNotEmpty) ...[
               for (final plan in plans.take(3)) ...[
                 ActionRow(
                   icon: Icons.assignment_outlined,
@@ -185,6 +432,122 @@ class WorkTab extends StatelessWidget {
       },
     );
   }
+}
+
+class TaskReminderSettingsPage extends StatefulWidget {
+  const TaskReminderSettingsPage({super.key});
+  @override
+  State<TaskReminderSettingsPage> createState() =>
+      _TaskReminderSettingsPageState();
+}
+
+class _TaskReminderSettingsPageState extends State<TaskReminderSettingsPage> {
+  final form = GlobalKey<FormState>();
+  late final AppState app;
+  late final String key;
+  late final TextEditingController hours;
+  late final TextEditingController total;
+  late bool enabled;
+  bool saving = false;
+  String? error;
+
+  @override
+  void initState() {
+    super.initState();
+    app = context.read<AppState>();
+    key = 'agrocic.reminders.${app.userId}';
+    enabled = app.prefs.getBool('$key.enabled') ?? false;
+    hours = TextEditingController(
+      text: '${app.prefs.getInt('$key.hours') ?? 6}',
+    );
+    total = TextEditingController(
+      text: '${app.prefs.getInt('$key.total') ?? 1}',
+    );
+  }
+
+  @override
+  void dispose() {
+    hours.dispose();
+    total.dispose();
+    super.dispose();
+  }
+
+  Future<void> save() async {
+    if (saving || !form.currentState!.validate()) return;
+    final actor = app.userId;
+    setState(() {
+      saving = true;
+      error = null;
+    });
+    try {
+      if (enabled && !await TaskReminders.instance.requestPermission()) {
+        setState(
+          () =>
+              error =
+                  'Habilita las notificaciones de AgroCIC en Android. Tu agenda sigue disponible.',
+        );
+        return;
+      }
+      if (app.userId != actor || !mounted) return;
+      await app.prefs.setBool('$key.enabled', enabled);
+      await app.prefs.setInt('$key.hours', int.parse(hours.text.trim()));
+      await app.prefs.setInt('$key.total', int.parse(total.text.trim()));
+      await app.refreshTaskReminders();
+      if (mounted) showMessage(context, 'Preferencias guardadas.');
+    } catch (failure) {
+      if (mounted) setState(() => error = errorMessage(failure));
+    } finally {
+      if (mounted) setState(() => saving = false);
+    }
+  }
+
+  String? integer(String? value, int maximum) {
+    final number = int.tryParse(value?.trim() ?? '');
+    return number != null && number >= 1 && number <= maximum
+        ? null
+        : 'Escribe un entero entre 1 y $maximum.';
+  }
+
+  @override
+  Widget build(BuildContext context) => AgroPage(
+    title: 'Avisos de labores',
+    bottom: PrimaryButton(
+      'Guardar preferencias',
+      busy: saving,
+      onPressed: save,
+    ),
+    child: Form(
+      key: form,
+      child: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          SwitchListTile(
+            value: enabled,
+            title: const Text('Recibir avisos de labores'),
+            onChanged:
+                saving ? null : (value) => setState(() => enabled = value),
+          ),
+          const Text(
+            'El primer aviso se programa a las 00:00 de Perú. La hora de la labor aparece en su detalle.',
+          ),
+          gap,
+          formField(
+            'Máximo de avisos por tarea',
+            total,
+            keyboardType: TextInputType.number,
+            validator: (value) => integer(value, 5),
+          ),
+          formField(
+            'Horas entre avisos',
+            hours,
+            keyboardType: TextInputType.number,
+            validator: (value) => integer(value, 168),
+          ),
+          if (error != null) ErrorPanel(error!),
+        ],
+      ),
+    ),
+  );
 }
 
 class TaskFormPage extends StatefulWidget {
@@ -257,6 +620,7 @@ class _TaskFormPageState extends State<TaskFormPage> {
             hint: 'Ej. Revisar las hojas del sector norte',
           ),
           DropdownButtonFormField<String>(
+            isExpanded: true,
             initialValue: category,
             decoration: const InputDecoration(labelText: 'Tipo de labor'),
             items:
@@ -320,31 +684,134 @@ class TaskDetailPage extends StatelessWidget {
                 gap,
                 Text(
                   task['notes'] as String,
-                  style: const TextStyle(color: AgroColors.muted),
+                  style: TextStyle(color: context.agroColors.muted),
                 ),
               ],
             ],
           ),
         ),
         const SizedBox(height: 24),
-        const Text(
+        Text(
           'Cuando termines, registra qué hiciste y si quedó algo pendiente.',
-          style: TextStyle(color: AgroColors.muted),
+          style: TextStyle(color: context.agroColors.muted),
         ),
         gap,
+        if (task['blocked_reason'] case final String reason) ErrorPanel(reason),
+        if (task['field_rule_id'] case final String ruleId)
+          _TaskGuide(
+            key: ValueKey(ruleId),
+            ruleId: ruleId,
+            fallback: asJson(task['rule']),
+            blocked: task['blocked_reason'] != null,
+          ),
+        if (TaskReminders.qaPreviewEnabled &&
+            stringOf(task['title']).startsWith('QA ') &&
+            task['status'] == 'pending')
+          OutlinedButton(
+            onPressed: () async {
+              final actor = context.read<AppState>().userId;
+              if (actor == null) return;
+              await TaskReminders.instance.preview(actor, task);
+              if (context.mounted) {
+                showMessage(context, 'Avisos de prueba preparados.');
+              }
+            },
+            child: const Text('Programar avisos de prueba'),
+          ),
         PrimaryButton(
-          'Registrar lo realizado',
+          'Completar',
           orange: true,
-          onPressed: () => pushPage(context, ActivityFormPage(task: task)),
+          onPressed:
+              task['blocked_reason'] != null ||
+                      ['completed', 'skipped'].contains(task['status'])
+                  ? null
+                  : () => pushPage(context, ActivityFormPage(task: task)),
         ),
       ],
     ),
   );
 }
 
+class _TaskGuide extends StatefulWidget {
+  const _TaskGuide({
+    super.key,
+    required this.ruleId,
+    required this.fallback,
+    required this.blocked,
+  });
+
+  final String ruleId;
+  final Json fallback;
+  final bool blocked;
+
+  @override
+  State<_TaskGuide> createState() => _TaskGuideState();
+}
+
+class _TaskGuideState extends State<_TaskGuide> {
+  late final Future<dynamic> guide;
+
+  @override
+  void initState() {
+    super.initState();
+    guide = context.read<AppState>().downloaded(
+      '/field-rules/${widget.ruleId}/guide',
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<dynamic>(
+    future: guide,
+    builder: (context, snapshot) {
+      final rule = snapshot.hasData ? asJson(snapshot.data) : widget.fallback;
+      final illustration = asJson(rule['illustration']);
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (rule['version'] case final int version)
+            Text('Guía técnica · Versión $version'),
+          if (rule['explanation'] case final String reason) ...[
+            const SectionTitle('Por qué corresponde a tu parcela'),
+            Text(reason),
+          ],
+          if (rule['work_time'] case final String time when time.length >= 5)
+            Text('Hora de la labor · ${time.substring(0, 5)}'),
+          if (!widget.blocked) ...[
+            if (illustration['webp_base64'] case final String content) ...[
+              gap,
+              ClipRRect(
+                borderRadius: BorderRadius.circular(16),
+                child: Image.memory(
+                  base64Decode(content),
+                  semanticLabel: stringOf(illustration['alt_text']),
+                  fit: BoxFit.contain,
+                  errorBuilder:
+                      (_, __, ___) =>
+                          const Text('La ilustración no está disponible.'),
+                ),
+              ),
+            ],
+            if (rule['steps'] case final List steps) ...[
+              const SectionTitle('Pasos aprobados'),
+              for (final step in steps) Text('• $step'),
+            ],
+            if (rule['tip'] case final String tip) Text(tip),
+          ],
+          if (snapshot.connectionState == ConnectionState.waiting)
+            const Text('Cargando guía…'),
+          if (snapshot.hasError)
+            const Text('Conéctate para descargar la guía completa.'),
+          gap,
+        ],
+      );
+    },
+  );
+}
+
 class PlanFormPage extends StatefulWidget {
-  const PlanFormPage({super.key, this.plan});
+  const PlanFormPage({super.key, this.plan, this.template});
   final Json? plan;
+  final Json? template;
   @override
   State<PlanFormPage> createState() => _PlanFormPageState();
 }
@@ -353,6 +820,17 @@ class _PlanFormPageState extends State<PlanFormPage> {
   final notes = TextEditingController();
   final lastApplication = TextEditingController();
   final objective = TextEditingController();
+  final age = TextEditingController();
+  final density = TextEditingController();
+  final targetYield = TextEditingController();
+  final transplant = TextEditingController();
+  final preflower = TextEditingController();
+  final terrain = TextEditingController();
+  final stageNotes = TextEditingController();
+  String? modality;
+  String? experience;
+  late Future<dynamic> applications;
+  late final Json crop;
   String? soilPath;
   String? filename;
   String? error;
@@ -360,16 +838,39 @@ class _PlanFormPageState extends State<PlanFormPage> {
   @override
   void initState() {
     super.initState();
-    if (widget.plan != null) {
-      notes.text = stringOf(widget.plan!['notes']);
-      soilPath = widget.plan!['soil_analysis_path'] as String?;
-      final details = asJson(widget.plan!['details']);
+    final state = context.read<AppState>();
+    crop = state.crop ?? {};
+    applications =
+        crop.isEmpty
+            ? Future.value(<dynamic>[])
+            : state.downloaded(
+              '/crops/${crop['id']}/activities',
+              offlineDefault: <dynamic>[],
+            );
+    final base = widget.plan ?? widget.template;
+    if (base != null) {
+      notes.text = stringOf(base['notes']);
+      soilPath = base['soil_analysis_path'] as String?;
+      final details = asJson(base['details']);
       final previousDate = DateTime.tryParse(
         stringOf(details['last_application']),
       );
       lastApplication.text =
           previousDate?.toIso8601String().substring(0, 10) ?? '';
       objective.text = stringOf(details['goal'] ?? details['objective']);
+      age.text = stringOf(details['age_months']);
+      density.text = stringOf(details['plants_per_ha']);
+      targetYield.text = stringOf(details['target_yield_qq_ha']);
+      transplant.text = stringOf(details['transplanted_on']);
+      preflower.text = stringOf(details['last_preflowering_on']);
+      terrain.text = stringOf(details['terrain']);
+      stageNotes.text = stringOf(details['stage_observations']);
+      if (['organic', 'chemical'].contains(details['fertilization_mode'])) {
+        modality = details['fertilization_mode'] as String;
+      }
+      if (['none', 'previous'].contains(details['application_history'])) {
+        experience = details['application_history'] as String;
+      }
     }
   }
 
@@ -378,6 +879,17 @@ class _PlanFormPageState extends State<PlanFormPage> {
     notes.dispose();
     lastApplication.dispose();
     objective.dispose();
+    for (final field in [
+      age,
+      density,
+      targetYield,
+      transplant,
+      preflower,
+      terrain,
+      stageNotes,
+    ]) {
+      field.dispose();
+    }
     super.dispose();
   }
 
@@ -416,24 +928,54 @@ class _PlanFormPageState extends State<PlanFormPage> {
   }
 
   Future<void> save() async {
+    if (busy) return;
+    final yieldText = targetYield.text.trim().replaceAll(',', '.');
+    final yieldValue = double.tryParse(yieldText);
+    if (yieldText.isNotEmpty &&
+        (yieldValue == null || !yieldValue.isFinite || yieldValue <= 0)) {
+      setState(
+        () => error = 'Escribe un rendimiento objetivo positivo en qq/ha.',
+      );
+      return;
+    }
+    for (final field in [age, density]) {
+      if (field.text.trim().isNotEmpty &&
+          (int.tryParse(field.text.trim()) ?? -1) <
+              (field == density ? 1 : 0)) {
+        setState(
+          () => error = 'Escribe valores enteros válidos para edad y densidad.',
+        );
+        return;
+      }
+    }
     setState(() {
       busy = true;
       error = null;
     });
     final state = context.read<AppState>();
-    final cropId = state.selectedCropId!;
+    final cropId = crop['id'] as String;
     final body = <String, dynamic>{
       'notes': notes.text.trim(),
       if (soilPath != null) 'soil_analysis_path': soilPath,
       'details': {
-        ...asJson(widget.plan?['details']),
+        ...asJson((widget.plan ?? widget.template)?['details']),
         'last_application':
             lastApplication.text.trim().isEmpty
                 ? null
                 : lastApplication.text.trim(),
         'goal': objective.text.trim(),
-        'stage': state.crop?['stage'] ?? 'unknown',
-        'area_ha': state.crop?['area_ha'],
+        'stage': crop['stage'] ?? 'unknown',
+        'area_ha': crop['area_ha'],
+        'variety': crop['variety'],
+        'age_months': int.tryParse(age.text.trim()),
+        'plants_per_ha': int.tryParse(density.text.trim()),
+        'target_yield_qq_ha': yieldValue,
+        'transplanted_on': transplant.text.isEmpty ? null : transplant.text,
+        'last_preflowering_on': preflower.text.isEmpty ? null : preflower.text,
+        'terrain': terrain.text.trim(),
+        'stage_observations': stageNotes.text.trim(),
+        'fertilization_mode': modality,
+        'application_history': experience,
       },
     };
     try {
@@ -458,6 +1000,31 @@ class _PlanFormPageState extends State<PlanFormPage> {
     }
   }
 
+  Widget planDate(String label, TextEditingController field) => ListTile(
+    contentPadding: EdgeInsets.zero,
+    title: Text(label),
+    subtitle: Text(field.text.isEmpty ? 'Por completar' : field.text),
+    trailing:
+        field.text.isEmpty
+            ? const Icon(Icons.calendar_today_outlined)
+            : IconButton(
+              tooltip: 'Quitar fecha',
+              icon: const Icon(Icons.clear),
+              onPressed: () => setState(field.clear),
+            ),
+    onTap: () async {
+      final date = await showDatePicker(
+        context: context,
+        initialDate: DateTime.tryParse(field.text) ?? DateTime.now(),
+        firstDate: DateTime(1900),
+        lastDate: DateTime.now(),
+      );
+      if (date != null && mounted) {
+        setState(() => field.text = date.toIso8601String().substring(0, 10));
+      }
+    },
+  );
+
   @override
   Widget build(BuildContext context) => AgroPage(
     title: 'Prepara tu plan',
@@ -479,6 +1046,101 @@ class _PlanFormPageState extends State<PlanFormPage> {
           ),
         ),
         const SectionTitle('Contexto del cultivo'),
+        Text('Variedad · ${stringOf(crop['variety'], 'Por completar')}'),
+        Text(
+          'Ubicación · ${stringOf(crop['location_label'], 'Por completar')}',
+        ),
+        formField(
+          'Edad del cafetal (meses)',
+          age,
+          keyboardType: TextInputType.number,
+        ),
+        formField(
+          'Densidad (plantas por hectárea)',
+          density,
+          keyboardType: TextInputType.number,
+        ),
+        formField(
+          'Rendimiento objetivo (qq/ha)',
+          targetYield,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        ),
+        formField('Topografía o pendiente', terrain),
+        formField(
+          '¿Qué señales de la etapa observas?',
+          stageNotes,
+          maxLines: 3,
+        ),
+        planDate('Fecha de trasplante', transplant),
+        if (crop['stage'] != 'nursery')
+          planDate('Fecha de la última prefloración', preflower),
+        DropdownButtonFormField<String>(
+          initialValue: modality,
+          isExpanded: true,
+          decoration: const InputDecoration(
+            labelText: 'Modalidad de fertilización',
+          ),
+          items: const [
+            DropdownMenuItem(value: 'organic', child: Text('Orgánica')),
+            DropdownMenuItem(value: 'chemical', child: Text('Química')),
+          ],
+          onChanged: (value) => setState(() => modality = value),
+        ),
+        gap,
+        DropdownButtonFormField<String>(
+          initialValue: experience,
+          isExpanded: true,
+          decoration: const InputDecoration(
+            labelText: 'Aplicaciones anteriores',
+          ),
+          items: const [
+            DropdownMenuItem(value: 'none', child: Text('Aún no he aplicado')),
+            DropdownMenuItem(
+              value: 'previous',
+              child: Text('Continuar fertilización'),
+            ),
+          ],
+          onChanged: (value) => setState(() => experience = value),
+        ),
+        if (experience == 'previous') ...[
+          FutureBuilder(
+            future: applications,
+            builder:
+                (context, snapshot) => Column(
+                  children: [
+                    for (final item in asList(
+                      snapshot.data,
+                    ).where((row) => row['category'] == 'fertilization'))
+                      ListTile(
+                        title: Text(stringOf(item['title'])),
+                        subtitle: Text(
+                          '${dateLabel(item['performed_at'])} · ${asJson(item['details'])['quantity'] ?? 'Cantidad desconocida'} ${asJson(item['details'])['unit'] ?? ''}',
+                        ),
+                      ),
+                  ],
+                ),
+          ),
+          TextButton(
+            onPressed: () async {
+              await pushPage(
+                context,
+                ActivityFormPage(
+                  draft: {'crop_id': crop['id'], 'category': 'fertilization'},
+                ),
+              );
+              if (mounted) {
+                setState(
+                  () =>
+                      applications = context.read<AppState>().downloaded(
+                        '/crops/${crop['id']}/activities',
+                        offlineDefault: <dynamic>[],
+                      ),
+                );
+              }
+            },
+            child: const Text('Añadir una aplicación anterior'),
+          ),
+        ],
         TextFormField(
           controller: lastApplication,
           readOnly: true,
@@ -558,10 +1220,64 @@ class PlanDetailPage extends StatelessWidget {
           final plan = matches.first;
           final details = asJson(plan['details']);
           final approved = plan['status'] == 'approved';
+          final parcel =
+              context
+                  .read<AppState>()
+                  .crops
+                  .where((item) => item['id'] == cropId)
+                  .firstOrNull ??
+              <String, dynamic>{};
           return ListView(
             padding: const EdgeInsets.all(20),
             children: [
-              const CropContext(),
+              CropContext(crop: parcel),
+              Surface(
+                child: ExpansionTile(
+                  title: const Text('Mi parcela'),
+                  children: [
+                    if (parcel['photo_path'] case final String path)
+                      SignedPhoto(path),
+                    ListTile(
+                      title: const Text('Etapa'),
+                      subtitle: Text(
+                        stageLabels[parcel['stage']] ?? 'Por confirmar',
+                      ),
+                    ),
+                    ListTile(
+                      title: const Text('Fecha de trasplante'),
+                      subtitle: Text(
+                        stringOf(details['transplanted_on'], 'Por completar'),
+                      ),
+                    ),
+                    ListTile(
+                      title: const Text('Densidad'),
+                      subtitle: Text(
+                        details['plants_per_ha'] == null
+                            ? 'Por completar'
+                            : '${details['plants_per_ha']} plantas/ha',
+                      ),
+                    ),
+                    ListTile(
+                      title: const Text('Modalidad'),
+                      subtitle: Text(switch (details['fertilization_mode']) {
+                        'organic' => 'Orgánica',
+                        'chemical' => 'Química',
+                        _ => 'Por completar',
+                      }),
+                    ),
+                    if (approved)
+                      TextButton(
+                        onPressed: () async {
+                          await pushPage(context, PlanFormPage(template: plan));
+                          reload();
+                        },
+                        child: const Text(
+                          'Personalizar mi plan de fertilización',
+                        ),
+                      ),
+                  ],
+                ),
+              ),
               gap,
               Surface(
                 child: Column(
@@ -581,7 +1297,7 @@ class PlanDetailPage extends StatelessWidget {
                       approved
                           ? 'Revisado el ${dateLabel(plan['reviewed_at'])}'
                           : 'Creado el ${dateLabel(plan['created_at'])}',
-                      style: const TextStyle(color: AgroColors.muted),
+                      style: TextStyle(color: context.agroColors.muted),
                     ),
                     if (stringOf(plan['notes']).isNotEmpty) ...[
                       gap,
@@ -589,10 +1305,10 @@ class PlanDetailPage extends StatelessWidget {
                     ],
                     if (stringOf(plan['review_notes']).isNotEmpty) ...[
                       gap,
-                      const Text(
+                      Text(
                         'Respuesta del agrónomo',
                         style: TextStyle(
-                          color: AgroColors.lime,
+                          color: context.agroColors.accent,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
@@ -609,6 +1325,10 @@ class PlanDetailPage extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children:
                         details.entries
+                            .where(
+                              (entry) =>
+                                  entry.value != null && entry.value != '',
+                            )
                             .map(
                               (entry) => Padding(
                                 padding: const EdgeInsets.only(bottom: 12),
@@ -753,9 +1473,9 @@ class _ApplicationGuidePageState extends State<ApplicationGuidePage> {
             ),
           ),
         gap,
-        const Text(
+        Text(
           'Esta lista sólo te ayuda a prepararte. La labor se registra cuando confirmas qué realizaste.',
-          style: TextStyle(color: AgroColors.muted),
+          style: TextStyle(color: context.agroColors.muted),
         ),
       ],
     ),
@@ -763,9 +1483,15 @@ class _ApplicationGuidePageState extends State<ApplicationGuidePage> {
 }
 
 class ActivityFormPage extends StatefulWidget {
-  const ActivityFormPage({super.key, this.task, this.initialCategory});
+  const ActivityFormPage({
+    super.key,
+    this.task,
+    this.initialCategory,
+    this.draft,
+  });
   final Json? task;
   final String? initialCategory;
+  final Json? draft;
   @override
   State<ActivityFormPage> createState() => _ActivityFormPageState();
 }
@@ -777,6 +1503,11 @@ class _ActivityFormPageState extends State<ActivityFormPage> {
   final notes = TextEditingController();
   final product = TextEditingController();
   final quantity = TextEditingController();
+  final expense = TextEditingController();
+  final campaign = TextEditingController();
+  final plantsTreated = TextEditingController();
+  final hectaresTreated = TextEditingController();
+  bool incompleteDetails = false;
   String unit = 'kg';
   late String category;
   String status = 'completed';
@@ -784,27 +1515,60 @@ class _ActivityFormPageState extends State<ActivityFormPage> {
   bool busy = false;
   String? error;
   late final String cropId;
+  late final String stageAtEntry;
+  late final Future<dynamic> planVersions;
+  String? planVersion;
   @override
   void initState() {
     super.initState();
-    cropId = context.read<AppState>().selectedCropId!;
-    title = TextEditingController(text: stringOf(widget.task?['title']));
+    final state = context.read<AppState>();
+    cropId = stringOf(
+      widget.draft?['crop_id'] ??
+          widget.task?['crop_id'] ??
+          state.selectedCropId,
+    );
+    stageAtEntry = stringOf(
+      state.crops.where((crop) => crop['id'] == cropId).firstOrNull?['stage'],
+      'unknown',
+    );
+    planVersions = state.api
+        .get('/crops/$cropId/plan-versions')
+        .catchError((_) => <dynamic>[]);
+    title = TextEditingController(
+      text: stringOf(widget.task?['title'] ?? widget.draft?['title']),
+    );
+    status = stringOf(widget.draft?['status'], 'completed');
+    performed =
+        DateTime.tryParse(stringOf(widget.draft?['performed_at']))?.toLocal() ??
+        DateTime.now();
     category = stringOf(
       widget.task?['category'],
-      widget.initialCategory ?? 'observation',
+      stringOf(
+        widget.draft?['category'],
+        widget.initialCategory ?? 'observation',
+      ),
     );
   }
 
   @override
   void dispose() {
-    for (final field in [title, notes, product, quantity]) {
+    for (final field in [
+      title,
+      notes,
+      product,
+      quantity,
+      expense,
+      campaign,
+      plantsTreated,
+      hectaresTreated,
+    ]) {
       field.dispose();
     }
     super.dispose();
   }
 
   Future<void> save() async {
-    if (!form.currentState!.validate()) return;
+    if (busy || !form.currentState!.validate()) return;
     setState(() {
       busy = true;
       error = null;
@@ -820,10 +1584,26 @@ class _ActivityFormPageState extends State<ActivityFormPage> {
         'status': status,
         'notes': notes.text.trim(),
         'details': {
-          if (product.text.trim().isNotEmpty) 'product': product.text.trim(),
-          if (quantity.text.trim().isNotEmpty)
-            'quantity': double.parse(quantity.text.replaceAll(',', '.')),
-          if (quantity.text.trim().isNotEmpty) 'unit': unit,
+          if (category == 'fertilization') 'stage': stageAtEntry,
+          if (category == 'fertilization' && planVersion != null)
+            'plan_version_id': planVersion,
+          if (expense.text.trim().isNotEmpty && campaign.text.trim().isNotEmpty)
+            'campaign': campaign.text.trim(),
+          if (category == 'fertilization' && status != 'skipped')
+            'product': product.text.trim().isEmpty ? null : product.text.trim(),
+          if (category == 'fertilization' && status != 'skipped')
+            'quantity': double.tryParse(quantity.text.replaceAll(',', '.')),
+          if (category == 'fertilization' && status != 'skipped') ...{
+            'unit': unit == 'unknown' ? null : unit,
+            'capture_incomplete': incompleteDetails,
+            'plants_treated': int.tryParse(plantsTreated.text.trim()),
+            'hectares_treated': double.tryParse(
+              hectaresTreated.text.replaceAll(',', '.'),
+            ),
+          },
+          if (expense.text.trim().isNotEmpty)
+            'expense': double.parse(expense.text.replaceAll(',', '.')),
+          if (expense.text.trim().isNotEmpty) 'currency': 'PEN',
         },
       };
       final result = await state.queue.save(
@@ -831,6 +1611,12 @@ class _ActivityFormPageState extends State<ActivityFormPage> {
         cropId: cropId,
         body: body,
       );
+      if (widget.task?['id'] case final String id) {
+        final actor = state.userId;
+        if (actor != null) {
+          await TaskReminders.instance.cancel(actor, taskId: id);
+        }
+      }
       if (!result.queued) await state.refresh();
       if (mounted) {
         Navigator.of(context).pushReplacement(
@@ -848,9 +1634,12 @@ class _ActivityFormPageState extends State<ActivityFormPage> {
 
   @override
   Widget build(BuildContext context) => AgroPage(
-    title: 'Registra lo que realizaste',
+    title:
+        category == 'fertilization'
+            ? 'Registrar aplicación'
+            : 'Registrar labor',
     bottom: PrimaryButton(
-      'Guardar labor',
+      'Guardar registro',
       orange: true,
       busy: busy,
       onPressed: save,
@@ -860,10 +1649,18 @@ class _ActivityFormPageState extends State<ActivityFormPage> {
       child: ListView(
         padding: const EdgeInsets.all(20),
         children: [
-          const CropContext(),
+          CropContext(
+            crop:
+                context
+                    .read<AppState>()
+                    .crops
+                    .where((crop) => crop['id'] == cropId)
+                    .firstOrNull,
+          ),
           gap,
           formField('Nombre de la labor', title, required: true),
           DropdownButtonFormField<String>(
+            isExpanded: true,
             initialValue: category,
             decoration: const InputDecoration(labelText: 'Tipo de labor'),
             items:
@@ -887,23 +1684,38 @@ class _ActivityFormPageState extends State<ActivityFormPage> {
             style: TextStyle(fontWeight: FontWeight.w600),
           ),
           smallGap,
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children:
-                {
-                      'completed': 'Completa',
-                      'partial': 'Parcial',
-                      'skipped': 'No realizada',
-                    }.entries
-                    .map(
-                      (entry) => ChoiceChip(
-                        label: Text(entry.value),
-                        selected: status == entry.key,
-                        onSelected: (_) => setState(() => status = entry.key),
+          Column(
+            children: [
+              for (final entry
+                  in {
+                    'completed': 'Completa',
+                    'partial': 'Parcial',
+                    'skipped': 'No realizada',
+                  }.entries)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Surface(
+                    color:
+                        status == entry.key
+                            ? context.agroColors.fieldHighlight
+                            : null,
+                    padding: EdgeInsets.zero,
+                    child: Semantics(
+                      selected: status == entry.key,
+                      child: ListTile(
+                        leading: Icon(
+                          status == entry.key
+                              ? Icons.check_circle
+                              : Icons.radio_button_off,
+                          color: context.agroColors.accent,
+                        ),
+                        title: Text(entry.value),
+                        onTap: () => setState(() => status = entry.key),
                       ),
-                    )
-                    .toList(),
+                    ),
+                  ),
+                ),
+            ],
           ),
           gap,
           OutlinedButton.icon(
@@ -932,7 +1744,20 @@ class _ActivityFormPageState extends State<ActivityFormPage> {
           ),
           if (category == 'fertilization' && status != 'skipped') ...[
             const SectionTitle('Producto y cantidad aplicada'),
-            formField('Producto utilizado (opcional)', product),
+            CheckboxListTile(
+              value: incompleteDetails,
+              title: const Text('Hay datos que aún desconozco'),
+              onChanged:
+                  (value) => setState(() {
+                    incompleteDetails = value ?? false;
+                    if (!incompleteDetails && unit == 'unknown') unit = 'kg';
+                  }),
+            ),
+            formField(
+              'Producto utilizado',
+              product,
+              required: !incompleteDetails,
+            ),
             Row(
               children: [
                 Expanded(
@@ -945,15 +1770,9 @@ class _ActivityFormPageState extends State<ActivityFormPage> {
                     ),
                     validator:
                         (value) =>
-                            value != null &&
-                                    value.trim().isNotEmpty &&
-                                    (double.tryParse(
-                                              value.replaceAll(',', '.'),
-                                            ) ??
-                                            -1) <=
-                                        0
-                                ? 'Cantidad no válida.'
-                                : null,
+                            incompleteDetails && (value?.trim().isEmpty ?? true)
+                                ? null
+                                : validAmount(value, allowZero: false),
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -961,29 +1780,104 @@ class _ActivityFormPageState extends State<ActivityFormPage> {
                   child: Padding(
                     padding: const EdgeInsets.only(bottom: 16),
                     child: DropdownButtonFormField<String>(
+                      isExpanded: true,
                       initialValue: unit,
                       decoration: const InputDecoration(labelText: 'Unidad'),
                       items:
-                          ['kg', 'g', 'L', 'mL']
+                          [
+                                'kg',
+                                'g',
+                                'L',
+                                'mL',
+                                'g/planta',
+                                if (incompleteDetails) 'unknown',
+                              ]
                               .map(
                                 (item) => DropdownMenuItem(
                                   value: item,
-                                  child: Text(item),
+                                  child: Text(
+                                    item == 'unknown' ? 'Desconocida' : item,
+                                  ),
                                 ),
                               )
                               .toList(),
-                      onChanged: (value) => unit = value ?? 'kg',
+                      onChanged:
+                          (value) => setState(() => unit = value ?? 'kg'),
                     ),
                   ),
                 ),
               ],
             ),
-            const Text(
-              'Registra la cantidad total que realmente utilizaste. Este campo no calcula ni recomienda dosis.',
-              style: TextStyle(color: AgroColors.muted, fontSize: 12),
+            formField(
+              'Plantas tratadas (opcional)',
+              plantsTreated,
+              keyboardType: TextInputType.number,
+              validator:
+                  (value) =>
+                      value!.trim().isEmpty ||
+                              (int.tryParse(value.trim()) ?? 0) > 0
+                          ? null
+                          : 'Escribe un número entero positivo.',
+            ),
+            formField(
+              'Superficie tratada en hectáreas (opcional)',
+              hectaresTreated,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              validator:
+                  (value) =>
+                      value!.trim().isEmpty
+                          ? null
+                          : validAmount(value, allowZero: false),
             ),
             gap,
           ],
+          if (category == 'fertilization')
+            FutureBuilder<dynamic>(
+              future: planVersions,
+              builder: (context, snapshot) {
+                final versions = asList(snapshot.data);
+                if (versions.isEmpty) return const SizedBox.shrink();
+                return DropdownButtonFormField<String>(
+                  isExpanded: true,
+                  initialValue: planVersion,
+                  decoration: const InputDecoration(
+                    labelText: 'Versión del plan (opcional)',
+                  ),
+                  items: [
+                    const DropdownMenuItem(
+                      value: '',
+                      child: Text('Sin plan vinculado'),
+                    ),
+                    for (final version in versions)
+                      DropdownMenuItem(
+                        value: version['revision'].toString(),
+                        child: Text(
+                          'Revisión ${version['revision']} · ${dateLabel(version['recorded_at'])}',
+                        ),
+                      ),
+                  ],
+                  onChanged:
+                      (value) => setState(
+                        () =>
+                            planVersion =
+                                value?.isNotEmpty == true ? value : null,
+                      ),
+                );
+              },
+            ),
+          formField(
+            'Gasto registrado (PEN, opcional)',
+            expense,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            validator:
+                (value) =>
+                    value == null || value.trim().isEmpty
+                        ? null
+                        : validAmount(value),
+          ),
+          formField('Campaña del gasto (opcional)', campaign),
           if (error != null) ErrorPanel(error!),
         ],
       ),
@@ -991,14 +1885,32 @@ class _ActivityFormPageState extends State<ActivityFormPage> {
   );
 }
 
-class ActivityHistoryPage extends StatelessWidget {
+String? validAmount(String? value, {bool allowZero = true}) {
+  final amount = double.tryParse((value ?? '').trim().replaceAll(',', '.'));
+  return amount != null &&
+          amount.isFinite &&
+          (allowZero ? amount >= 0 : amount > 0)
+      ? null
+      : 'Importe no válido.';
+}
+
+class ActivityHistoryPage extends StatefulWidget {
   const ActivityHistoryPage({super.key});
+
+  @override
+  State<ActivityHistoryPage> createState() => _ActivityHistoryPageState();
+}
+
+class _ActivityHistoryPageState extends State<ActivityHistoryPage> {
+  String filter = 'all';
+
   @override
   Widget build(BuildContext context) {
-    final state = context.read<AppState>();
-    final cropId = state.selectedCropId!;
+    final state = context.watch<AppState>();
+    final cropId = state.selectedCropId;
+    if (cropId == null) return const SizedBox.shrink();
     return AgroPage(
-      title: 'Historia de tus labores',
+      title: 'Historial de labores',
       actions: [
         IconButton(
           tooltip: 'Exportar CSV',
@@ -1033,9 +1945,16 @@ class ActivityHistoryPage extends StatelessWidget {
         ),
       ],
       child: RemoteBody(
+        key: ValueKey((cropId, state.recordsRevision)),
         load: () => state.api.get('/crops/$cropId/activities'),
         builder: (data, reload) {
-          final items = asList(data);
+          final items = asList(data).where(
+            (item) => switch (filter) {
+              'applications' => item['category'] == 'fertilization',
+              'others' => item['category'] != 'fertilization',
+              _ => true,
+            },
+          );
           return ListView(
             padding: const EdgeInsets.all(20),
             children: [
@@ -1045,13 +1964,42 @@ class ActivityHistoryPage extends StatelessWidget {
                 (item) => item['crop_id'] == cropId,
               )) ...[
                 Surface(
-                  color: AgroColors.orange.withValues(alpha: .1),
-                  child: Text(
-                    '${state.queue.items.where((item) => item['crop_id'] == cropId).length} registro(s) pendiente(s) de sincronizar. Revísalos en Configuración.',
+                  color: context.agroColors.softOrange,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${state.queue.items.where((item) => item['crop_id'] == cropId).length} registro(s) pendiente(s)',
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                      const Text('Guardados en este dispositivo'),
+                      smallGap,
+                      OutlinedButton(
+                        onPressed: state.queue.busy ? null : () => state.sync(),
+                        child: const Text('Intentar sincronizar'),
+                      ),
+                    ],
                   ),
                 ),
                 gap,
               ],
+              Wrap(
+                spacing: 8,
+                children: [
+                  for (final entry
+                      in {
+                        'all': 'Todas',
+                        'applications': 'Aplicaciones',
+                        'others': 'Otras',
+                      }.entries)
+                    ChoiceChip(
+                      label: Text(entry.value),
+                      selected: filter == entry.key,
+                      onSelected: (_) => setState(() => filter = entry.key),
+                    ),
+                ],
+              ),
+              gap,
               if (items.isEmpty)
                 const EmptyState(
                   title: 'La historia empieza contigo',
@@ -1081,7 +2029,7 @@ class ActivityHistoryPage extends StatelessWidget {
                       smallGap,
                       Text(
                         '${categoryLabels[item['category']] ?? 'Labor'} · ${dateLabel(item['performed_at'])}',
-                        style: const TextStyle(color: AgroColors.muted),
+                        style: TextStyle(color: context.agroColors.muted),
                       ),
                       if (stringOf(item['notes']).isNotEmpty) ...[
                         gap,
@@ -1090,10 +2038,14 @@ class ActivityHistoryPage extends StatelessWidget {
                       if (asJson(item['details'])['product'] != null) ...[
                         gap,
                         Text(
-                          'Producto: ${asJson(item['details'])['product']}',
-                          style: const TextStyle(color: AgroColors.muted),
+                          'Producto: ${asJson(item['details'])['product']} · ${asJson(item['details'])['quantity'] ?? ''} ${asJson(item['details'])['unit'] ?? ''}',
+                          style: TextStyle(color: context.agroColors.muted),
                         ),
                       ],
+                      if (asJson(item['details'])['expense'] != null)
+                        Text(
+                          'Gasto: ${asJson(item['details'])['expense']} ${asJson(item['details'])['currency']}',
+                        ),
                     ],
                   ),
                 ),

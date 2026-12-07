@@ -7,8 +7,15 @@ import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import helmet from 'helmet';
 import { AuthGuard, SupabaseFactory } from './security';
 import { DomainService } from './domain';
+import { CoffeeAdminController, CoffeeController } from './coffee-controller';
+import { FieldAssistantController } from './field-assistant';
+import { FieldAgendaController } from './field-agenda';
+import { RewardAdminController } from './reward-admin';
+import { SoilWorkspaceController } from './soil-workspace';
+import { SoilParcelService } from './soil-parcel';
 import { AdminController, AgronomyController, FarmerController, SystemController } from './controllers';
-@Module({imports:[ThrottlerModule.forRoot([{ttl:60000,limit:120}])],controllers:[SystemController,FarmerController,AgronomyController,AdminController],providers:[SupabaseFactory,DomainService,{provide:APP_GUARD,useClass:ThrottlerGuard},{provide:APP_GUARD,useClass:AuthGuard}]})
+import { MaintenanceGuard, PlatformAdminController, PublicPlatformController } from './landing-operations';
+@Module({imports:[ThrottlerModule.forRoot([{ttl:60000,limit:120}])],controllers:[SystemController,FarmerController,AgronomyController,AdminController,CoffeeController,CoffeeAdminController,FieldAssistantController,FieldAgendaController,RewardAdminController,SoilWorkspaceController,PlatformAdminController,PublicPlatformController],providers:[SupabaseFactory,DomainService,SoilParcelService,{provide:APP_GUARD,useClass:ThrottlerGuard},{provide:APP_GUARD,useClass:AuthGuard},{provide:APP_GUARD,useClass:MaintenanceGuard}]})
 export class AppModule {}
 export async function createApp() {
  const app=await NestFactory.create(AppModule,{logger:process.env.NODE_ENV==='test'?false:['error','warn','log']});

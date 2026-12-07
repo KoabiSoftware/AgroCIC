@@ -22,43 +22,47 @@ import {
   UserRound,
   Settings2,
   ShieldCheck,
+  Download,
 } from "lucide-react";
-import { Brand } from "@/components/brand";
+import { Brand as AgroBrand } from "@/components/brand";
 import { CropCarousel } from "@/components/crop-carousel";
+import { AccountPlans } from "@/components/account-plans";
+import { landingImage, useLandingStatus, defaultMaintenanceMessage } from "@/components/platform-status";
+import { API_URL } from "@/lib/api";
 import "./landing.css";
 
 const crops = [
   {
     name: "Cacao",
     image: "cacao.webp",
-    detail: "Cada fruto, una historia.",
+    detail: "Posible expansión futura.",
     place: "La Esperanza",
   },
   {
     name: "Maíz",
     image: "maiz.webp",
-    detail: "Acompaña cada etapa.",
+    detail: "Posible expansión futura.",
     place: "Parcela Norte",
   },
   {
     name: "Café",
     image: "cafe.webp",
-    detail: "Del cuidado a la cosecha.",
+    detail: "Disponible para registrar parcelas.",
     place: "El Mirador",
   },
 ];
 const faqs = [
   [
     "¿Puedo gestionar varios cultivos con la misma cuenta?",
-    "Sí. Puedes registrar diferentes cultivos y varias parcelas de una misma especie. Cada espacio conserva sus propias tareas, observaciones, planes e historial.",
+    "El número de parcelas activas depende de tu modalidad. Consulta los cupos vigentes en la sección Planes.",
   ],
   [
     "¿Puedo agregar otros tipos de cultivo?",
-    "Puedes registrar un cultivo con la opción “Otro” y describirlo. El catálogo puede ampliarse desde el panel administrativo; las recomendaciones disponibles dependen del contexto y de la revisión agronómica.",
+    "El servicio inicial está disponible para café. Cacao y otros cultivos son posibles ampliaciones futuras.",
   ],
   [
     "¿Cómo se generan las recomendaciones?",
-    "AgroCIC organiza tus observaciones y aplica reglas de orientación. Los problemas que requieren diagnóstico o cambios en un plan pueden enviarse a revisión de un agrónomo. Siempre verás el estado de esa revisión.",
+    "Los planes de abonamiento utilizarán análisis de suelo y fórmulas del equipo agronómico. El cálculo está pendiente de configuración.",
   ],
   [
     "¿Qué pasa si estoy en el campo y no tengo conexión?",
@@ -66,8 +70,13 @@ const faqs = [
   ],
 ];
 
+function Brand(props:React.ComponentProps<typeof AgroBrand>) {
+  const {settings}=useLandingStatus();
+  return <AgroBrand {...props} image={landingImage("logo",settings)} />;
+}
 function DashboardPreview() {
   const [active, setActive] = useState(2);
+  const {settings}=useLandingStatus();
   return (
     <div
       className="product-preview"
@@ -96,12 +105,12 @@ function DashboardPreview() {
       </aside>
       <div className="preview-main">
         <div className="preview-heading">
-          <h3>Mis cultivos</h3>
+          <h3>Mis parcelas</h3>
           <span className="example-badge">Vista de ejemplo</span>
         </div>
         <div className="preview-switcher">
-          <span>Cultivo activo</span>
-          {[2, 0, 1].map((i) => (
+          <span>Parcela activa</span>
+          {[2].map((i) => (
             <button
               type="button"
               className={active === i ? "active" : ""}
@@ -110,26 +119,26 @@ function DashboardPreview() {
               onClick={() => setActive(i)}
             >
               <Leaf size={14} />
-              {crops[i].name}
+              {crops[i].place}
               {active === i && <ChevronDown size={13} />}
             </button>
           ))}
           <Link className="add-preview" href="/auth/registro">
             <Plus size={14} />
-            <span>Agregar cultivo</span>
+            <span>Agregar parcela</span>
           </Link>
         </div>
         <div className="preview-columns">
           <div className="parcel-map">
             <img
-              src="/images/field-aerial.webp"
+              src={landingImage("map",settings)}
               alt="Vista aérea ilustrativa de una parcela"
             />
             <svg viewBox="0 0 500 250" aria-hidden="true">
               <path
                 d="M82 175L132 66 260 37 424 102 383 203 204 222Z"
-                fill="#b7f34b18"
-                stroke="#f07926"
+                fill="#009f0818"
+                stroke="var(--brand-green)"
                 strokeWidth="4"
                 strokeLinejoin="round"
               />
@@ -173,6 +182,7 @@ function DashboardPreview() {
   );
 }
 function PhonePreview() {
+  const {settings}=useLandingStatus();
   return (
     <div className="phone-frame">
       <div className="phone-status">
@@ -184,18 +194,18 @@ function PhonePreview() {
         <Brand dark linked={false} />
         <div className="phone-heading">
           <span>Tu campo, al día</span>
-          <h3>Mis cultivos</h3>
+          <h3>Mis parcelas</h3>
         </div>
         <div className="phone-selector">
-          <img src="/images/cacao.webp" alt="" />
+          <img src={landingImage("coffee",settings)} alt="" />
           <span>
-            Cacao<strong>La Esperanza</strong>
+            Café<strong>La Esperanza</strong>
           </span>
           <ChevronDown size={14} />
         </div>
         <div className="phone-map">
           <img
-            src="/images/field-aerial.webp"
+            src={landingImage("map",settings)}
             alt="Parcela vista desde arriba"
           />
           <span>
@@ -245,10 +255,14 @@ function PhonePreview() {
 }
 
 export default function Landing() {
+  const {settings}=useLandingStatus();
+  const [fromUpdate,setFromUpdate]=useState(false);
   const [mobileMenu, setMobileMenu] = useState(false);
   const [faq, setFaq] = useState<number | null>(0);
   const landing = useRef<HTMLElement>(null);
   const [activeSection, setActiveSection] = useState("");
+  useEffect(()=>{setFromUpdate(new URLSearchParams(location.search).has("actualizacion"));},[]);
+  const hasDownload=!!settings?.download_enabled&&!!settings?.android_version_code;
 
   useEffect(() => {
     const root = landing.current;
@@ -277,7 +291,7 @@ export default function Landing() {
       });
       setActiveSection([...visibleSections].at(-1) || "");
     }, { rootMargin: "-15% 0px -55% 0px", threshold: 0 });
-    root.querySelectorAll("#cultivos, #plataforma, #como-funciona").forEach((section) => navigation.observe(section));
+    root.querySelectorAll("#cultivos, #plataforma, #como-funciona, #planes").forEach((section) => navigation.observe(section));
     const sentinel = root.querySelector(".header-sentinel");
     const header = new IntersectionObserver(([entry]) => {
       root.dataset.scrolled = String(!entry.isIntersecting);
@@ -338,13 +352,14 @@ export default function Landing() {
           <a href="#plataforma" aria-current={activeSection === "plataforma" ? "location" : undefined}>Plataforma</a>
           <a href="#como-funciona" aria-current={activeSection === "como-funciona" ? "location" : undefined}>Cómo funciona</a>
           <a href="#cultivos" aria-current={activeSection === "cultivos" ? "location" : undefined}>Cultivos</a>
+          <a href="#planes" aria-current={activeSection === "planes" ? "location" : undefined}>Planes</a>
         </nav>
         <div className="header-actions">
           <Link className="login-link" href="/auth/ingresar">
             Iniciar sesión
           </Link>
           <Link
-            className="button button-orange button-small"
+            className="button button-green button-small"
             href="/auth/registro"
           >
             Comenzar <ArrowUpRight size={16} />
@@ -370,6 +385,7 @@ export default function Landing() {
             <a href="#cultivos" onClick={() => setMobileMenu(false)}>
               Cultivos
             </a>
+            <a href="#planes" onClick={() => setMobileMenu(false)}>Planes</a>
             <Link href="/auth/ingresar">Iniciar sesión</Link>
             <Link href="/auth/registro">
               Comenzar <ArrowUpRight size={16} />
@@ -386,13 +402,14 @@ export default function Landing() {
             <em>en perspectiva.</em>
           </h1>
           <p>
-            Gestiona varios cultivos desde una cuenta,
-            <br className="mobile-break" /> con un espacio propio para cada uno.
+            Organiza tu parcela de café, conserva sus análisis de suelo y registra tus aplicaciones de abonamiento.
           </p>
+          {settings?.maintenance&&<p className="landing-platform-notice" role="status">{settings.maintenance_message||defaultMaintenanceMessage}</p>}
+          {hasDownload&&fromUpdate&&<p className="landing-release-label" role="status">Nueva actualización disponible · {settings?.android_version_name}</p>}
           <div className="hero-actions">
-            <Link className="button button-orange" href="/auth/registro">
-              Conoce AgroCIC <ArrowUpRight size={18} />
-            </Link>
+            {hasDownload&&<a className={`button button-green ${fromUpdate?"highlight-download":""}`} href={`${API_URL}/platform/android/download`}>
+              Descargar APK Android <Download size={18} />
+            </a>}
             <a className="text-link" href="#plataforma">
               Ver funciones <ArrowDownIcon />
             </a>
@@ -400,20 +417,20 @@ export default function Landing() {
         </div>
         <div className="hero-landscape">
           <img
-            src="/images/hero-farm.webp"
+            src={landingImage("hero",settings)}
             alt="Cultivos y montañas de la selva alta, entre nubes de la mañana"
             fetchPriority="high"
           />
           <span className="landscape-label">
             <span />
-            Café · Cacao · Maíz · Y todo lo que cultivas
+            Servicio inicial para caficultores
           </span>
         </div>
         <div className="hero-product">
           <DashboardPreview />
         </div>
       </section>
-      <CropCarousel crops={crops} />
+      <CropCarousel crops={crops.map((crop,index)=>({...crop,image:landingImage((["cacao","corn","coffee"] as const)[index],settings)}))} />
       <section className="section features-section" id="plataforma">
         <div className="kicker">
           <span />
@@ -427,7 +444,7 @@ export default function Landing() {
           <article className="feature-card">
             <div className="feature-visual parcel-feature">
               <img
-                src="/images/field-aerial.webp"
+                src={landingImage("map",settings)}
                 alt="Vista aérea de las parcelas"
                 loading="lazy"
               />
@@ -487,14 +504,14 @@ export default function Landing() {
               <CalendarDays />
               <div>
                 <h3>Fertilización</h3>
-                <p>Planifica las aplicaciones y registra lo realizado.</p>
+                <p>Registra lo aplicado. Próximamente, planes basados en el análisis de suelo.</p>
               </div>
             </div>
           </article>
           <article className="feature-card">
             <div className="feature-visual camera-feature">
               <img
-                src="/images/leaf-report.webp"
+                src={landingImage("reports",settings)}
                 alt="Hoja observada para documentar cambios en el cultivo"
                 loading="lazy"
               />
@@ -507,7 +524,7 @@ export default function Landing() {
               <Camera />
               <div>
                 <h3>Reportes con fotos</h3>
-                <p>Documenta lo que observas y consulta orientación.</p>
+                <p>Documenta lo que observas y compártelo en soporte.</p>
               </div>
             </div>
           </article>
@@ -516,8 +533,8 @@ export default function Landing() {
       <section className="section intelligence">
         <div className="intelligence-photo">
           <img
-            src="/images/cacao.webp"
-            alt="Cacao en distintas etapas de maduración"
+            src={landingImage("coffee",settings)}
+            alt="Frutos de café en la planta"
             loading="lazy"
           />
           <div className="observe-stamp">
@@ -542,13 +559,12 @@ export default function Landing() {
             cuidar tu cultivo.
           </h2>
           <p>
-            El conocimiento del campo y tus observaciones, conectados para
-            orientar tus próximos pasos.
+            Conserva tu análisis de suelo y consulta las observaciones del agrónomo asignado.
           </p>
           <ul>
             {[
-              "Seguimiento de riesgos",
-              "Orientación con contexto",
+              "Análisis de suelo de tu parcela",
+              "Conversaciones de soporte",
               "Revisión agronómica e historial",
             ].map((t) => (
               <li key={t}>
@@ -582,8 +598,7 @@ export default function Landing() {
             de cada cultivo.
           </h2>
           <p>
-            Cambia de cultivo y encuentra su información. Lo que pasó, lo que
-            sigue y lo que puedes mejorar.
+            Selecciona una parcela para consultar su historial y las labores pendientes.
           </p>
           {[
             [
@@ -626,8 +641,8 @@ export default function Landing() {
         <div className="steps">
           {[
             [
-              "Registra tu cultivo",
-              "Añade el tipo de cultivo y los datos de tu parcela.",
+              "Registra tu parcela",
+              "Añade la ubicación y los datos de tu parcela de café.",
             ],
             [
               "Cuéntanos qué ocurre",
@@ -635,7 +650,7 @@ export default function Landing() {
             ],
             [
               "Consulta tus próximos pasos",
-              "Revisa tareas, historial y orientación agronómica.",
+              "Consulta tareas, aplicaciones realizadas y observaciones.",
             ],
           ].map(([title, description], i) => (
             <article key={title}>
@@ -662,7 +677,7 @@ export default function Landing() {
         <div className="roles-grid">
           <article className="role-card">
             <img
-              src="/images/farmer.webp"
+              src={landingImage("farmer",settings)}
               alt="Agricultor observando su cultivo"
               loading="lazy"
             />
@@ -686,7 +701,7 @@ export default function Landing() {
                 <div>
                   <span />
                   <img
-                    src="/images/field-aerial.webp"
+                    src={landingImage("map",settings)}
                     alt="Parcela en el panel agronómico"
                   />
                   <div>
@@ -710,6 +725,15 @@ export default function Landing() {
             </div>
           </article>
         </div>
+      </section>
+      <section className="section plans-section" id="planes" aria-labelledby="plans-title">
+        <div className="section-heading">
+          <div>
+            <h2 id="plans-title">Planes de AgroCIC</h2>
+            <p>Compara cuántas parcelas activas puedes gestionar con cada modalidad.</p>
+          </div>
+        </div>
+        <AccountPlans landing />
       </section>
       <section className="section faq-section">
         <div>
@@ -755,15 +779,15 @@ export default function Landing() {
           <h2>
             Empieza a conocer
             <br />
-            mejor tus cultivos.
+            mejor tu parcela.
           </h2>
-          <p>Un espacio propio para cada cultivo.</p>
+          <p>Registra tu parcela de café.</p>
           <Link className="button button-forest" href="/auth/registro">
             Explorar AgroCIC <ArrowUpRight size={18} />
           </Link>
         </div>
         <img
-          src="/images/farmer.webp"
+          src={landingImage("cta",settings)}
           alt="Agricultor cuidando su campo"
           loading="lazy"
         />
@@ -776,6 +800,7 @@ export default function Landing() {
         </div>
         <nav aria-label="Enlaces del pie">
           <a href="#plataforma">Plataforma</a>
+          <a href="#planes">Planes</a>
           <Link href="/privacidad">Privacidad</Link>
           <Link href="/contacto">Contacto</Link>
           <a href="#contenido">Volver arriba <ArrowUpRight size={13} /></a>

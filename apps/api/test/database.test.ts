@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
+import sharp from 'sharp';
 const F1='a0000000-0000-4000-a000-000000000001',F2='a0000000-0000-4000-a000-000000000002',AGR='a0000000-0000-4000-a000-000000000003',ADMIN='a0000000-0000-4000-a000-000000000004',AGR2='a0000000-0000-4000-a000-000000000005';
 const C1='b0000000-0000-4000-a000-000000000001',C2='b0000000-0000-4000-a000-000000000002';
 const R1='c0000000-0000-4000-a000-000000000001',T1='d0000000-0000-4000-a000-000000000001',T2='d0000000-0000-4000-a000-000000000002',A1='e0000000-0000-4000-a000-000000000001',A2='e0000000-0000-4000-a000-000000000002',P1='f0000000-0000-4000-a000-000000000001';
@@ -194,6 +195,439 @@ test('PostgreSQL migrations, tenant isolation, permissions and atomic workflows'
   await rejectsAs(F1,"insert into crops(owner_id,crop_type_id,name) values($1,$2,'New inactive species')",[F1,TYPE],'42501');
   await db.exec('begin; set local role anon;');
   try {assert.equal((await db.query('select id from crop_types where id=$1',[TYPE])).rows.length,0);} finally {await db.exec('rollback');}
+ });
+ await db.exec('create role service_role nologin bypassrls');
+ await db.exec(await readFile(resolve('../../supabase/migrations/202611270001_coffee_workflow.sql'),'utf8'));
+ await asUser(F1,()=>db.query('update crops set archived_at=null where id=$1',[C1]));
+ await asUser(ADMIN,()=>db.query("select set_user_role($1,'agronomist')",[AGR]));
+ await asUser(ADMIN,()=>db.query('insert into assignments(crop_id,agronomist_id) values($1,$2)',[C1,AGR]));
+ const coffee='00000000-0000-4000-a000-000000000002';
+ const coffeePlot='b0000000-0000-4000-a000-000000000020';
+ await t.test('Coffee enrollment preserves legacy records and enforces free and unset premium limits',async()=>{
+  await rejectsAs(F1,"insert into crops(owner_id,crop_type_id,name) values($1,$2,'Second plot')",[F1,coffee],'P0001');
+  await db.query("update profiles set modality='premium' where id=$1",[LEGACY]);
+  await rejectsAs(LEGACY,"insert into crops(owner_id,crop_type_id,name) values($1,$2,'Premium')",[LEGACY,coffee],'P0001');
+  await asUser(F2,()=>db.query('update crops set archived_at=now() where id=$1',[C2]));
+  await rejectsAs(F2,"insert into crops(owner_id,crop_type_id,name) values($1,$2,'Future species')",[F2,TYPE],'23514');
+  await asUser(F2,()=>db.query("insert into crops(id,owner_id,crop_type_id,name) values($1,$2,$3,'Coffee plot')",[coffeePlot,F2,coffee]));
+  await rejectsAs(F2,'update crops set archived_at=null where id=$1',[C2],'P0001');
+  assert.equal((await scalar('select count(*)::int n from crops where id=$1',[C2])).n,1);
+ });
+ await t.test('Soil originals, chat, receipts and proposals stay within the authorized crop',async()=>{
+  const path=F1+'/test.pdf';
+  await asUser(F1,()=>db.query("insert into storage.objects(bucket_id,name) values('agrocic-soil',$1)",[path]));
+  await rejectsAs(F2,'select link_soil_analysis($1,$2)',[C2,path],'42501');
+  const analysis=(await asUser(F1,()=>db.query<any>('select * from link_soil_analysis($1,$2)',[C1,path]))).rows[0];
+  assert.equal(analysis.extraction_status,'pending');
+  await rejectsAs(F1,"update soil_analyses set extracted_text='manual' where id=$1",[analysis.id],'42501');
+  await db.exec('begin; set local role service_role;');
+  try {
+   const update = await db.query(
+    "update soil_analyses set extraction_status='extracted',extracted_text='Synthetic soil result' where id=$1 and owner_id=$2 and crop_id=$3 and original_path=$4",
+    [analysis.id,F1,C1,path],
+   );
+   assert.equal(update.affectedRows,1);
+   await db.exec('commit');
+  } catch (error) {
+   await db.exec('rollback');
+   throw error;
+  }
+  const readAnalysis = (user:string) => asUser(user,()=>db.query<{original_path:string;extracted_text:string}>(
+   'select original_path,extracted_text from soil_analyses where id=$1',[analysis.id],
+  ));
+  assert.deepEqual((await readAnalysis(F1)).rows,[{original_path:path,extracted_text:'Synthetic soil result'}]);
+  assert.deepEqual((await readAnalysis(F2)).rows,[]);
+  assert.equal((await asUser(AGR,()=>db.query("select name from storage.objects where bucket_id='agrocic-soil'"))).rows.length,1);
+  assert.equal((await asUser(AGR2,()=>db.query("select name from storage.objects where bucket_id='agrocic-soil'"))).rows.length,0);
+  await rejectsAs(F1,"update soil_analyses set review_status='approved' where id=$1",[analysis.id],'42501');
+  await rejectsAs(AGR2,"insert into case_messages(crop_id,body) values($1,'Unauthorized')",[C1],'42501');
+  const message=(await asUser(AGR,()=>db.query<any>("insert into case_messages(crop_id,body) values($1,'Assigned specialist reply') returning id,author_id,author_role",[C1]))).rows[0];
+  assert.equal(message.author_id,AGR);
+  assert.equal(message.author_role,'agronomist');
+  assert.equal((await asUser(F2,()=>db.query('select id from case_messages'))).rows.length,0);
+  assert.equal((await asUser(F1,()=>db.query('select id from case_messages'))).rows.length,1);
+  await asUser(F1,()=>db.query('insert into case_message_receipts(message_id,crop_id) values($1,$2) on conflict(message_id,reader_id) do nothing',[message.id,C1]));
+  assert.equal((await asUser(AGR,()=>db.query('select reader_id from case_message_receipts'))).rows.length,1);
+  await asUser(AGR,()=>db.query("insert into case_proposals(crop_id,analysis_id,kind,justification) values($1,$2,'correction','Revisar el original')",[C1,analysis.id]));
+  assert.equal((await asUser(F1,()=>db.query<{status:string}>('select status from case_proposals'))).rows[0].status,'pending');
+  const illustration='70000000-0000-4000-a000-000000000001.webp';
+  await asUser(ADMIN,()=>db.query("insert into storage.objects(bucket_id,name) values('agrocic-library',$1)",[illustration]));
+  const draft=(await asUser(ADMIN,()=>db.query<{id:string}>("insert into library_entries(title,category,body,source,image_path) values('Test guide','pest','Isolated fixture','Test source',$1) returning id",[illustration]))).rows[0];
+  assert.equal((await asUser(F1,()=>db.query('select id from library_entries'))).rows.length,0);
+  assert.equal((await asUser(F1,()=>db.query("select name from storage.objects where bucket_id='agrocic-library'"))).rows.length,0);
+  await asUser(ADMIN,()=>db.query("update library_entries set published=true,reviewed_at=now() where id=$1",[draft.id]));
+  assert.equal((await asUser(F1,()=>db.query("select name from storage.objects where bucket_id='agrocic-library'"))).rows.length,1);
+ });
+ await t.test('Pending calculation never emits results and real applications retain idempotency',async()=>{
+  await rejectsAs(F1,'select request_agronomic_calculation($1)',[coffeePlot],'42501');
+  const run=(await asUser(F2,()=>db.query<any>('select * from request_agronomic_calculation($1)',[coffeePlot]))).rows[0];
+  assert.equal(run.status,'pending_configuration');
+  assert.equal(run.result,null);
+  assert.equal(run.formula_version_id,null);
+  const payload={id:'e0000000-0000-4000-a000-000000000010',title:'Labour',status:'partial',category:'fertilization',performed_at:'2026-01-01T12:00:00Z',
+    details:{product:'Recorded product',quantity:2,unit:'kg',expense:7,currency:'PEN'}};
+  await rejectsAs(F2,'select record_activity($1,$2)',[coffeePlot,{...payload,details:{}}],'23514');
+  await asUser(F2,()=>db.query('select record_activity($1,$2)',[coffeePlot,payload]));
+  await asUser(F2,()=>db.query('select record_activity($1,$2)',[coffeePlot,payload]));
+  const totals=(await asUser(F2,()=>db.query<any>('select parcel_record_totals($1) totals',[coffeePlot]))).rows[0];
+  assert.deepEqual(totals.totals.expenses,[{currency:'PEN',total:7,records:1}]);
+  await rejectsAs(F1,"insert into expense_records(crop_id,incurred_on,description,amount,currency) values($1,'2026-01-01','Travel',9,'PEN')",[coffeePlot],'42501');
+  await asUser(F2,()=>db.query("insert into expense_records(crop_id,incurred_on,description,amount,currency) values($1,'2026-01-01','Travel',9,'PEN')",[coffeePlot]));
+  const combined=(await asUser(F2,()=>db.query<any>('select parcel_record_totals($1) totals',[coffeePlot]))).rows[0];
+  assert.deepEqual(combined.totals.expenses,[{currency:'PEN',total:16,records:2}]);
+  const plan=(await asUser(F2,()=>db.query<{id:string}>("insert into plans(crop_id,owner_id,notes) values($1,$2,'Original draft') returning id",[coffeePlot,F2]))).rows[0];
+  await asUser(F2,()=>db.query("update plans set notes='Updated draft' where id=$1",[plan.id]));
+  const history=await asUser(F2,()=>db.query("select snapshot->>'notes' notes from plan_versions where plan_id=$1 order by revision",[plan.id]));
+  assert.deepEqual(history.rows,[{notes:'Original draft'},{notes:'Updated draft'}]);
+ });
+ const mvp=await readFile(resolve('../../supabase/migrations/202612010001_coffee_mvp.sql'),'utf8');
+ const editableLimits=await readFile(resolve('../../supabase/migrations/202612010003_editable_parcel_limits.sql'),'utf8');
+ await t.test('Installing the coffee MVP after the plan editor preserves configured quotas',async()=>{
+  await db.exec('begin');
+  try {
+   await db.exec(editableLimits);
+   await db.query("update account_modalities set parcel_limit=case code when 'free' then 2 else 7 end");
+   await db.exec(mvp);
+   assert.deepEqual((await db.query('select * from plan_limits order by code')).rows,[{code:'free',parcel_limit:2},{code:'premium',parcel_limit:7}]);
+   assert.equal((await scalar("select has_column_privilege('authenticated','account_modalities','parcel_limit','UPDATE') allowed")).allowed,true);
+  } finally {await db.exec('rollback');}
+ });
+ await db.exec(mvp);
+ await db.exec('create publication supabase_realtime;');
+ await db.exec(await readFile(resolve('../../supabase/migrations/202612010002_learning_youtube.sql'),'utf8'));
+ await t.test('Training video changes notify authenticated readers while drafts and writes obey RLS',async()=>{
+  const url='https://www.youtube.com/watch?v=M7lc1UVf-VE';
+  const revision=async()=>Number((await asUser(F1,()=>db.query<{revision:string}>('select revision from learning_revision'))).rows[0].revision);
+  assert.equal(await revision(),0);
+  assert.equal((await scalar("select tablename from pg_publication_tables where pubname='supabase_realtime'")).tablename,'learning_revision');
+  assert.ok((await asUser(F1,()=>db.query('select youtube_url from courses where published'))).rows.every((row:any)=>row.youtube_url===null));
+  await rejectsAs(F1,'insert into courses(slug,title,youtube_url) values($1,$2,$3)',['video-qa','QA',url],'42501');
+  await rejectsAs(F1,'update learning_revision set revision=0',[],'42501');
+  await rejectsAs(ADMIN,'insert into courses(slug,title,youtube_url) values($1,$2,$3)',['video-qa','QA','https://example.org'],'23514');
+  const id=(await asUser(ADMIN,()=>db.query<{id:string}>("insert into courses(slug,title,youtube_url) values('video-qa','QA',$1) returning id",[url]))).rows[0].id;
+  const lesson=(await asUser(ADMIN,()=>db.query<{id:string}>("insert into lessons(course_id,title,body,position,youtube_url) values($1,'QA','Contenido',1,$2) returning id",[id,url]))).rows[0].id;
+  assert.equal(await revision(),2);
+  assert.equal((await asUser(F1,()=>db.query('select id from lessons where id=$1',[lesson]))).rows.length,0);
+  await asUser(ADMIN,()=>db.query('update courses set published=true where id=$1',[id]));
+  assert.equal(await revision(),3);
+  assert.deepEqual((await asUser(F1,()=>db.query('select body,youtube_url from lessons where id=$1',[lesson]))).rows,[{body:'Contenido',youtube_url:url}]);
+  await asUser(ADMIN,()=>db.query('update lessons set youtube_url=null where id=$1',[lesson]));
+  assert.equal(await revision(),4);
+  assert.deepEqual((await asUser(F1,()=>db.query('select youtube_url from lessons where id=$1',[lesson]))).rows,[{youtube_url:null}]);
+  await asUser(ADMIN,()=>db.query('update courses set published=false where id=$1',[id]));
+  assert.equal(await revision(),5);
+  assert.equal((await asUser(F1,()=>db.query('select id from courses where id=$1',[id]))).rows.length,0);
+ });
+ await t.test('MVP permissions preserve originals, separate staff and enforce free and Premium quotas',async()=>{
+  const sample='90000000-0000-4000-a000-000000000001';
+  await rejectsAs(F2,'select register_lab_sample($1,$2)',[sample,coffeePlot],'42501');
+  await rejectsAs(F1,"insert into crops(owner_id,crop_type_id,name) values($1,$2,'Second free')",[F1,coffee],'P0001');
+  await db.query("update profiles set modality='premium' where id=$1",[F2]);
+  for(let i=2;i<=5;i++){
+   await asUser(F2,()=>db.query('insert into crops(owner_id,crop_type_id,name) values($1,$2,$3)',[F2,coffee,`Premium ${i}`]));
+  }
+  await rejectsAs(F2,"insert into crops(owner_id,crop_type_id,name) values($1,$2,'Sixth Premium')",[F2,coffee],'P0001');
+  await rejectsAs(F2,'update crops set archived_at=null where id=$1',[C2],'P0001');
+  assert.equal((await scalar('select count(*)::int n from crops where owner_id=$1 and archived_at is null',[F2])).n,5);
+  await db.query("insert into mvp_staff_permissions values ($1,'laboratory'),($2,'principal_agronomist')",[AGR2,AGR]);
+  await asUser(F2,()=>db.query('select register_lab_sample($1,$2)',[sample,coffeePlot]));
+  await asUser(F2,()=>db.query('select register_lab_sample($1,$2)',[sample,coffeePlot]));
+  await asUser(ADMIN,()=>db.query('select assign_lab_sample($1,$2)',[sample,AGR2]));
+  assert.equal((await asUser(AGR,()=>db.query('select id from lab_samples'))).rows.length,0);
+  assert.equal((await asUser(AGR2,()=>db.query('select id from lab_samples'))).rows.length,1);
+  const path=`laboratory/${sample}/test.pdf`;
+  await rejectsAs(AGR,"insert into storage.objects(bucket_id,name) values('agrocic-soil',$1)",[path],'42501');
+  await asUser(AGR2,()=>db.query("insert into storage.objects(bucket_id,name) values('agrocic-soil',$1)",[path]));
+  const lab=(await asUser(AGR2,()=>db.query<any>('select * from link_lab_analysis($1,$2)',[sample,path]))).rows[0];
+  assert.equal(lab.review_status,'pending');
+  assert.equal((await asUser(F2,()=>db.query('select id from soil_analyses where id=$1',[lab.id]))).rows.length,1);
+  assert.equal((await asUser(F1,()=>db.query('select id from soil_analyses where id=$1',[lab.id]))).rows.length,0);
+  assert.equal((await asUser(F1,()=>db.query('select name from storage.objects where name=$1',[path]))).rows.length,0);
+  const fields=[{label:'pH',value:5.34,unit:'pH',table:'Resultados primarios'},
+    {label:'CE',value:219.5,unit:'µS/cm',table:'Resultados primarios'},
+    {label:'M.O.',value:1.98,unit:'%',table:'Resultados primarios'},
+    {label:'P disponible',value:6.56,unit:'ppm',table:'Resultados primarios'},
+    {label:'K disponible',value:132.2,unit:'ppm',table:'Resultados primarios'},
+    {label:'K intercambiable',value:0.3,unit:'meq/100 g',table:'Resultados primarios'},
+    {label:'Na',value:0.2,unit:'meq/100 g',table:'Resultados primarios'},
+    {label:'Na',value:0.15,unit:'meq/100 g',table:'Resumen'},
+    {label:'N',value:0.1,unit:'%',table:'Resultados primarios'},
+    {label:'N',value:0.0891,unit:'%',table:'Resumen'}];
+  await rejectsAs(AGR,'select validate_soil_transcription($1,$2,$3::jsonb)',[lab.id,coffeePlot,JSON.stringify(fields)],'42501');
+  await asUser(ADMIN,()=>db.query('select validate_soil_transcription($1,$2,$3::jsonb)',[lab.id,coffeePlot,JSON.stringify(fields)]));
+  const validated=(await asUser(F2,()=>db.query<any>('select review_status,validated_parameters from soil_analyses where id=$1',[lab.id]))).rows[0];
+  assert.equal(validated.review_status,'validated');
+  assert.deepEqual(validated.validated_parameters,fields);
+  const ownPath=F2+'/own-qa-anonymous.pdf';
+  await rejectsAs(F1,"insert into storage.objects(bucket_id,name) values('agrocic-soil',$1)",[F1+'/blocked.pdf'],'42501');
+  await asUser(F2,()=>db.query("insert into storage.objects(bucket_id,name) values('agrocic-soil',$1)",[ownPath]));
+  const own=(await asUser(F2,()=>db.query<{id:string}>('select * from link_soil_analysis($1,$2)',[coffeePlot,ownPath]))).rows[0];
+  await db.exec('begin; set local role service_role;');
+  try {
+   await db.query("update soil_analyses set extraction_status='extracted',extracted_text='pH: 5.34' where id=$1",[own.id]);
+  } finally {await db.exec('commit');}
+  const readOwn=()=>asUser(F2,()=>db.query(
+    'select extraction_status,review_status,original_path from soil_analyses where id=$1',[own.id],
+  ));
+  assert.deepEqual((await readOwn()).rows,[{extraction_status:'extracted',review_status:'pending',original_path:ownPath}]);
+  await asUser(ADMIN,()=>db.query('select validate_soil_transcription($1,$2,$3::jsonb)',[own.id,coffeePlot,JSON.stringify(fields)]));
+  assert.deepEqual((await readOwn()).rows,[{extraction_status:'extracted',review_status:'validated',original_path:ownPath}]);
+  await asUser(F2,()=>db.query('select consent_soil_reference($1,$2,true)',[lab.id,coffeePlot]));
+  await asUser(ADMIN,()=>db.query('insert into assignments(crop_id,agronomist_id) values($1,$2)',[coffeePlot,AGR]));
+  const activity='e0000000-0000-4000-a000-000000000010';
+  await rejectsAs(AGR2,'select propose_activity_correction($1,$2,null,$3::jsonb,$4,$5)',[coffeePlot,activity,'{"quantity":3}','Motivo','Evidencia'],'42501');
+  await asUser(AGR,()=>db.query('select propose_activity_correction($1,$2,null,$3::jsonb,$4,$5)',[coffeePlot,activity,'{"quantity":3}','Motivo','Evidencia']));
+  assert.equal((await asUser(F2,()=>db.query<any>("select before_values->'details'->>'quantity' old_qty from activity_corrections"))).rows[0].old_qty,'2');
+  await rejectsAs(ADMIN,"insert into agronomic_formula_versions(version) values('Unauthorized')",[],'42501');
+  const formula=(await asUser(AGR,()=>db.query<{id:string}>("insert into agronomic_formula_versions(version) values('QA') returning id"))).rows[0];
+  await rejectsAs(ADMIN,'select approve_agronomic_version($1)',[formula.id],'42501');
+  await asUser(AGR,()=>db.query('select approve_agronomic_version($1)',[formula.id]));
+  const calc=(await asUser(F2,()=>db.query<any>('select * from request_agronomic_calculation($1)',[coffeePlot]))).rows[0];
+  assert.equal(calc.status,'pending_configuration');assert.equal(calc.result,null);
+  await rejectsAs(F1,"insert into case_messages(crop_id,body) values($1,'Free send')",[C1],'42501');
+  await asUser(F2,()=>db.query("insert into case_messages(crop_id,body) values($1,'Premium send')",[coffeePlot]));
+  await asUser(F2,()=>db.query("insert into coffee_sales(crop_id,sold_on,quantity,unit,unit_price,currency) values($1,current_date,2,'quintal',95,'PEN')",[coffeePlot]));
+  const sales=await asUser(F2,()=>db.query("select unit,currency from coffee_sales"));
+  assert.deepEqual(sales.rows,[{unit:'quintal',currency:'PEN'}]);
+  assert.equal((await asUser(F1,()=>db.query('select id from coffee_sales'))).rows.length,0);
+  const supplier=(await asUser(ADMIN,()=>db.query<{id:string}>("insert into commercial_suppliers(name) values('QA Supplier') returning id"))).rows[0];
+  const products: {id:string}[] = [];
+  for(const name of ['Visible brand','Private brand']){
+    const product=(await asUser(ADMIN,()=>db.query<{id:string}>(
+      "insert into commercial_products(supplier_id,name,composition) values($1,$2,'QA composition') returning id",[supplier.id,name],
+    ))).rows[0];
+    products.push(product);
+  }
+  await rejectsAs(ADMIN,'select approve_commercial_product($1,$2)',[products[0].id,'Technical evidence'],'42501');
+  await db.query("insert into mvp_staff_permissions values($1,'commercial_approval')",[AGR2]);
+  for(const product of products){
+    await asUser(AGR2,()=>db.query('select approve_commercial_product($1,$2)',[product.id,'Technical evidence']));
+  }
+  await asUser(ADMIN,()=>db.query(
+    "insert into commercial_agreements(product_id,sponsored,starts_on,ends_on) values($1,true,current_date,(current_date+interval '1 year')::date-1)",[products[0].id],
+  ));
+  for(const farmer of [F1,F2]){
+    const listing=await asUser(farmer,()=>db.query<{composition:string;sponsored:boolean;name:string|null}>(
+      'select composition,sponsored,name from coffee_commercial_catalog() order by sponsored',
+    ));
+    assert.deepEqual(listing.rows,[
+      {composition:'QA composition',sponsored:false,name:null},
+      {composition:'QA composition',sponsored:true,name:'Visible brand'},
+    ]);
+  }
+ });
+ await db.exec(editableLimits);
+ await t.test('Only admins change quota and a reduction preserves all existing plots',async()=>{
+  const grower='a0000000-0000-4000-a000-000000000012';
+  const restore='b0000000-0000-4000-a000-000000000013';
+  const newPlot=(name:string)=>db.query('insert into crops(owner_id,crop_type_id,name) values($1,$2,$3)',[grower,coffee,name]);
+  await db.query('insert into auth.users(id) values($1)',[grower]);
+  assert.equal((await scalar("select tablename from pg_publication_tables where pubname='supabase_realtime' and tablename='plan_limits'")).tablename,'plan_limits');
+  await asUser(grower,()=>newPlot('Primera'));
+  await rejectsAs(grower,'insert into crops(owner_id,crop_type_id,name) values($1,$2,$3)',[grower,coffee,'Segunda bloqueada'],'P0001');
+  assert.equal((await asUser(grower,()=>db.query("update account_modalities set parcel_limit=4 where code='free' returning code"))).rows.length,0);
+  await rejectsAs(grower,"update plan_limits set parcel_limit=4 where code='free'",[],'42501');
+  await rejectsAs(ADMIN,"update account_modalities set parcel_limit=0 where code='free'",[],'23514');
+  await asUser(ADMIN,()=>db.query("update account_modalities set parcel_limit=2 where code='free'"));
+  await asUser(grower,()=>newPlot('Segunda'));
+  await asUser(ADMIN,()=>db.query("update account_modalities set parcel_limit=3 where code='free'"));
+  await asUser(grower,()=>db.query("insert into crops(id,owner_id,crop_type_id,name) values($1,$2,$3,'Archivada')",[restore,grower,coffee]));
+  await asUser(grower,()=>db.query('update crops set archived_at=now() where id=$1',[restore]));
+  await asUser(ADMIN,()=>db.query("update account_modalities set parcel_limit=1 where code='free'"));
+  await rejectsAs(grower,'update crops set archived_at=null where id=$1',[restore],'P0001');
+  assert.equal((await scalar('select count(*)::int n from crops where owner_id=$1 and archived_at is null',[grower])).n,2);
+  await asUser(ADMIN,()=>db.query("update account_modalities set parcel_limit=3 where code='free'"));
+  await asUser(grower,()=>db.query('update crops set archived_at=null where id=$1',[restore]));
+  await asUser(ADMIN,()=>db.query("update account_modalities set parcel_limit=8 where code='premium'"));
+  await db.exec('begin; set local role anon;');
+  try {
+   assert.deepEqual((await db.query('select * from plan_limits order by code')).rows,[{code:'free',parcel_limit:3},{code:'premium',parcel_limit:8}]);
+  } finally {await db.exec('rollback');}
+ });
+ const fieldOwner='a0000000-0000-4000-a000-000000000023';
+ const fieldCrop='b0000000-0000-4000-a000-000000000023';
+ const normal='c0000000-0000-4000-a000-000000000023';
+ const observation='c0000000-0000-4000-a000-000000000024';
+ const followup='c0000000-0000-4000-a000-000000000025';
+ const runSql=async (name:string)=>db.exec(await readFile(resolve('../../supabase/migrations',name),'utf8'));
+ await runSql('202612030001_observation_evidence.sql');
+ await t.test('A visit and an observation share a day, and independent photos are attached once',async()=>{
+  await db.query('insert into auth.users(id) values($1)',[fieldOwner]);
+  await asUser(fieldOwner,()=>db.query("insert into crops(id,owner_id,crop_type_id,name,stage) values($1,$2,$3,'El Mirador','nursery')",[fieldCrop,fieldOwner,coffee]));
+  const morning={id:normal,kind:'visit',title:'Visita sin novedades',observed_at:'2026-01-22T08:00:00-05:00',details:{no_new_changes_observed:true}};
+  const afternoon={id:observation,kind:'crop',title:'Hojas con cambios',observed_at:'2026-01-22T15:00:00-05:00',notes:'Tres plantas del sector alto',details:{symptom:'yellowing',sector:'Alto'}};
+  const push=(body:object)=>asUser(fieldOwner,()=>db.query('select create_report($1,$2)',[fieldCrop,body]));
+  await push(morning); await push(afternoon);
+  for(const suffix of ['a0000000-0000-4000-a000-000000000030','a0000000-0000-4000-a000-000000000031']) {
+   const path=`${fieldOwner}/${suffix}.webp`;
+   await asUser(fieldOwner,()=>db.query("insert into media_files(path,owner_id,crop_id,mime_type,size_bytes) values($1,$2,$3,'image/webp',24)",[path,fieldOwner,fieldCrop]));
+   await asUser(fieldOwner,()=>db.query('select attach_report_photo($1,$2)',[observation,path]));
+   await asUser(fieldOwner,()=>db.query('select attach_report_photo($1,$2)',[observation,path]));
+   await rejectsAs(F1,'select attach_report_photo($1,$2)',[observation,path],'42501');
+   assert.equal((await asUser(F1,()=>db.query('select path from media_files where path=$1',[path]))).rows.length,0);
+  }
+  await push(afternoon);
+  assert.equal((await scalar('select count(*)::int n from reports where crop_id=$1',[fieldCrop])).n,2);
+  assert.equal((await scalar('select count(*)::int n from report_photos where report_id=$1',[observation])).n,2);
+  assert.equal((await asUser(F1,()=>db.query('select path from report_photos where report_id=$1',[observation]))).rows.length,0);
+  const follow={...afternoon,id:followup,observed_at:'2026-01-29T09:00:00-05:00',details:{...afternoon.details,parent_report_id:observation,location_match:'same_sector'}};
+  await rejectsAs(F1,'select create_report($1,$2)',[C1,follow],'42501');
+  await push(follow);
+  const dates=await scalar("select observed_at < created_at as received_later, details->>'parent_report_id' as parent from reports where id=$1",[followup]);
+  assert.deepEqual(dates,{received_later:true,parent:observation});
+ });
+ await runSql('202612030002_field_agenda.sql');
+ await t.test('Approved rules use stage and date, protect prerequisites and queue individual review',async()=>{
+  const create=(key:string,stage:string,event:string,offset:number,required:string|null=null,review=false)=>asUser(AGR,()=>db.query<any>(
+   `insert into field_rules(rule_key,version,stage,event,offset_days,title,category,explanation,steps,requires_rule_key,review_only)
+    values($1,1,$2,$3,$4,$1,'observation','Motivo registrado',array['Paso autorizado'],$5,$6) returning id`,[key,stage,event,offset,required,review]));
+  const approve=(id:string)=>asUser(AGR,()=>db.query('select approve_field_rule($1)',[id]));
+  const first=(await create('nursery-inspection','nursery','transplant',0)).rows[0].id;
+  await rejectsAs(ADMIN,'select approve_field_rule($1)',[first],'42501');
+  await approve(first);
+  await approve((await create('nursery-follow','nursery','transplant',0,'nursery-inspection')).rows[0].id);
+  await approve((await create('nursery-review','nursery','transplant',0,null,true)).rows[0].id);
+  await approve((await create('production-only','productive','transplant',2)).rows[0].id);
+  const evaluate=async()=>(await asUser(fieldOwner,()=>db.query<any>('select evaluate_field_agenda($1) result',[fieldCrop]))).rows[0].result;
+  assert.ok((await evaluate()).missing.includes('Completa la fecha de trasplante.'));
+  await asUser(fieldOwner,()=>db.query("insert into plans(crop_id,owner_id,details) values($1,$2,jsonb_build_object('transplanted_on',(now() at time zone 'America/Lima')::date))",[fieldCrop,fieldOwner]));
+  assert.equal((await evaluate()).review_count,1);
+  await evaluate();
+  const tasks=(await db.query<any>("select id,title from tasks where crop_id=$1 and not field_obsolete order by title",[fieldCrop])).rows;
+  assert.deepEqual(tasks.map(row=>row.title),['nursery-follow','nursery-inspection']);
+  const task=(row:any)=>({task_id:row.id,title:row.title,category:'observation',status:'completed'});
+  await rejectsAs(fieldOwner,'select record_activity($1,$2)',[fieldCrop,task(tasks[0])],'23514');
+  await asUser(fieldOwner,()=>db.query('select record_activity($1,$2)',[fieldCrop,task(tasks[1])]));
+  await asUser(fieldOwner,()=>db.query('select record_activity($1,$2)',[fieldCrop,task(tasks[0])]));
+  await asUser(fieldOwner,()=>db.query("update crops set stage='productive' where id=$1",[fieldCrop]));
+  await evaluate();
+  const upcoming=(await scalar("select id,title,(due_at at time zone 'America/Lima')::time= time '00:00' midnight from tasks where crop_id=$1 and status='pending' and not field_obsolete",[fieldCrop]));
+  assert.equal(upcoming.title,'production-only');assert.equal(upcoming.midnight,true);
+  await rejectsAs(fieldOwner,'select record_activity($1,$2)',[fieldCrop,task(upcoming)],'23514');
+  const application={title:'Aplicación con datos desconocidos',status:'partial',category:'fertilization',details:{capture_incomplete:true,quantity:5,unit:'g/planta',plants_treated:12,hectares_treated:.1,product:null}};
+  const saved=(await asUser(fieldOwner,()=>db.query<any>('select (record_activity($1,$2)).details',[fieldCrop,application]))).rows[0].details;
+  assert.deepEqual(saved,application.details);
+ });
+ await runSql('202612030003_learning_rewards.sql');
+ await t.test('One task awards once and a course exposes its link only after the accumulated threshold',async()=>{
+  const balance=async()=>(await asUser(fieldOwner,()=>db.query<any>('select learning_account() result'))).rows[0].result.points;
+  const before=await balance();
+  const level=(await asUser(ADMIN,()=>db.query<any>("insert into reward_levels(label,minimum_points) values('Universidad QA',$1) returning id",[before+11]))).rows[0].id;
+  const course=(await asUser(ADMIN,()=>db.query<any>("insert into courses(slug,title,published,teacher,institution,youtube_url,required_level_id) values('qa-tier','Clase QA',true,'Docente','Universidad','https://www.youtube.com/watch?v=M7lc1UVf-VE',$1) returning id",[level]))).rows[0].id;
+  const lesson=(await asUser(ADMIN,()=>db.query<any>("insert into lessons(course_id,title,body,position,youtube_url) values($1,'Lección','Privado',1,'https://www.youtube.com/watch?v=M7lc1UVf-VE') returning id",[course]))).rows[0].id;
+  const catalog=async()=>(await asUser(fieldOwner,()=>db.query<any>('select locked,youtube_url,points_needed from learning_catalog() where id=$1',[course]))).rows[0];
+  assert.equal((await catalog()).youtube_url,null);assert.equal((await catalog()).locked,true);
+  assert.equal((await asUser(fieldOwner,()=>db.query('select body from lessons where course_id=$1',[course]))).rows.length,0);
+  await rejectsAs(fieldOwner,'insert into lesson_progress(user_id,lesson_id) values($1,$2)',[fieldOwner,lesson],'42501');
+  await asUser(ADMIN,()=>db.query("update reward_rules set repeatable=true,points=11 where action='task'"));
+  const taskId=(await asUser(fieldOwner,()=>db.query<any>("insert into tasks(crop_id,owner_id,title,category) values($1,$2,'Una labor','observation') returning id",[fieldCrop,fieldOwner]))).rows[0].id;
+  const first={id:'e0000000-0000-4000-a000-000000000023',title:'Una labor',status:'partial',task_id:taskId,category:'observation'};
+  const save=(body:object)=>asUser(fieldOwner,()=>db.query('select record_activity($1,$2)',[fieldCrop,body]));
+  await save(first);await save(first);await save({...first,id:'e0000000-0000-4000-a000-000000000024',status:'completed'});
+  assert.equal(await balance(),before+11);
+  assert.equal((await catalog()).locked,false);assert.ok((await catalog()).youtube_url);
+  assert.equal((await asUser(fieldOwner,()=>db.query('select body from lessons where course_id=$1',[course]))).rows.length,1);
+  assert.equal(await balance(),before+11);
+ });
+ await runSql('202612030004_versioned_task_guides.sql');
+ await t.test('Task guides isolate drafts, freeze illustrations on approval and distinguish an evaluated agenda',async()=>{
+  const image=(await sharp({create:{width:2,height:2,channels:3,background:'#487f37'}}).webp().toBuffer()).toString('base64');
+  const create=async(version:number)=>(await asUser(AGR,()=>db.query<{id:string}>(
+   `insert into field_rules(rule_key,version,stage,event,offset_days,title,category,explanation,steps)
+    values('qa-harvest-guide',$1,'harvest','transplant',2,'Inspección QA','observation','Motivo QA',array['Paso QA']) returning id`,[version]))).rows[0].id;
+  const id=await create(1);
+  const save=(actor:string,rule:string,base64:string)=>asUser(actor,()=>db.query('select save_field_rule_illustration($1,$2,$3)',[rule,base64,'Ilustración QA']));
+  const imageFor=(actor:string,rule:string)=>asUser(actor,()=>db.query('select webp_base64 from field_rule_illustrations where field_rule_id=$1',[rule]));
+  await assert.rejects(save(ADMIN,id,image),{code:'42501'});
+  await assert.rejects(save(AGR,id,Buffer.from('invalid image').toString('base64')),{code:'22023'});
+  await save(AGR,id,image);
+  assert.equal((await imageFor(AGR,id)).rows.length,1);
+  assert.equal((await imageFor(fieldOwner,id)).rows.length,0);
+  await asUser(AGR,()=>db.query('select approve_field_rule($1)',[id]));
+  assert.deepEqual((await imageFor(fieldOwner,id)).rows,[{webp_base64:image}]);
+  await assert.rejects(save(AGR,id,image),{code:'23514'});
+
+  await asUser(fieldOwner,()=>db.query("update crops set stage='harvest' where id=$1",[fieldCrop]));
+  const agenda=async()=>(await asUser(fieldOwner,()=>db.query<any>('select evaluate_field_agenda($1) as data',[fieldCrop]))).rows[0].data;
+  assert.equal((await agenda()).routine_evaluated,true);
+  const task=(await scalar('select field_rule_id from tasks where crop_id=$1 and field_rule_id=$2 and not field_obsolete',[fieldCrop,id]));
+  assert.equal(task.field_rule_id,id);
+  const replacement=await create(2);
+  await asUser(AGR,()=>db.query('select approve_field_rule($1)',[replacement]));
+  assert.equal((await imageFor(fieldOwner,replacement)).rows.length,0);
+  assert.equal((await imageFor(fieldOwner,id)).rows.length,1);
+  await asUser(fieldOwner,()=>db.query("update crops set stage='growing' where id=$1",[fieldCrop]));
+  assert.equal((await agenda()).routine_evaluated,false);
+ });
+ await runSql('202612050001_soil_management.sql');
+ await runSql('202612050002_managed_soil_methods.sql');
+ await runSql('202612060008_soil_authorizer_audit.sql');
+ await t.test('Technical permissions are audited once per change without publishing a method',async()=>{
+  const setPermission='select set_soil_authorizer($1,$2)';
+  await rejectsAs(AGR2,setPermission,[AGR2,true],'42501');
+  await rejectsAs(ADMIN,setPermission,[F1,true],'22023');
+  const before=(await db.query('select version,status from agronomic_formula_versions order by version')).rows;
+  for(const enabled of [true,true,false,false]) await asUser(ADMIN,()=>db.query(setPermission,[AGR2,enabled]));
+  const events=(await asUser(ADMIN,()=>db.query<any>(`select action,actor_id,details from audit_log
+    where entity_id=$1 and action in ('soil_technical_permission_granted','soil_technical_permission_revoked')
+    order by action`,[AGR2]))).rows;
+  assert.deepEqual(events,['granted','revoked'].map(state=>({action:`soil_technical_permission_${state}`,
+    actor_id:ADMIN,details:{capability:'principal_agronomist'}})));
+  assert.deepEqual((await db.query('select version,status from agronomic_formula_versions order by version')).rows,before);
+ });
+ await t.test('Soil samples keep stable identities, distinct dates, normalized locality and private revisions',async()=>{
+  const save=(user:string,samples:object[])=>asUser(user,()=>db.query<any>('select * from save_soil_samples($1::jsonb)',[JSON.stringify(samples)]));
+  const sample={sample_code:'QA-A',sample_type:'reference',department:'San Martín',province:'Lamas',district:'Tabalosos',sampled_on:'2026-01-01',source:'QA',source_sha256:'a'.repeat(64),source_row:'1:2'};
+  const [first,second,third]=(await save(ADMIN,[sample,{...sample,sampled_on:'2026-02-01',department:' san martin ',source_row:'1:3'},
+    {...sample,department:'Amazonas',province:null,district:null,locality:'Caterpiza',source_row:'1:4'}])).rows;
+  assert.notEqual(first.id,second.id);assert.equal(first.location_id,second.location_id);assert.notEqual(first.location_id,third.location_id);
+  assert.equal(third.latitude,null);assert.equal(third.review_status,'draft');
+  assert.equal((await save(ADMIN,[sample])).rows[0].id,first.id);
+  assert.equal((await asUser(AGR,()=>db.query('select id from soil_analyses where id=$1',[first.id]))).rows.length,0);
+  await rejectsAs(F1,'select * from save_soil_samples($1::jsonb)',[JSON.stringify([sample])],'42501');
+  await rejectsAs(AGR2,'select * from save_soil_samples($1::jsonb)',[JSON.stringify([{...sample,crop_id:fieldCrop,sample_type:'own'}])],'42501');
+  const [own]=(await save(ADMIN,[{...sample,crop_id:fieldCrop,sample_type:'own',source_row:'1:5'}])).rows;
+  assert.equal((await asUser(fieldOwner,()=>db.query('select id from soil_analyses where id=$1',[own.id]))).rows.length,0);
+  const fields=[{code:'ph',label:'pH',value:5.34,unit:'pH',table:'QA',kind:'reported'},
+    {code:'nitrogen',label:'Nitrógeno',value:null,unit:'%',table:'QA',kind:'reported'},
+    {code:'texture',label:'Clase textural',value:'Arcilla',unit:'clase',table:'QA',kind:'reported'}];
+  const validated=(await asUser(ADMIN,()=>db.query<any>("select * from review_soil_sample($1,$2,$3,'Cotejo de prueba','validate')",
+    [own.id,own.revision,JSON.stringify(fields)]))).rows[0];
+  assert.equal(validated.review_status,'validated');assert.equal(validated.validated_parameters[1].value,null);
+  assert.equal((await asUser(fieldOwner,()=>db.query('select id from soil_analyses where id=$1',[own.id]))).rows.length,1);
+  assert.equal((await asUser(F1,()=>db.query('select id from soil_analyses where id=$1',[own.id]))).rows.length,0);
+  await rejectsAs(ADMIN,"select review_soil_sample($1,$2,'[]','Sin ubicación','enable')",[own.id,validated.revision],'22023');
+  const corrected=(await save(ADMIN,[{...sample,id:own.id,revision:validated.revision,crop_id:fieldCrop,sample_type:'own',fields,reason:'Corrección de prueba'}])).rows[0];
+  assert.equal(corrected.id,own.id);assert.equal(corrected.review_status,'pending');
+  const history=await asUser(ADMIN,()=>db.query<any>('select snapshot from soil_analysis_revisions where analysis_id=$1 order by revision desc',[own.id]));
+  assert.equal(history.rows[0].snapshot.validated_parameters[0].value,5.34);
+  assert.equal((await asUser(fieldOwner,()=>db.query('select analysis_id from soil_analysis_revisions where analysis_id=$1',[own.id]))).rows.length,0);
+ });
+ await t.test('QR processing follows assignment and managed publication keeps older calculation results',async()=>{
+  const sample='d0000000-0000-4000-a000-000000000099';
+  await db.query('insert into lab_samples(id,crop_id,owner_id) values($1,$2,$3)',[sample,fieldCrop,fieldOwner]);
+  assert.equal((await asUser(ADMIN,()=>db.query('select id from lab_samples where id=$1',[sample]))).rows.length,1);
+  assert.equal((await asUser(AGR2,()=>db.query('select id from lab_samples where id=$1',[sample]))).rows.length,0);
+  await db.query('insert into assignments(crop_id,agronomist_id) values($1,$2) on conflict do nothing',[fieldCrop,AGR]);
+  const path=`laboratory/${sample}/synthetic.pdf`;
+  await asUser(AGR,()=>db.query("insert into storage.objects(bucket_id,name) values('agrocic-soil',$1)",[path]));
+  const linked=(await asUser(AGR,()=>db.query<any>('select * from link_lab_analysis($1,$2)',[sample,path]))).rows[0];
+  assert.equal(linked.crop_id,fieldCrop);assert.equal(linked.owner_id,fieldOwner);
+  await rejectsAs(AGR2,'select link_lab_analysis($1,$2)',[sample,path],'42501');
+  const managed={crop_type_id:TYPE,modality:'organic',definition:{synthetic:true},justification:'Fixtures used only in isolated PostgreSQL'};
+  const create=(actor:string,value:object)=>db.query<any>('select * from save_managed_soil_method($1,$2)',[actor,value]);
+  await assert.rejects(create(ADMIN,{...managed,version:'Test unauthorized'}),{code:'42501'});
+  const first=(await create(AGR,{...managed,version:'QA managed 1'})).rows[0];
+  await rejectsAs(AGR,'select advance_soil_method($1,$2,$3,$4,$5)',[AGR,first.id,'publish',{passed:true},'QA publication'],'42501');
+  const advance=(id:string,action:string,passed=true)=>db.query('select * from advance_soil_method($1,$2,$3,$4,$5)',[AGR,id,action,{passed},'QA validation']);
+  await assert.rejects(advance(first.id,'publish'),{code:'22023'});
+  await advance(first.id,'review');await assert.rejects(advance(first.id,'publish',false),{code:'22023'});await advance(first.id,'publish');
+  await db.query("insert into agronomic_calculations(crop_id,formula_version_id,input_snapshot,status,result) values($1,$2,'{}','calculated','{\"qa\":1}')",[fieldCrop,first.id]);
+  const second=(await create(AGR,{...managed,version:'QA managed 2',previous_version_id:first.id})).rows[0];
+  await advance(second.id,'review');await advance(second.id,'publish');
+  assert.ok((await scalar('select superseded_at from agronomic_formula_versions where id=$1',[first.id])).superseded_at);
+  assert.deepEqual((await scalar('select result from agronomic_calculations where formula_version_id=$1',[first.id])).result,{qa:1});
+  assert.equal((await asUser(fieldOwner,()=>db.query('select id from agronomic_formula_versions where id=$1',[second.id]))).rows.length,0);
  });
  }finally{await db.close();}
 });

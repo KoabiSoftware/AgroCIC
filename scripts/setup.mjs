@@ -1,5 +1,6 @@
 import { existsSync, copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { parseEnv } from 'node:util';
 import { root, readConfig, validateConfig, envLine } from './config-lib.mjs';
 
 const mainEnv = path.join(root, '.env');
@@ -14,10 +15,17 @@ if (errors.length) { errors.forEach(error => console.error(error)); process.exit
 const publicKey = config.SUPABASE_PUBLISHABLE_KEY || config.SUPABASE_ANON_KEY;
 const webUrl = config.WEB_URL || 'http://localhost:3000';
 const apiUrl = (config.API_URL || 'http://localhost:4000/v1').replace(/\/$/, '');
+const apiEnvPath = path.join(root, 'apps/api/.env');
+const existingApiEnv = existsSync(apiEnvPath) ? parseEnv(readFileSync(apiEnvPath, 'utf8')) : {};
+const existingApiKey = existingApiEnv.SUPABASE_URL === config.SUPABASE_URL
+  ? existingApiEnv.SUPABASE_SERVICE_ROLE_KEY
+  : '';
 const api = {
   SUPABASE_URL: config.SUPABASE_URL,
   SUPABASE_PUBLISHABLE_KEY: publicKey,
-  SUPABASE_SERVICE_ROLE_KEY: config.SUPABASE_SERVICE_ROLE_KEY || '',
+  SUPABASE_SERVICE_ROLE_KEY: existingApiKey || config.SUPABASE_SERVICE_ROLE_KEY || '',
+  OPENAI_API_KEY: existingApiEnv.OPENAI_API_KEY || '',
+  OPENAI_MODEL: existingApiEnv.OPENAI_MODEL || '',
   PORT: config.API_PORT || '4000',
   CORS_ORIGINS: config.CORS_ORIGINS || `${new URL(webUrl).origin},http://localhost:8080`,
   SWAGGER_ENABLED: 'true',

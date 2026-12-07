@@ -37,7 +37,7 @@ export function SetupNotice() {
           Encontrarás los pasos, las migraciones de la base de datos y la
           configuración de autenticación en el README del proyecto.
         </p>
-        <Link className="button button-lime" href="/">
+        <Link className="button button-green" href="/">
           Volver a la landing <ArrowUpRight size={17} />
         </Link>
       </div>
@@ -221,7 +221,7 @@ function AuthFormSession({ mode: initialMode }: { mode: string }) {
               </span>
             </div>
           )}
-          <form key={mode} className="form-stack" onSubmit={submit} aria-busy={busy}>
+          <form key={mode} method="post" className="form-stack" onSubmit={submit} aria-busy={busy}>
             {mode === "registro" && (
               <label className="field">
                 Nombre completo

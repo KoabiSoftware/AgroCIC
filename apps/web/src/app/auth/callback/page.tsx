@@ -28,7 +28,7 @@ export default function Callback() {
         {error ? (
           <>
             <p style={{ lineHeight: 1.8, marginBottom: 20 }}>{error}</p>
-            <Link className="button button-lime" href="/auth/ingresar">
+            <Link className="button button-green" href="/auth/ingresar">
               Volver a ingresar
             </Link>
           </>

@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { SessionBoundary } from "../src/lib/session-scope.ts";
 import {
+  ApiRequestError,
   createScopedRequester,
   SessionChangedError,
 } from "../src/lib/scoped-request.ts";
@@ -23,6 +24,15 @@ const deferred = () => {
   });
   return { promise, resolve, reject };
 };
+
+test("a parcel limit conflict preserves the server code and text", async () => {
+  const scope = new SessionBoundary().transition("A");
+  const request = createScopedRequester(scope, async () => session("A"), "https://api.example/v1", async () =>
+    new Response(JSON.stringify({ message: "Límite de parcelas alcanzado", code: "PARCEL_LIMIT_REACHED" }), { status: 409 }),
+  );
+  await assert.rejects(request("/crops"), (error) => error instanceof ApiRequestError &&
+    error.status === 409 && error.code === "PARCEL_LIMIT_REACHED" && error.message === "Límite de parcelas alcanzado");
+});
 
 test("a pending read from account A is aborted and cannot populate B after switching", async () => {
   const boundary = new SessionBoundary(),

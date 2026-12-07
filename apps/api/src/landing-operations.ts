@@ -1,0 +1,149 @@
+import { BadRequestException, Body, CanActivate, ConflictException, Controller, ExecutionContext, Get, Inject, Injectable, Param, Patch, Post, Res, ServiceUnavailableException, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import type { Response } from 'express';
+import { z } from 'zod';
+import { AuthRequest, Context, Public, Roles, SupabaseFactory } from './security';
+import { unwrap } from './domain';
+import { androidPushConfigured, announceAndroidRelease, verifiedAndroidPackage } from './android-release';
+import { storePublicImage } from './public-image';
+
+const slots=['logo','hero','map','coffee','cacao','corn','reports','farmer','cta'] as const;
+const publicReleaseFields='id,version_code,version_name,byte_size,uploaded_at,pushed_at';
+type Release={id:string;version_code:number;version_name:string;object_path:string;pushed_at:string|null;signer_sha256:string};
+type Settings={maintenance:boolean;maintenance_message:string;download_enabled:boolean;release_id:string|null;landing_url:string|null;android_version_code:number|null;android_version_name:string|null};
+const apkMime='application/vnd.android.package-archive';
+const uploads={files:1,fieldSize:4096};
+const maintenanceDefault='AgroCIC está en mantenimiento. Por favor, vuelve más tarde.';
+const landingUrl=z.url({protocol:/^https$/}).max(512).refine(value=>{const url=new URL(value);return !url.username&&!url.password;});
+const settingsInput=z.object({
+  maintenance:z.boolean().optional(),maintenance_message:z.string().trim().max(300).optional(),
+  download_enabled:z.boolean().optional(),release_id:z.uuid().optional(),landing_url:landingUrl.nullable().optional(),
+}).strict();
+const imageInput=z.object({resource_id:z.uuid().optional(),reset:z.literal(true).optional()}).strict();
+
+@Injectable()
+export class MaintenanceGuard implements CanActivate {
+  async canActivate(context:ExecutionContext) {
+    const request=context.switchToHttp().getRequest<AuthRequest>();
+    if(!request.role||request.role==='admin'||(request.method==='GET'&&request.path==='/v1/me'))return true;
+    const {data}=await request.db.from('landing_settings').select('maintenance,maintenance_message').eq('id',true).maybeSingle();
+    if(data?.maintenance)throw new ServiceUnavailableException({code:'PLATFORM_MAINTENANCE',message:data.maintenance_message});
+    return true;
+  }
+}
+
+@Controller('platform')
+export class PublicPlatformController {
+  constructor(@Inject(SupabaseFactory) private readonly factory:SupabaseFactory) {}
+
+  @Public() @Get('android/download')
+  async download(@Res() response:Response) {
+    response.set('Cache-Control','no-store');
+    const config=unwrap<Settings>(await this.factory.client().from('landing_settings').select('*').eq('id',true).single());
+    if(!config.download_enabled||!config.release_id)return response.status(404).json({message:'La descarga de Android no está habilitada.'});
+    const db=this.factory.admin();
+    const release=unwrap<Release>(await db.from('android_releases').select('*').eq('id',config.release_id).single());
+    const {data,error}=await db.storage.from('agrocic-apk').createSignedUrl(release.object_path,180,{download:`AgroCIC-Android-${release.version_code}.apk`});
+    if(error||!data)throw new ServiceUnavailableException('La descarga no está disponible en este momento.');
+    return response.redirect(302,data.signedUrl);
+  }
+}
+
+@Roles('admin') @Controller('admin/platform')
+export class PlatformAdminController {
+  constructor(@Inject(SupabaseFactory) private readonly factory:SupabaseFactory) {}
+
+  @Get() async read(@Context() ctx:AuthRequest) {
+    const [settings,releases]=await Promise.all([
+      ctx.db.from('landing_settings').select('*').eq('id',true).single(),
+      ctx.db.from('android_releases').select(publicReleaseFields).order('version_code',{ascending:false}),
+    ]);
+    return {settings:unwrap(settings),releases:unwrap(releases),push_configured:androidPushConfigured()};
+  }
+
+  @Patch() async edit(@Body() body:unknown) {
+    const parsed=settingsInput.safeParse(body);
+    if(!parsed.success)throw new BadRequestException('Revisa los ajustes y usa una dirección HTTPS para la portada.');
+    const patch=parsed.data;
+    if(!Object.keys(patch).length)throw new BadRequestException('Selecciona un ajuste para guardar.');
+    if(patch.maintenance_message==='')patch.maintenance_message=maintenanceDefault;
+    const db=this.factory.admin();
+    const old=unwrap<Settings>(await db.from('landing_settings').select('*').eq('id',true).single());
+    const next={...old,...patch};
+    if(next.download_enabled&&(!next.landing_url||!next.release_id))
+      throw new BadRequestException('Selecciona un APK verificado e indica la URL pública de la portada antes de habilitar la descarga.');
+    const saved=await db.from('landing_settings').update(patch).eq('id',true).select('*').single();
+    if(saved.error?.code==='23514'||saved.error?.code==='P0002'||saved.error?.code==='23503')
+      throw new ConflictException('El APK seleccionado debe existir y su código de versión no puede ser inferior al publicado.');
+    const settings=unwrap<Settings>(saved);
+    const nowPublic=settings.download_enabled&&(!old.download_enabled||settings.release_id!==old.release_id);
+    return {settings,push:nowPublic?await this.pushCurrent(settings):'unchanged'};
+  }
+
+  @Post('android/push') async push() {
+    const db=this.factory.admin();
+    const settings=unwrap<Settings>(await db.from('landing_settings').select('*').eq('id',true).single());
+    return {push:await this.pushCurrent(settings)};
+  }
+
+  private async pushCurrent(settings:Settings) {
+    if(!settings.download_enabled||!settings.release_id||!settings.landing_url)return 'disabled';
+    if(!androidPushConfigured())return 'not_configured';
+    const db=this.factory.admin();
+    const release=unwrap<Release>(await db.from('android_releases').select('*').eq('id',settings.release_id).single());
+    if(release.pushed_at)return 'already_sent';
+    const claim=new Date().toISOString();
+    const expired=new Date(Date.now()-120000).toISOString();
+    const claimed=unwrap(await db.from('android_releases').update({push_claimed_at:claim}).eq('id',release.id).is('pushed_at',null)
+      .or(`push_claimed_at.is.null,push_claimed_at.lt.${expired}`).select('id').maybeSingle());
+    if(!claimed)return 'sending';
+    try {
+      if(!await announceAndroidRelease(settings.landing_url,release.version_code,release.version_name))throw Error('Firebase sin configurar.');
+      unwrap(await db.from('android_releases').update({pushed_at:new Date().toISOString(),push_claimed_at:null}).eq('id',release.id).eq('push_claimed_at',claim));
+      return 'sent';
+    } catch {
+      await db.from('android_releases').update({push_claimed_at:null}).eq('id',release.id).eq('push_claimed_at',claim);
+      return 'failed';
+    }
+  }
+
+  @Patch('images/:slot') async image(@Context() ctx:AuthRequest,@Param('slot') slot:typeof slots[number],@Body() body:unknown) {
+    if(!slots.includes(slot))throw new BadRequestException('Esta imagen no pertenece a la portada.');
+    const parsed=imageInput.safeParse(body);
+    if(!parsed.success||!!parsed.data.reset===!!parsed.data.resource_id)throw new BadRequestException('Selecciona un recurso o restaura la imagen original.');
+    const resource=parsed.data.resource_id
+      ? unwrap<{url:string}>(await ctx.db.from('course_resources').select('url').eq('id',parsed.data.resource_id).single()) : null;
+    return unwrap(await this.factory.admin().rpc('set_landing_image',{p_slot:slot,p_url:resource?.url??null}));
+  }
+
+  @Post('images/:slot')
+  @UseInterceptors(FileInterceptor('file',{limits:{...uploads,fileSize:8*1024*1024}}))
+  async uploadImage(@Param('slot') slot:typeof slots[number],@UploadedFile() file?:Express.Multer.File) {
+    if(!slots.includes(slot)||!file?.buffer.length)throw new BadRequestException('Selecciona una imagen de la portada.');
+    const db=this.factory.admin();
+    const image=await storePublicImage(db,slot,file);
+    const result=await db.rpc('set_landing_image',{p_slot:slot,p_url:image.url});
+    if(result.error)await image.remove();
+    return unwrap(result);
+  }
+
+  @Post('android')
+  @UseInterceptors(FileInterceptor('file',{limits:{...uploads,fileSize:50000000}}))
+  async uploadApk(@UploadedFile() file?:Express.Multer.File) {
+    if(!file?.buffer.length||!/\.apk$/i.test(file.originalname))throw new BadRequestException('Selecciona un archivo APK compilado.');
+    const release=await verifiedAndroidPackage(file.buffer);
+    const db=this.factory.admin();
+    const current=unwrap<Release|null>(await db.from('android_releases').select('*').order('version_code',{ascending:false}).limit(1).maybeSingle());
+    const expected=process.env.ANDROID_SIGNER_SHA256?.replaceAll(':','').trim().toLowerCase()||current?.signer_sha256;
+    if(!expected)throw new ServiceUnavailableException('Configura ANDROID_SIGNER_SHA256 con el certificado de la app ya instalada antes de subir el primer APK.');
+    if(expected!==release.signer_sha256|| (current && current.signer_sha256!==release.signer_sha256))
+      throw new BadRequestException('La firma difiere de la versión de AgroCIC que deben actualizar los usuarios.');
+    if(current&&current.version_code>=release.version_code)throw new ConflictException('Compila el APK con un código de versión mayor al último cargado.');
+    const path=`${release.version_code}/${release.sha256}.apk`;
+    const bucket=db.storage.from('agrocic-apk');
+    if((await bucket.upload(path,file.buffer,{contentType:apkMime})).error)throw new ServiceUnavailableException('No se guardó el APK. Comprueba el tamaño permitido por Storage.');
+    const result=await db.from('android_releases').insert({...release,object_path:path}).select(publicReleaseFields).single();
+    if(result.error)await bucket.remove([path]);
+    return unwrap(result);
+  }
+}

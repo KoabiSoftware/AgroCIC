@@ -1,0 +1,121 @@
+import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, Inject, Param, ParseUUIDPipe, Post, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength } from 'class-validator';
+import sharp from 'sharp';
+import { DomainService, unwrap } from './domain';
+import { AuthRequest, Context, Roles } from './security';
+import { limaDate } from './field-assistant';
+import { SoilParcelService } from './soil-parcel';
+
+const uuid=new ParseUUIDPipe();
+const keys=/^[a-z0-9-]{2,80}$/;
+class FieldRuleDraft {
+  @Matches(keys) rule_key:string;
+  @IsInt() @Min(1) @Max(1000000) version:number;
+  @IsIn(['nursery','growing','productive','harvest']) stage:string;
+  @IsIn(['transplant','preflower','fertilization','observation','plan_calculated']) event:string;
+  @IsOptional() @IsUUID() method_version_id?:string;
+  @IsOptional() @IsIn(['spots','yellowing','insects','low_vigor','other']) symptom?:string;
+  @IsOptional() @IsIn(['organic','chemical']) mode?:string;
+  @IsInt() @Min(0) @Max(730) offset_days:number;
+  @IsOptional() @Matches(/^(?:[01]\d|2[0-3]):[0-5]\d$/) work_time?:string;
+  @IsString() @MinLength(1) @MaxLength(160) title:string;
+  @IsIn(['observation','fertilization','maintenance','harvest','other']) category:string;
+  @IsString() @MinLength(1) @MaxLength(3000) explanation:string;
+  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(20) @IsString({each:true}) @MinLength(1,{each:true}) @MaxLength(800,{each:true}) steps:string[];
+  @IsOptional() @IsString() @MaxLength(1000) tip?:string;
+  @IsOptional() @Matches(keys) requires_rule_key?:string;
+  @IsOptional() @IsBoolean() review_only?:boolean;
+}
+
+@Controller()
+export class FieldAgendaController {
+  constructor(@Inject(DomainService) private readonly domain:DomainService,
+    @Inject(SoilParcelService) private readonly soil:SoilParcelService) {}
+
+  @Get('crops/:id/agenda') async agenda(@Context() ctx:AuthRequest,@Param('id',uuid) id:string) {
+    const crop=await this.domain.crop(ctx,id);
+    const evaluation=crop.owner_id===ctx.user.id && !crop.archived_at
+      ? unwrap<any>(await ctx.db.rpc('evaluate_field_agenda',{p_crop_id:id})) : {missing:[],review_count:0,routine_evaluated:false};
+    const tasks=unwrap<any[]>(await ctx.db.from('tasks').select('*,rule:field_rules(*)').eq('crop_id',id).eq('field_obsolete',false).order('due_at',{nullsFirst:false}).limit(500));
+    const today=limaDate();
+    const result=tasks.map(task=>{
+      if(!task.rule || !['pending','partial'].includes(task.status)) return task;
+      const day=limaDate(new Date(task.due_at));
+      const required=task.rule.requires_rule_key;
+      const completed=!required || tasks.some(entry=>entry.rule?.rule_key===required && entry.rule.stage===task.rule.stage && entry.status==='completed' && entry.due_at<=task.due_at);
+      const blocked=day>today ? `Disponible desde el ${day}` : completed ? null : 'Primero completa la labor anterior';
+      return {...task,blocked_reason:blocked,scheduled_day:day,
+        ...(task.rule.event==='plan_calculated' ? {plan_calculation_id:task.field_event_key} : {})};
+    });
+    return {...evaluation,stage:crop.stage,tasks:result,calculation:await this.soil.runs(ctx,id)};
+  }
+
+  @Get('me/task-reminders') async reminders(@Context() ctx:AuthRequest) {
+    const owned=unwrap<Array<{id:string}>>(await ctx.db.from('crops').select('id').eq('owner_id',ctx.user.id).is('archived_at',null).limit(500));
+    for(const crop of owned) unwrap(await ctx.db.rpc('evaluate_field_agenda',{p_crop_id:crop.id}));
+    return unwrap(await ctx.db.from('tasks').select('id,crop_id,title,due_at,crop:crops!inner(archived_at)')
+      .eq('owner_id',ctx.user.id).eq('status','pending').eq('field_obsolete',false).is('crop.archived_at',null)
+      .gte('due_at',`${limaDate()}T00:00:00-05:00`).order('due_at').limit(100));
+  }
+
+  @Roles('agronomist','admin') @Get('agronomy/field-reviews') async reviewCases(@Context() ctx:AuthRequest) {
+    return unwrap(await ctx.db.from('field_review_cases').select('*,rule:field_rules(title,version),crop:crops(id,name),report:reports(id,title,observed_at)').order('created_at',{ascending:false}).limit(100));
+  }
+
+  @Roles('agronomist','admin') @Get('agronomy/field-reviews/:id') async reviewContext(@Context() ctx:AuthRequest,@Param('id',uuid) id:string) {
+    const item=unwrap<{crop_id:string;source_report_id:string|null;reason:string}>(await ctx.db.from('field_review_cases').select('crop_id,source_report_id,reason').eq('id',id).single());
+    const [reports,application]=await Promise.all([
+      ctx.db.from('reports').select('id,title,observed_at,notes,photo_paths,report_photos(path)').eq('crop_id',item.crop_id).order('observed_at',{ascending:false}).limit(5),
+      ctx.db.from('activities').select('title,performed_at,status,details').eq('crop_id',item.crop_id).eq('category','fertilization').neq('status','skipped').order('performed_at',{ascending:false}).limit(1).maybeSingle(),
+    ]);
+    const recent=unwrap<any[]>(reports).map(({report_photos,...row})=>({...row,photo_paths:[...new Set([...(row.photo_paths??[]),...(report_photos??[]).map((photo:{path:string})=>photo.path)])]}));
+    const source=item.source_report_id && !recent.some(row=>row.id===item.source_report_id) ? await this.domain.report(ctx,item.source_report_id) : null;
+    return {reason:item.reason,reports:source ? [source,...recent] : recent,application:unwrap(application)};
+  }
+
+  private async principal(ctx:AuthRequest) {
+    if (ctx.role!=='agronomist' || !unwrap(await ctx.db.from('mvp_staff_permissions').select('capability').eq('user_id',ctx.user.id).eq('capability','principal_agronomist').maybeSingle())) {
+      throw new ForbiddenException('Sólo el agrónomo principal puede gestionar estas reglas.');
+    }
+  }
+  @Get('field-rules') async rules(@Context() ctx:AuthRequest) {
+    await this.principal(ctx);
+    return unwrap(await ctx.db.from('field_rules').select('*,illustration:field_rule_illustrations(alt_text)').order('rule_key').order('version',{ascending:false}));
+  }
+  @Post('field-rules') async draft(@Context() ctx:AuthRequest,@Body() body:FieldRuleDraft) {
+    await this.principal(ctx);
+    return unwrap(await ctx.db.from('field_rules').insert(body).select('*').single());
+  }
+  @Post('field-rules/:id/approve') @HttpCode(200) async approve(@Context() ctx:AuthRequest,@Param('id',uuid)id:string) {
+    await this.principal(ctx);
+    return unwrap(await ctx.db.rpc('approve_field_rule',{p_rule_id:id}));
+  }
+
+  @Get('field-rules/:id/guide') async guide(@Context() ctx:AuthRequest,@Param('id',uuid) id:string) {
+    return unwrap(await ctx.db.from('field_rules')
+      .select('id,version,title,explanation,steps,tip,work_time,approved_at,illustration:field_rule_illustrations(webp_base64,alt_text)')
+      .eq('id',id).single());
+  }
+
+  @Post('field-rules/:id/illustration') @HttpCode(200)
+  @UseInterceptors(FileInterceptor('file',{limits:{fileSize:2*1024*1024,files:1,fields:1}}))
+  async illustration(@Context() ctx:AuthRequest,@Param('id',uuid) id:string,
+    @UploadedFile() file:Express.Multer.File|undefined,@Body('alt_text') altText:unknown) {
+    await this.principal(ctx);
+    if(!file || file.mimetype!=='image/webp' || typeof altText!=='string' || !altText.trim() || altText.trim().length>180) {
+      throw new BadRequestException('Adjunta una imagen WebP y una descripción de hasta 180 caracteres.');
+    }
+    let image:Buffer;
+    try {
+      const decoder=sharp(file.buffer,{limitInputPixels:8_000_000});
+      if((await decoder.metadata()).format!=='webp') throw new Error('Expected WebP');
+      image=await decoder.resize({width:1024,height:768,fit:'inside',withoutEnlargement:true}).webp({quality:76}).toBuffer();
+    } catch {
+      throw new BadRequestException('No se pudo leer la ilustración WebP.');
+    }
+    if(image.length>196608) throw new BadRequestException('Reduce el tamaño de la ilustración WebP.');
+    unwrap(await ctx.db.rpc('save_field_rule_illustration',{p_rule_id:id,p_webp_base64:image.toString('base64'),p_alt_text:altText.trim()}));
+    return {saved:true};
+  }
+}

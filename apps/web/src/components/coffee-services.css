@@ -1,0 +1,10 @@
+.coffee-services { display: grid; gap: 1rem; margin-block: 1rem; min-width: 0; }
+.coffee-services nav { display:flex; flex-wrap:wrap; gap:.5rem; }
+.coffee-services button { border:1px solid currentColor; border-radius:.75rem; padding:.45rem .75rem; width:fit-content; max-width:100%; }
+.coffee-services button[aria-pressed="true"] { background:var(--brand-action); color:white; }
+.coffee-services form { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr)); align-items:end; gap:.75rem; }
+.coffee-services label { display:grid; gap:.3rem; min-width:0; }
+.coffee-services input,.coffee-services select,.coffee-services textarea { width:100%; min-width:0; padding:.45rem; border:1px solid #8888; border-radius:.45rem; }
+.coffee-services pre { white-space:pre-wrap; overflow-wrap:anywhere; }
+.coffee-services article,.coffee-services details { border-block-start:1px solid #8885; padding-block:.6rem; }
+.coffee-services img { max-width:min(100%,24rem); }

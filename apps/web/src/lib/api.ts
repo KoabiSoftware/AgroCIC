@@ -2,9 +2,7 @@ import { supabase } from "./supabase";
 import type { SessionScope } from "./session-scope";
 import { createScopedRequester } from "./scoped-request";
 
-export const API_URL = (
-  process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000/v1"
-).replace(/\/$/, "");
+export const API_URL = "/agrocic-api";
 
 export function createApiClient(scope: SessionScope) {
   const api = createScopedRequester(

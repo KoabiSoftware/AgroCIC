@@ -15,6 +15,18 @@ export class SessionChangedError extends Error {
   }
 }
 
+export class ApiRequestError extends Error {
+  readonly status: number;
+  readonly code?: string;
+
+  constructor(message: string, status: number, code?: string) {
+    super(message);
+    this.name = "ApiRequestError";
+    this.status = status;
+    this.code = code;
+  }
+}
+
 /** Never replace a request's identity with whichever account happens to be active later. */
 export function createScopedRequester(
   scope: SessionScope,
@@ -61,16 +73,18 @@ export function createScopedRequester(
           .json()
           .catch(() => ({ message: "No se pudo completar la solicitud." }));
         assertCurrent();
-        throw new Error(
+        throw new ApiRequestError(
           Array.isArray(failure.message)
             ? failure.message.join(". ")
             : failure.message || "No se pudo completar la solicitud.",
+          response.status,
+          typeof failure.code === "string" ? failure.code : undefined,
         );
       }
       const result =
         response.status === 204
           ? undefined
-          : response.headers.get("content-type")?.includes("text/csv")
+          : /text\/csv|spreadsheetml\.sheet/.test(response.headers.get("content-type") ?? "")
             ? await response.blob()
             : await response.json();
       assertCurrent();

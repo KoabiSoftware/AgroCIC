@@ -3,6 +3,27 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:agrocic_mobile/core/api.dart';
 
 void main() {
+  test('the parcel limit dialog is triggered only by known conflict codes', () {
+    final request = RequestOptions(path: '/crops');
+    DioException failure(int status, String code) => DioException(
+      requestOptions: request,
+      response: Response(
+        requestOptions: request,
+        statusCode: status,
+        data: {'code': code},
+      ),
+    );
+    expect(
+      parcelLimitCode(failure(409, 'PARCEL_LIMIT_REACHED')),
+      'PARCEL_LIMIT_REACHED',
+    );
+    expect(
+      parcelLimitCode(failure(409, 'PARCEL_LIMIT_PENDING')),
+      'PARCEL_LIMIT_PENDING',
+    );
+    expect(parcelLimitCode(failure(409, 'MESSAGE_LIMIT_PENDING')), isNull);
+    expect(parcelLimitCode(failure(503, 'PARCEL_LIMIT_REACHED')), isNull);
+  });
   test('profile configuration errors preserve the server explanation', () {
     final request = RequestOptions(path: '/me');
     final failure = DioException(

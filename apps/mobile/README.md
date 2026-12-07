@@ -1,10 +1,10 @@
 # AgroCIC móvil
 
-Aplicación Flutter/Dart para el agricultor. Interfaz oscura con verde lima y naranja, fotografías WebP locales y servicios conectados a la API NestJS y Supabase Auth. Android, iOS y web tienen proyectos de plataforma incluidos.
+Aplicación Flutter/Dart para el agricultor. Interfaz clara con acciones verde lima, estados cálidos, fotografías WebP locales y servicios conectados a la API NestJS y Supabase Auth. Android, iOS y web tienen proyectos de plataforma incluidos.
 
 ## Ejecutar
 
-Requisitos: Flutter estable compatible con Dart >=3.7 y <4, Android Studio/SDK para Android, Xcode en macOS para iOS. La entrega se preparó con Flutter 3.47.9 / Dart 3.13.7.
+Requisitos: Flutter estable a partir de 3.47 con Dart 3.13 o compatible con el archivo de dependencias, Android Studio/SDK para Android y Xcode en macOS para iOS. La entrega se preparó con Flutter 3.47.9 / Dart 3.13.7.
 
 1. Desde la raíz del monorepo, ejecuta la configuración indicada en el README principal (`npm run setup`), configura Supabase y arranca la API.
 2. Comprueba `apps/mobile/config/local.json`. También puedes copiar manualmente `config/local.example.json`.
@@ -39,6 +39,8 @@ Compila Dart en **release/AOT para ARM64** y firma con el certificado de desarro
 
 Salida: `apps/mobile/build/app/outputs/flutter-apk/app-release.apk`. Para instalar sobre la app existente, usa `adb install -r` y acepta la autorización del teléfono si aparece. Si el fabricante bloquea instalación USB, copia el APK a Descargas y ábrelo manualmente; no desinstales la app para actualizarla.
 
+El **APK ya probado** se conserva aparte de esa carpeta de compilación. Contiene `http://127.0.0.1:4001/v1` como URL de API y usa `adb reverse tcp:4001 tcp:4002` para llegar a la API de Windows. El túnel puede requerir restablecerse tras una desconexión o al cambiar el puerto de depuración inalámbrica. Consulta la [guía de demostración](../../docs/DEMO.md) para la ubicación del APK y los comandos de la ronda cerrada.
+
 ## Variables públicas
 
 | Variable | Uso |
@@ -54,14 +56,14 @@ Registra el deep link anterior y el origen web de desarrollo en Supabase Auth �
 
 - Bienvenida, inicio de sesión, registro con confirmación de correo, recuperación y actualización de contraseña.
 - Alta de cultivo en tres pasos: especie, datos de la parcela, ubicación opcional. GPS a petición del usuario con búsqueda visible, movimiento animado del mapa, marcador pulsante, precisión aproximada y actualizaciones mientras esa pantalla está en primer plano. La edición manual o un toque en el mapa detienen el seguimiento para no sobrescribir el punto elegido. Mapa OpenStreetMap con atribución; no mide el área de la parcela ni solicita ubicación en segundo plano.
-- Múltiples cultivos independientes, selector expandido/compacto, edición de ficha/fotografía y archivo de cultivos.
+- Selector de parcela, edición de ficha/fotografía y archivo. Las nuevas altas son de café y la cuenta gratuita permite una parcela activa.
 - Inicio con datos pendientes, acciones de observación, labores, ficha e historial. Los datos incompletos no se presentan como enfermedad ni como precisión.
 - Estado de parcela y cultivo, incidencia o visita sin novedades, cámara/galería, revisión previa, guardado, orientación basada en reglas, solicitud de revisión, seguimiento y respuesta profesional.
-- Agenda, creación de tareas, plan de fertilización en borrador, archivo de suelo PDF/imagen, solicitud y respuesta de revisión, guía de preparación y registro explícito de labor completa/parcial/no realizada.
+- Agenda, solicitudes de cálculo pendientes, historial de planes, análisis de suelo privados, soporte con mensajes, producción, gastos y registro explícito de aplicación completa, parcial o no realizada.
 - Historial y exportación CSV, datos climáticos de la ubicación consultados a través de la API.
 - Desafíos opcionales, puntos e insignias derivados de registros reales.
 - Perfil, fotografía privada, preferencias, notificaciones en la aplicación, sincronización, cierre de sesión y eliminación de cuenta confirmada.
-- Capacitaciones publicadas, lecciones y avance persistente de aprendizaje. Un avance de lectura nunca marca como realizada una labor de campo.
+- Biblioteca técnica descargable y capacitaciones con avance persistente. Un avance de lectura nunca marca como realizada una labor de campo.
 
 Las vistas de cámara se apoyan en la cámara nativa; los estados vacío/carga/error y las variantes expandida/compacta forman parte de los flujos, no de imágenes estáticas. No hay modo de datos ficticios ni botones que simulen guardar.
 
@@ -71,7 +73,7 @@ Las vistas de cámara se apoyan en la cámara nativa; los estados vacío/carga/e
 
 La cola y una caché del inicio se guardan por usuario en este dispositivo. El total serializado de la cola se limita a 8 MiB en móvil y 2 MiB en web; si se alcanza el límite o el almacenamiento rechaza la escritura, se muestra un error y no se confirma un guardado local. No se guardan contraseñas ni tokens manualmente; la sesión la administra el SDK de Supabase. Los errores 4xx se muestran como errores y no se presentan como un guardado sin conexión. Las fotografías/observaciones en la cola no tienen cifrado adicional de aplicación: utiliza el bloqueo y protección del dispositivo.
 
-Al volver al primer plano se intenta sincronizar la cola. También hay un botón manual. No se promete ejecución en segundo plano cuando el sistema cierra la app. Si el usuario cierra sesión con registros pendientes, se advierte que esos datos locales se eliminarán. La cola nunca se envía con la identidad de otra cuenta.
+La cola se reintenta mientras la app está abierta y al volver al primer plano. Los planes históricos y las guías, incluidas sus ilustraciones, se pueden guardar para consulta local. También hay un botón manual. No se promete ejecución en segundo plano cuando el sistema cierra la app. Si el usuario cierra sesión con registros pendientes, se advierte que esos datos locales se eliminarán. La cola nunca se envía con la identidad de otra cuenta.
 
 ## Arquitectura
 

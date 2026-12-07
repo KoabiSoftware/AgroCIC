@@ -39,3 +39,32 @@ test('Failed media metadata insert cleans up the unreferenced Storage object',as
  await assert.rejects(new DomainService({}).upload(ctx,{buffer:source,mimetype:'image/png'}));
  assert.equal(removed.length,1);assert.ok(removed[0].endsWith('.webp'));
 });
+
+test('Report photo uploads use insert-only permissions and tolerate a concurrent retry',async()=>{
+ const source=await sharp({create:{width:16,height:16,channels:3,background:'#6a8e37'}}).png().toBuffer();
+ const owner='aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa';
+ const photoId='bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb';
+ const path=`${owner}/${photoId}.webp`;
+ let uploads=0;
+ let inserts=0;
+ const ctx={user:{id:owner},db:{
+  storage:{from:()=>({
+   upload:async(storedPath:string)=>{
+    assert.equal(storedPath,path);
+    return {error:++uploads===1 ? null : {statusCode:'409'}};
+   },
+  })},
+  from:(table:string)=>{
+   assert.equal(table,'media_files');
+   return {insert:async(row:{path:string})=>{
+    assert.equal(row.path,path);
+    return {error:++inserts===1 ? null : {code:'23505',message:'duplicate path'}};
+   }};
+  },
+ }};
+ const service=new DomainService({});
+ const file={buffer:source,mimetype:'image/png'};
+ assert.deepEqual(await service.upload(ctx,file,undefined,photoId),{path});
+ assert.deepEqual(await service.upload(ctx,file,undefined,photoId),{path});
+ assert.equal(inserts,2);
+});

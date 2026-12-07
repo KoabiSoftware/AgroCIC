@@ -1,12 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:uuid/uuid.dart';
 
 import '../core/app_state.dart';
+import '../core/api.dart';
 import '../core/models.dart';
 import '../core/theme.dart';
+import '../core/task_reminders.dart';
 import '../widgets/ui.dart';
 import 'crops.dart';
 import 'profile.dart';
+import 'parcel_services.dart';
 import 'progress.dart';
 import 'reports.dart';
 import 'work.dart';
@@ -23,10 +27,13 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    TaskReminders.instance.deepLink.addListener(openReminder);
+    WidgetsBinding.instance.addPostFrameCallback((_) => openReminder());
   }
 
   @override
   void dispose() {
+    TaskReminders.instance.deepLink.removeListener(openReminder);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -36,6 +43,44 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     if (value == AppLifecycleState.resumed && mounted) {
       final state = context.read<AppState>();
       if (state.queue.count > 0) state.sync();
+      state.refreshTaskReminders();
+    }
+  }
+
+  Future<void> openReminder() async {
+    if (!mounted) return;
+    final link = TaskReminders.instance.deepLink.value;
+    if (link == null) return;
+    TaskReminders.instance.deepLink.value = null;
+    final app = context.read<AppState>();
+    final user = app.userId;
+    if (user != link['user_id'] ||
+        !app.crops.any((crop) => crop['id'] == link['crop_id'])) {
+      return;
+    }
+    final cropId = stringOf(link['crop_id']);
+    try {
+      final agenda = asJson(await app.downloaded('/crops/$cropId/agenda'));
+      final task =
+          asList(
+            agenda['tasks'],
+          ).where((task) => task['id'] == link['task_id']).firstOrNull;
+      if (!mounted || app.userId != user) return;
+      if (task == null) {
+        showMessage(
+          context,
+          'Consulta la agenda para ver las labores vigentes.',
+        );
+        return;
+      }
+      await app.selectCrop(cropId);
+      if (mounted && app.userId == user) {
+        await pushPage(context, TaskDetailPage(task: task));
+      }
+    } catch (failure) {
+      if (mounted && app.userId == user) {
+        showMessage(context, errorMessage(failure));
+      }
     }
   }
 
@@ -53,10 +98,10 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                 shrinkWrap: true,
                 padding: const EdgeInsets.all(24),
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.manage_accounts_outlined,
                     size: 56,
-                    color: AgroColors.lime,
+                    color: context.agroColors.accent,
                   ),
                   const SizedBox(height: 22),
                   Text(
@@ -67,9 +112,9 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                   gap,
                   ErrorPanel(state.error!),
                   gap,
-                  const Text(
+                  Text(
                     'No necesitas crear otra cuenta. Si falta el perfil o la base de datos, el administrador debe completar la instalación de AgroCIC.',
-                    style: TextStyle(color: AgroColors.muted),
+                    style: TextStyle(color: context.agroColors.muted),
                   ),
                   const SizedBox(height: 24),
                   PrimaryButton(
@@ -85,7 +130,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                             context,
                             title: 'Registros pendientes',
                             message:
-                                'Cerrar sesión elimina los registros locales que aún no se han sincronizado. ¿Quieres continuar?',
+                                'Los registros pendientes se conservan para cuando vuelvas a iniciar sesión con esta cuenta.',
                           )) {
                         return;
                       }
@@ -102,23 +147,28 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     }
     return Scaffold(
       appBar: AppBar(
-        title: const Brand(small: true),
+        title: const Text(
+          'AgroCIC',
+          style: TextStyle(fontWeight: FontWeight.w800),
+        ),
         actions: [
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 12),
             child: TextButton.icon(
               onPressed: () => setState(() => tab = 2),
-              icon: const Icon(
+              icon: Icon(
                 Icons.eco_outlined,
                 size: 18,
-                color: AgroColors.orange,
+                color: context.agroColors.orange,
               ),
               label: Text(
                 '${state.progress['points'] ?? 0} pts',
-                style: const TextStyle(color: AgroColors.orange),
+                style: TextStyle(color: context.agroColors.orange),
               ),
               style: TextButton.styleFrom(
-                backgroundColor: AgroColors.orange.withValues(alpha: .14),
+                backgroundColor: context.agroColors.orange.withValues(
+                  alpha: .14,
+                ),
                 shape: const StadiumBorder(),
                 padding: const EdgeInsets.symmetric(horizontal: 14),
               ),
@@ -150,8 +200,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
           tab == 0 && state.crop != null
               ? FloatingActionButton(
                 tooltip: 'Reportar con foto',
-                backgroundColor: AgroColors.orange,
-                foregroundColor: AgroColors.background,
+                backgroundColor: context.agroColors.orange,
+                foregroundColor: Theme.of(context).colorScheme.onSecondary,
                 onPressed:
                     () => pushPage(
                       context,
@@ -160,31 +210,46 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                 child: const Icon(Icons.photo_camera_outlined, size: 28),
               )
               : null,
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: tab,
-        onDestinationSelected: (index) => setState(() => tab = index),
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.home_outlined),
-            selectedIcon: Icon(Icons.home_rounded),
-            label: 'Inicio',
+      bottomNavigationBar: SafeArea(
+        minimum: const EdgeInsets.fromLTRB(14, 0, 14, 10),
+        child: Center(
+          heightFactor: 1,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 640),
+            child: Material(
+              borderRadius: BorderRadius.circular(26),
+              clipBehavior: Clip.antiAlias,
+              elevation: 3,
+              color: context.agroColors.surface,
+              child: NavigationBar(
+                selectedIndex: tab,
+                onDestinationSelected: (index) => setState(() => tab = index),
+                destinations: const [
+                  NavigationDestination(
+                    icon: Icon(Icons.home_outlined),
+                    selectedIcon: Icon(Icons.home_rounded),
+                    label: 'Inicio',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.event_note_outlined),
+                    selectedIcon: Icon(Icons.event_note),
+                    label: 'Aplicar',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.insights_outlined),
+                    selectedIcon: Icon(Icons.insights),
+                    label: 'Progreso',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.person_outline),
+                    selectedIcon: Icon(Icons.person),
+                    label: 'Perfil',
+                  ),
+                ],
+              ),
+            ),
           ),
-          NavigationDestination(
-            icon: Icon(Icons.event_note_outlined),
-            selectedIcon: Icon(Icons.event_note),
-            label: 'Aplicar',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.insights_outlined),
-            selectedIcon: Icon(Icons.insights),
-            label: 'Progreso',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.person_outline),
-            selectedIcon: Icon(Icons.person),
-            label: 'Perfil',
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -197,6 +262,41 @@ class HomeTab extends StatefulWidget {
 }
 
 class _HomeTabState extends State<HomeTab> {
+  bool savingVisit = false;
+
+  Future<void> saveVisit(Json crop) async {
+    if (savingVisit) return;
+    setState(() => savingVisit = true);
+    final app = context.read<AppState>();
+    final cropId = crop['id'] as String;
+    try {
+      final record = await app.queue.save(
+        path: '/crops/$cropId/reports',
+        cropId: cropId,
+        body: {
+          'id': const Uuid().v4(),
+          'kind': 'visit',
+          'title': 'Visita sin novedades',
+          'observed_at': DateTime.now().toUtc().toIso8601String(),
+          'details': {'no_new_changes_observed': true},
+        },
+      );
+      if (!record.queued) await app.refresh();
+      if (mounted) {
+        showMessage(
+          context,
+          record.queued
+              ? 'Visita guardada en este dispositivo.'
+              : 'Visita sin novedades registrada.',
+        );
+      }
+    } catch (error) {
+      if (mounted) showMessage(context, errorMessage(error));
+    } finally {
+      if (mounted) setState(() => savingVisit = false);
+    }
+  }
+
   bool expanded = true;
   @override
   Widget build(BuildContext context) {
@@ -226,9 +326,9 @@ class _HomeTabState extends State<HomeTab> {
               style: Theme.of(context).textTheme.headlineLarge,
             ),
             gap,
-            const Text(
+            Text(
               'Crea tu primer cultivo. Cada parcela tendrá sus propias observaciones, tareas e historial.',
-              style: TextStyle(color: AgroColors.muted, fontSize: 16),
+              style: TextStyle(color: context.agroColors.muted, fontSize: 16),
             ),
             const SizedBox(height: 28),
             PrimaryButton(
@@ -258,21 +358,26 @@ class _HomeTabState extends State<HomeTab> {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(18, 8, 18, 100),
         children: [
+          Text(
+            'Tu campo, al día',
+            style: Theme.of(context).textTheme.headlineMedium,
+          ),
+          smallGap,
           if (expanded) ...[
             Row(
               children: [
                 Expanded(
                   child: Text(
-                    'Mis cultivos',
+                    'Mis parcelas',
                     style: Theme.of(context).textTheme.titleLarge,
                   ),
                 ),
                 IconButton(
-                  tooltip: 'Contraer cultivos',
+                  tooltip: 'Contraer parcelas',
                   onPressed: () => setState(() => expanded = false),
-                  icon: const Icon(
+                  icon: Icon(
                     Icons.keyboard_arrow_up,
-                    color: AgroColors.lime,
+                    color: context.agroColors.accent,
                   ),
                 ),
               ],
@@ -285,6 +390,15 @@ class _HomeTabState extends State<HomeTab> {
             gap,
             ErrorPanel(state.error!, onRetry: state.refresh),
           ],
+          if (state.error == null && !state.loading)
+            Text(
+              state.queue.busy
+                  ? 'Sincronizando…'
+                  : state.lastServerSync == null
+                  ? 'Conexión por comprobar'
+                  : 'Última actualización: ${dateLabel(state.lastServerSync!.toIso8601String())}',
+              style: TextStyle(color: context.agroColors.muted),
+            ),
           if (state.queue.count > 0) ...[
             gap,
             ActionRow(
@@ -296,29 +410,75 @@ class _HomeTabState extends State<HomeTab> {
             ),
           ],
           const SizedBox(height: 18),
+          if (crop['photo_path'] == null) ...[
+            ClipRRect(
+              borderRadius: BorderRadius.circular(18),
+              child: Image.asset(
+                'assets/images/field-aerial.webp',
+                height: 150,
+                width: double.infinity,
+                fit: BoxFit.cover,
+                semanticLabel: 'Paisaje agrícola ilustrativo',
+              ),
+            ),
+            smallGap,
+          ],
+          if (crop['photo_path'] is String)
+            SignedPhoto(
+              crop['photo_path'] as String,
+              key: ValueKey(crop['photo_path']),
+              height: 150,
+            ),
+          smallGap,
+          PrimaryButton(
+            'Registrar observación',
+            icon: Icons.photo_camera_outlined,
+            onPressed:
+                () => pushPage(
+                  context,
+                  const ReportFormPage(kind: 'incident', openCamera: true),
+                ),
+          ),
+          smallGap,
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              TextButton.icon(
+                icon: const Icon(Icons.build_outlined),
+                label: const Text('Registrar labor'),
+                onPressed: () => pushPage(context, const ActivityFormPage()),
+              ),
+              TextButton.icon(
+                icon: const Icon(Icons.calendar_today_outlined),
+                label: const Text('Ver mi plan'),
+                onPressed:
+                    () => pushPage(
+                      context,
+                      const ParcelServicePage(ParcelService.calculation),
+                    ),
+              ),
+            ],
+          ),
+          smallGap,
           if (crop['photo_path'] == null)
             ActionRow(
               icon: Icons.add_a_photo_outlined,
               title: 'Tu parcela, con tu foto',
               subtitle: 'Personaliza ${crop['name']}.',
               onTap: () => pushPage(context, const CropDetailsPage()),
-            )
-          else
-            SignedPhoto(
-              crop['photo_path'] as String,
-              key: ValueKey(crop['photo_path']),
-              height: 150,
             ),
+
           const SizedBox(height: 18),
           LimePanel(
-            onTap: () => pushPage(context, const CropDetailsPage()),
+            onTap: () => pushPage(context, const CropOverviewPage()),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   'Información del cultivo',
                   style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                    color: AgroColors.background,
+                    color: context.agroColors.text,
                   ),
                 ),
                 smallGap,
@@ -326,14 +486,14 @@ class _HomeTabState extends State<HomeTab> {
                   total > 0
                       ? '$completed de $total datos registrados'
                       : 'Añade los datos que conoces de tu parcela.',
-                  style: const TextStyle(color: AgroColors.background),
+                  style: TextStyle(color: context.agroColors.text),
                 ),
                 if (missing.isNotEmpty) ...[
                   const SizedBox(height: 6),
-                  const Text(
+                  Text(
                     'Completa la ficha para dar más contexto.',
                     style: TextStyle(
-                      color: AgroColors.background,
+                      color: context.agroColors.text,
                       fontSize: 13,
                     ),
                   ),
@@ -346,21 +506,56 @@ class _HomeTabState extends State<HomeTab> {
                         missing.isEmpty && total > 0
                             ? 'Ver mi ficha'
                             : 'Completar ficha',
-                        style: const TextStyle(
-                          color: AgroColors.background,
+                        style: TextStyle(
+                          color: context.agroColors.text,
                           fontWeight: FontWeight.w800,
                         ),
                       ),
                     ),
                     const SizedBox(width: 12),
-                    const Icon(
-                      Icons.arrow_forward,
-                      color: AgroColors.background,
-                    ),
+                    Icon(Icons.arrow_forward, color: context.agroColors.text),
                   ],
                 ),
               ],
             ),
+          ),
+          const SectionTitle('Plan de abonamiento'),
+          const Text('Pendiente de configuración agronómica'),
+          ActionRow(
+            icon: Icons.assignment_outlined,
+            title: 'Consultar plan',
+            onTap:
+                () => pushPage(
+                  context,
+                  const ParcelServicePage(ParcelService.calculation),
+                ),
+          ),
+          ActionRow(
+            icon: Icons.science_outlined,
+            title: 'Análisis de suelo',
+            onTap:
+                () => pushPage(
+                  context,
+                  const ParcelServicePage(ParcelService.soil),
+                ),
+          ),
+          ActionRow(
+            icon: Icons.menu_book_outlined,
+            title: 'Biblioteca técnica',
+            onTap:
+                () => pushPage(
+                  context,
+                  const ParcelServicePage(ParcelService.library),
+                ),
+          ),
+          ActionRow(
+            icon: Icons.chat_outlined,
+            title: 'Soporte de la parcela',
+            onTap:
+                () => pushPage(
+                  context,
+                  const ParcelServicePage(ParcelService.support),
+                ),
           ),
           const SectionTitle('¿Cómo está tu parcela hoy?'),
           Row(
@@ -408,13 +603,10 @@ class _HomeTabState extends State<HomeTab> {
               Expanded(
                 child: HomeActionCard(
                   title: 'Sin novedades',
-                  subtitle: 'Registrar mi visita',
+                  subtitle:
+                      savingVisit ? 'Guardando visita…' : 'Registrar mi visita',
                   icon: Icons.task_alt,
-                  onTap:
-                      () => pushPage(
-                        context,
-                        const ReportFormPage(kind: 'visit'),
-                      ),
+                  onTap: () => saveVisit(crop),
                 ),
               ),
             ],
@@ -533,7 +725,7 @@ class _HomeTabState extends State<HomeTab> {
                         border: Border.all(
                           color:
                               item['id'] == state.selectedCropId
-                                  ? AgroColors.lime
+                                  ? context.agroColors.green
                                   : Colors.transparent,
                           width: 2,
                         ),
@@ -562,9 +754,9 @@ class _HomeTabState extends State<HomeTab> {
                         stringOf(item['name']),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 11,
-                          color: AgroColors.muted,
+                          color: context.agroColors.muted,
                         ),
                       ),
                   ],
@@ -574,7 +766,7 @@ class _HomeTabState extends State<HomeTab> {
           ),
         InkWell(
           onTap: () => pushPage(context, const CropWizardPage()),
-          child: const SizedBox(
+          child: SizedBox(
             width: 76,
             child: Column(
               children: [
@@ -585,10 +777,17 @@ class _HomeTabState extends State<HomeTab> {
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       border: Border.fromBorderSide(
-                        BorderSide(color: AgroColors.lime, width: 1.5),
+                        BorderSide(
+                          color: context.agroColors.accent,
+                          width: 1.5,
+                        ),
                       ),
                     ),
-                    child: Icon(Icons.add, color: AgroColors.lime, size: 32),
+                    child: Icon(
+                      Icons.add,
+                      color: context.agroColors.accent,
+                      size: 32,
+                    ),
                   ),
                 ),
                 smallGap,
@@ -608,7 +807,7 @@ class _HomeTabState extends State<HomeTab> {
       children: [
         SizedBox(
           width: 105,
-          child: Text(label, style: const TextStyle(color: AgroColors.muted)),
+          child: Text(label, style: TextStyle(color: context.agroColors.muted)),
         ),
         Expanded(
           child: Text(
@@ -642,9 +841,8 @@ class HomeActionCard extends StatelessWidget {
     padding: EdgeInsets.zero,
     color:
         image == null
-            ? (orange ? AgroColors.orange : AgroColors.lime).withValues(
-              alpha: .08,
-            )
+            ? (orange ? context.agroColors.orange : context.agroColors.accent)
+                .withValues(alpha: .08)
             : null,
     onTap: onTap,
     child: Column(
@@ -662,7 +860,10 @@ class HomeActionCard extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(15, 17, 15, 0),
             child: Icon(
               icon,
-              color: orange ? AgroColors.orange : AgroColors.lime,
+              color:
+                  orange
+                      ? context.agroColors.orange
+                      : context.agroColors.accent,
               size: 38,
             ),
           ),
@@ -689,7 +890,9 @@ class HomeActionCard extends StatelessWidget {
                       image == null ? subtitle ?? '' : title,
                       style: TextStyle(
                         color:
-                            image == null ? AgroColors.muted : AgroColors.text,
+                            image == null
+                                ? context.agroColors.muted
+                                : context.agroColors.text,
                         fontSize: image == null ? 12 : 16,
                         fontWeight:
                             image == null ? FontWeight.w400 : FontWeight.w700,
@@ -697,9 +900,9 @@ class HomeActionCard extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 6),
-                  const Icon(
+                  Icon(
                     Icons.arrow_forward,
-                    color: AgroColors.orange,
+                    color: context.agroColors.orange,
                     size: 20,
                   ),
                 ],
@@ -755,9 +958,9 @@ class WeatherPage extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.cloud_outlined,
-                      color: AgroColors.lime,
+                      color: context.agroColors.accent,
                       size: 52,
                     ),
                     gap,
@@ -770,7 +973,7 @@ class WeatherPage extends StatelessWidget {
                     smallGap,
                     Text(
                       'Actualizado: ${current['time'] ?? weather['fetched_at'] ?? 'Sin fecha'}',
-                      style: const TextStyle(color: AgroColors.muted),
+                      style: TextStyle(color: context.agroColors.muted),
                     ),
                     gap,
                     if (current['relative_humidity_2m'] != null)
@@ -787,9 +990,9 @@ class WeatherPage extends StatelessWidget {
                 ),
               ),
               gap,
-              const Text(
+              Text(
                 'Fuente: Open-Meteo. Las condiciones corresponden a la ubicación aproximada y pueden diferir de lo que observas en tu parcela. No modifican automáticamente tus dosis.',
-                style: TextStyle(color: AgroColors.muted),
+                style: TextStyle(color: context.agroColors.muted),
               ),
             ],
           );

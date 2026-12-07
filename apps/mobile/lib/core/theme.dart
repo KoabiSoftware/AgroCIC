@@ -1,142 +1,326 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-class AgroColors {
-  static const background = Color(0xFF080808);
-  static const surface = Color(0xFF181818);
-  static const elevated = Color(0xFF242424);
-  static const border = Color(0xFF383838);
-  static const lime = Color(0xFFB7F34B);
-  static const orange = Color(0xFFFF7A0B);
-  static const text = Color(0xFFF5F5F5);
-  static const muted = Color(0xFFB0B0B0);
-  static const error = Color(0xFFFFA49E);
+class AgroColors extends ThemeExtension<AgroColors> {
+  const AgroColors({
+    required this.background,
+    required this.surface,
+    required this.elevated,
+    required this.border,
+    required this.green,
+    required this.action,
+    required this.onAction,
+    required this.orange,
+    required this.text,
+    required this.muted,
+    required this.accent,
+    required this.softGreen,
+    required this.fieldHighlight,
+    required this.softOrange,
+    required this.error,
+    required this.bannerStart,
+  });
+
+  final Color background;
+  final Color surface;
+  final Color elevated;
+  final Color border;
+  final Color green;
+  final Color action;
+  final Color onAction;
+  final Color orange;
+  final Color text;
+  final Color muted;
+  final Color accent;
+  final Color softGreen;
+  final Color fieldHighlight;
+  final Color softOrange;
+  final Color error;
+  final Color bannerStart;
+
+  static const light = AgroColors(
+    background: Color(0xFFF1F3EE),
+    surface: Color(0xFFFCFDF9),
+    elevated: Color(0xFFE9EDE4),
+    border: Color(0xFFD5DBD2),
+    green: Color(0xFF009F08),
+    action: Color(0xFF008307),
+    onAction: Color(0xFFFFFFFF),
+    orange: Color(0xFF9C410B),
+    text: Color(0xFF16271C),
+    muted: Color(0xFF4D584F),
+    accent: Color(0xFF007A07),
+    softGreen: Color(0xFFE1F5E2),
+    fieldHighlight: Color(0xFFE7F5BC),
+    softOrange: Color(0xFFFFEDDE),
+    error: Color(0xFFA12826),
+    bannerStart: Color(0xFFF0F9F0),
+  );
+
+  static const dark = AgroColors(
+    background: Color(0xFF101210),
+    surface: Color(0xFF1A1E1B),
+    elevated: Color(0xFF252C26),
+    border: Color(0xFF46544A),
+    green: Color(0xFF49C45B),
+    action: Color(0xFF49C45B),
+    onAction: Color(0xFF101D12),
+    orange: Color(0xFFFFB589),
+    text: Color(0xFFEBF3EB),
+    muted: Color(0xFFB3C1B5),
+    accent: Color(0xFF7DDA8C),
+    softGreen: Color(0xFF1C3923),
+    fieldHighlight: Color(0xFF26472C),
+    softOrange: Color(0xFF462C20),
+    error: Color(0xFFFFAAA4),
+    bannerStart: Color(0xFF192B1E),
+  );
+
+  @override
+  AgroColors copyWith({
+    Color? background,
+    Color? surface,
+    Color? elevated,
+    Color? border,
+    Color? green,
+    Color? action,
+    Color? onAction,
+    Color? orange,
+    Color? text,
+    Color? muted,
+    Color? accent,
+    Color? softGreen,
+    Color? fieldHighlight,
+    Color? softOrange,
+    Color? error,
+    Color? bannerStart,
+  }) => AgroColors(
+    background: background ?? this.background,
+    surface: surface ?? this.surface,
+    elevated: elevated ?? this.elevated,
+    border: border ?? this.border,
+    green: green ?? this.green,
+    action: action ?? this.action,
+    onAction: onAction ?? this.onAction,
+    orange: orange ?? this.orange,
+    text: text ?? this.text,
+    muted: muted ?? this.muted,
+    accent: accent ?? this.accent,
+    softGreen: softGreen ?? this.softGreen,
+    fieldHighlight: fieldHighlight ?? this.fieldHighlight,
+    softOrange: softOrange ?? this.softOrange,
+    error: error ?? this.error,
+    bannerStart: bannerStart ?? this.bannerStart,
+  );
+
+  @override
+  AgroColors lerp(covariant AgroColors? other, double t) {
+    if (other == null) return this;
+    return AgroColors(
+      background: Color.lerp(background, other.background, t)!,
+      surface: Color.lerp(surface, other.surface, t)!,
+      elevated: Color.lerp(elevated, other.elevated, t)!,
+      border: Color.lerp(border, other.border, t)!,
+      green: Color.lerp(green, other.green, t)!,
+      action: Color.lerp(action, other.action, t)!,
+      onAction: Color.lerp(onAction, other.onAction, t)!,
+      orange: Color.lerp(orange, other.orange, t)!,
+      text: Color.lerp(text, other.text, t)!,
+      muted: Color.lerp(muted, other.muted, t)!,
+      accent: Color.lerp(accent, other.accent, t)!,
+      softGreen: Color.lerp(softGreen, other.softGreen, t)!,
+      fieldHighlight: Color.lerp(fieldHighlight, other.fieldHighlight, t)!,
+      softOrange: Color.lerp(softOrange, other.softOrange, t)!,
+      error: Color.lerp(error, other.error, t)!,
+      bannerStart: Color.lerp(bannerStart, other.bannerStart, t)!,
+    );
+  }
 }
 
-ThemeData agroTheme() => ThemeData(
-  useMaterial3: true,
-  brightness: Brightness.dark,
-  scaffoldBackgroundColor: AgroColors.background,
-  colorScheme: const ColorScheme.dark(
-    primary: AgroColors.lime,
-    onPrimary: AgroColors.background,
-    secondary: AgroColors.orange,
-    onSecondary: AgroColors.background,
-    surface: AgroColors.surface,
+extension AgroThemeContext on BuildContext {
+  AgroColors get agroColors =>
+      Theme.of(this).extension<AgroColors>() ?? AgroColors.light;
+}
+
+SystemUiOverlayStyle agroSystemOverlayStyle(
+  Brightness brightness,
+  Color background,
+) {
+  final icons =
+      brightness == Brightness.dark ? Brightness.light : Brightness.dark;
+  return SystemUiOverlayStyle(
+    statusBarColor: Colors.transparent,
+    statusBarBrightness: brightness,
+    statusBarIconBrightness: icons,
+    systemNavigationBarColor: background,
+    systemNavigationBarIconBrightness: icons,
+  );
+}
+
+ThemeData agroTheme({Brightness brightness = Brightness.light}) {
+  final isDark = brightness == Brightness.dark;
+  final colors = isDark ? AgroColors.dark : AgroColors.light;
+  final onOrange = isDark ? const Color(0xFF281408) : Colors.white;
+  final scheme = ColorScheme.fromSeed(
+    seedColor: colors.green,
+    brightness: brightness,
+  ).copyWith(
+    primary: colors.action,
+    onPrimary: colors.onAction,
+    primaryContainer: colors.softGreen,
+    onPrimaryContainer: colors.text,
+    secondary: colors.orange,
+    onSecondary: onOrange,
+    secondaryContainer: colors.softGreen,
+    onSecondaryContainer: colors.text,
+    outline: colors.border,
+    outlineVariant: colors.border,
+    surface: colors.surface,
+    surfaceDim: colors.background,
+    surfaceBright: colors.surface,
+    surfaceContainerLowest: colors.background,
+    surfaceContainerLow: colors.surface,
+    surfaceContainer: colors.surface,
+    surfaceContainerHigh: colors.elevated,
+    surfaceContainerHighest: colors.elevated,
     surfaceTint: Colors.transparent,
-    onSurface: AgroColors.text,
-    error: AgroColors.error,
-  ),
-  cardTheme: const CardThemeData(
-    color: AgroColors.surface,
-    surfaceTintColor: Colors.transparent,
-  ),
-  dialogTheme: const DialogThemeData(
-    backgroundColor: AgroColors.surface,
-    surfaceTintColor: Colors.transparent,
-  ),
-  bottomSheetTheme: const BottomSheetThemeData(
-    backgroundColor: AgroColors.surface,
-    surfaceTintColor: Colors.transparent,
-  ),
-  fontFamily: 'Roboto',
-  textTheme: const TextTheme(
-    headlineLarge: TextStyle(
-      fontSize: 34,
-      fontWeight: FontWeight.w800,
-      letterSpacing: -1.2,
+    onSurface: colors.text,
+    onSurfaceVariant: colors.muted,
+    error: colors.error,
+    onError: isDark ? const Color(0xFF301211) : Colors.white,
+  );
+
+  return ThemeData(
+    useMaterial3: true,
+    brightness: brightness,
+    scaffoldBackgroundColor: colors.background,
+    colorScheme: scheme,
+    canvasColor: colors.surface,
+    extensions: [colors],
+    cardTheme: CardThemeData(
+      color: colors.surface,
+      surfaceTintColor: Colors.transparent,
     ),
-    headlineMedium: TextStyle(
-      fontSize: 27,
-      fontWeight: FontWeight.w700,
-      letterSpacing: -.7,
+    dialogTheme: DialogThemeData(
+      backgroundColor: colors.surface,
+      surfaceTintColor: Colors.transparent,
     ),
-    titleLarge: TextStyle(
-      fontSize: 21,
-      fontWeight: FontWeight.w700,
-      letterSpacing: -.3,
+    bottomSheetTheme: BottomSheetThemeData(
+      backgroundColor: colors.surface,
+      surfaceTintColor: Colors.transparent,
     ),
-    titleMedium: TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
-    bodyLarge: TextStyle(fontSize: 16, height: 1.5),
-    bodyMedium: TextStyle(fontSize: 14, height: 1.45),
-    labelLarge: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-  ),
-  appBarTheme: const AppBarTheme(
-    backgroundColor: AgroColors.background,
-    foregroundColor: AgroColors.text,
-    surfaceTintColor: Colors.transparent,
-    elevation: 0,
-    centerTitle: false,
-    toolbarHeight: 66,
-    systemOverlayStyle: SystemUiOverlayStyle(
-      statusBarColor: Colors.transparent,
-      statusBarIconBrightness: Brightness.light,
-      systemNavigationBarColor: AgroColors.background,
-      systemNavigationBarIconBrightness: Brightness.light,
+    popupMenuTheme: PopupMenuThemeData(
+      color: colors.elevated,
+      surfaceTintColor: Colors.transparent,
     ),
-  ),
-  inputDecorationTheme: InputDecorationTheme(
-    filled: true,
-    fillColor: AgroColors.surface,
-    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 17),
-    border: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(14),
-      borderSide: const BorderSide(color: AgroColors.border),
+    tooltipTheme:
+        isDark
+            ? TooltipThemeData(
+              decoration: BoxDecoration(
+                color: colors.elevated,
+                borderRadius: BorderRadius.circular(6),
+              ),
+              textStyle: TextStyle(color: colors.text),
+            )
+            : null,
+    fontFamily: 'Roboto',
+    textTheme: const TextTheme(
+      headlineLarge: TextStyle(
+        fontSize: 34,
+        fontWeight: FontWeight.w800,
+        letterSpacing: -1.2,
+      ),
+      headlineMedium: TextStyle(
+        fontSize: 27,
+        fontWeight: FontWeight.w700,
+        letterSpacing: -.7,
+      ),
+      titleLarge: TextStyle(
+        fontSize: 21,
+        fontWeight: FontWeight.w700,
+        letterSpacing: -.3,
+      ),
+      titleMedium: TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
+      bodyLarge: TextStyle(fontSize: 16, height: 1.5),
+      bodyMedium: TextStyle(fontSize: 14, height: 1.45),
+      labelLarge: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
     ),
-    enabledBorder: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(14),
-      borderSide: const BorderSide(color: AgroColors.border),
+    appBarTheme: AppBarTheme(
+      backgroundColor: colors.background,
+      foregroundColor: colors.text,
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      centerTitle: false,
+      toolbarHeight: 56,
+      systemOverlayStyle: agroSystemOverlayStyle(brightness, colors.background),
     ),
-    focusedBorder: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(14),
-      borderSide: const BorderSide(color: AgroColors.lime, width: 1.6),
+    inputDecorationTheme: InputDecorationTheme(
+      filled: true,
+      fillColor: colors.surface,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 17),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: BorderSide(color: colors.border),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: BorderSide(color: colors.border),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: BorderSide(color: colors.accent, width: 1.6),
+      ),
+      labelStyle: TextStyle(color: colors.muted),
+      prefixIconColor: colors.accent,
     ),
-    labelStyle: const TextStyle(color: AgroColors.muted),
-  ),
-  filledButtonTheme: FilledButtonThemeData(
-    style: FilledButton.styleFrom(
-      backgroundColor: AgroColors.orange,
-      foregroundColor: AgroColors.background,
-      minimumSize: const Size(double.infinity, 54),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
-      textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-    ),
-  ),
-  outlinedButtonTheme: OutlinedButtonThemeData(
-    style: OutlinedButton.styleFrom(
-      minimumSize: const Size(double.infinity, 52),
-      foregroundColor: AgroColors.lime,
-      side: const BorderSide(color: AgroColors.lime),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
-    ),
-  ),
-  navigationBarTheme: NavigationBarThemeData(
-    backgroundColor: AgroColors.surface,
-    indicatorColor: AgroColors.lime,
-    height: 74,
-    labelTextStyle: WidgetStateProperty.resolveWith(
-      (states) => TextStyle(
-        color:
-            states.contains(WidgetState.selected)
-                ? AgroColors.text
-                : AgroColors.muted,
-        fontSize: 12,
-        fontWeight: FontWeight.w600,
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
+        backgroundColor: colors.action,
+        foregroundColor: colors.onAction,
+        minimumSize: const Size(double.infinity, 54),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+        textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
       ),
     ),
-    iconTheme: WidgetStateProperty.resolveWith(
-      (states) => IconThemeData(
-        color:
-            states.contains(WidgetState.selected)
-                ? AgroColors.background
-                : AgroColors.muted,
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size(double.infinity, 52),
+        foregroundColor: colors.accent,
+        side: BorderSide(color: colors.border),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
       ),
     ),
-  ),
-  dividerTheme: const DividerThemeData(color: AgroColors.border, space: 28),
-  snackBarTheme: const SnackBarThemeData(
-    backgroundColor: AgroColors.elevated,
-    contentTextStyle: TextStyle(color: AgroColors.text),
-    behavior: SnackBarBehavior.floating,
-  ),
-);
+    navigationBarTheme: NavigationBarThemeData(
+      backgroundColor: colors.surface,
+      indicatorColor: colors.softGreen,
+      height: 68,
+      labelTextStyle: WidgetStateProperty.resolveWith(
+        (states) => TextStyle(
+          color:
+              states.contains(WidgetState.selected)
+                  ? colors.text
+                  : colors.muted,
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+      iconTheme: WidgetStateProperty.resolveWith(
+        (states) => IconThemeData(
+          color:
+              states.contains(WidgetState.selected)
+                  ? colors.text
+                  : colors.muted,
+        ),
+      ),
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(foregroundColor: colors.accent),
+    ),
+    dividerTheme: DividerThemeData(color: colors.border, space: 28),
+    snackBarTheme: SnackBarThemeData(
+      backgroundColor: colors.elevated,
+      contentTextStyle: TextStyle(color: colors.text),
+      behavior: SnackBarBehavior.floating,
+    ),
+  );
+}
