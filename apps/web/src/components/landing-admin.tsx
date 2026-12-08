@@ -177,7 +177,7 @@ export function LandingAdmin() {
       <section className="card">
         <h2><Download size={19}/> Descarga de Windows</h2>
         {settings.windows_version_name?<p>Versión publicada <strong>{settings.windows_version_name}</strong> ·{" "}
-          <a href={`${API_URL}/platform/windows/download`}>Descargar ZIP</a></p>:<p>Aún no hay una versión pública para Windows.</p>}
+          <a href={`${API_URL}/platform/windows/download`}>{settings.windows_download_format === "installer" ? "Descargar instalador" : "Descargar ZIP"}</a></p>:<p>Aún no hay una versión pública para Windows.</p>}
       </section>
     </div>
     <h2>Imágenes de la portada</h2>

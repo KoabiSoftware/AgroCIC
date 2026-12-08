@@ -413,7 +413,7 @@ export default function Landing() {
               Descargar APK Android <Download size={18} />
             </a>}
             {hasWindowsDownload&&<a className={`button button-green ${updatePlatform==="windows"?"highlight-download":""}`} href={`${API_URL}/platform/windows/download`}>
-              Descargar para Windows <Download size={18} />
+              {settings?.windows_download_format === "installer" ? "Instalar app de escritorio" : "Descargar para Windows"} <Download size={18} />
             </a>}
             <a className="text-link" href="#plataforma">
               Ver funciones <ArrowDownIcon />

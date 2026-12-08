@@ -12,7 +12,8 @@ const slots=['logo','hero','map','coffee','cacao','corn','reports','farmer','cta
 const publicReleaseFields='id,version_code,version_name,byte_size,uploaded_at,pushed_at';
 type RegisteredRelease={id:string;version_code:number;version_name:string;byte_size:number;uploaded_at:string;pushed_at:string|null};
 type Release=RegisteredRelease&{object_path:string;signer_sha256:string};
-type Settings={maintenance:boolean;maintenance_message:string;download_enabled:boolean;release_id:string|null;landing_url:string|null;android_version_code:number|null;android_version_name:string|null;windows_version_code:number|null;windows_version_name:string|null};
+type WindowsDownloadFormat='zip'|'installer';
+type Settings={maintenance:boolean;maintenance_message:string;download_enabled:boolean;release_id:string|null;landing_url:string|null;android_version_code:number|null;android_version_name:string|null;windows_version_code:number|null;windows_version_name:string|null;windows_download_format:WindowsDownloadFormat};
 const apkMime='application/vnd.android.package-archive';
 const apkLimit=50000000;
 const apkUploadInput=z.object({
@@ -30,8 +31,12 @@ const imageInput=z.object({resource_id:z.uuid().optional(),reset:z.literal(true)
 const windowsReleaseInput=z.object({
   version_code:z.number().int().min(1).max(65535),
   version_name:z.string().regex(/^\d{1,5}\.\d{1,5}\.\d{1,5}$/),
+  download_format:z.enum(['zip','installer']).default('installer'),
 }).strict();
-const windowsDownload=(version:string)=>`https://github.com/KoabiSoftware/AgroCIC/releases/download/v${version}/AgroCIC-Windows-x64.zip`;
+const windowsDownload=(version:string,format:WindowsDownloadFormat)=>{
+  const filename=format==='installer'?'AgroCIC-Setup-x64.exe':'AgroCIC-Windows-x64.zip';
+  return `https://github.com/KoabiSoftware/AgroCIC/releases/download/v${version}/${filename}`;
+};
 
 @Injectable()
 export class MaintenanceGuard implements CanActivate {
@@ -63,9 +68,9 @@ export class PublicPlatformController {
   @Public() @Get('windows/download')
   async downloadWindows(@Res() response:Response) {
     response.set('Cache-Control','no-store');
-    const {windows_version_name:version}=unwrap<Settings>(await this.factory.client().from('landing_settings').select('*').eq('id',true).single());
+    const {windows_version_name:version,windows_download_format:format}=unwrap<Settings>(await this.factory.client().from('landing_settings').select('*').eq('id',true).single());
     if(!version)return response.status(404).json({message:'La descarga para Windows todavía no está disponible.'});
-    return response.redirect(302,windowsDownload(version));
+    return response.redirect(302,windowsDownload(version,format));
   }
 }
 
@@ -110,13 +115,13 @@ export class PlatformAdminController {
   async publishWindows(@Body() body:unknown) {
     const {data}=windowsReleaseInput.safeParse(body);
     if(!data)throw new BadRequestException('Indica el número de versión y el código de compilación de Windows.');
-    const artifact=await fetch(windowsDownload(data.version_name),{
+    const artifact=await fetch(windowsDownload(data.version_name,data.download_format),{
       method:'HEAD',redirect:'manual',signal:AbortSignal.timeout(6000),
     }).catch(()=>null);
     if(artifact?.status!==302||!artifact.headers.get('location'))
-      throw new ServiceUnavailableException('El ZIP de Windows todavía no está disponible en la versión de GitHub.');
+      throw new ServiceUnavailableException('El archivo de Windows todavía no está disponible en la versión de GitHub.');
     const saved=await this.factory.admin().from('landing_settings').update({
-      windows_version_code:data.version_code,windows_version_name:data.version_name,
+      windows_version_code:data.version_code,windows_version_name:data.version_name,windows_download_format:data.download_format,
     }).eq('id',true).select('*').single();
     if(saved.error?.code==='23514')throw new ConflictException('Usa un código de compilación mayor al de Windows publicado.');
     return unwrap<Settings>(saved);

@@ -655,6 +655,14 @@ test('PostgreSQL migrations, tenant isolation, permissions and atomic workflows'
   await assert.rejects(db.query(publish,[3,'1.0.2']),{code:'23514'});
   await assert.rejects(db.query(publish,[4,'1.0.4']),{code:'23514'});
  });
+ await runSql('202612080006_windows_installer.sql');
+ await t.test('Existing Windows releases retain their ZIP until an installer is published',async()=>{
+  assert.equal((await scalar('select windows_download_format from landing_settings where id')).windows_download_format,'zip');
+  await assert.rejects(db.query("update landing_settings set windows_download_format='url' where id"),{code:'23514'});
+  await db.query("update landing_settings set windows_version_code=7, windows_version_name='1.0.6', windows_download_format='installer' where id");
+  const release=await scalar('select windows_version_name, windows_download_format, download_enabled from landing_settings where id');
+  assert.deepEqual(release,{windows_version_name:'1.0.6',windows_download_format:'installer',download_enabled:false});
+ });
  await t.test('Pending calculation retries return one record and cannot cross parcels',async()=>{
   const request=()=>asUser(fieldOwner,()=>db.query<any>('select * from request_agronomic_calculation($1)',[fieldCrop]));
   const first=(await request()).rows[0];

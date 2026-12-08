@@ -3757,4 +3757,8 @@ create trigger landing_windows_release_consistency
 before update of windows_version_code, windows_version_name on public.landing_settings
 for each row execute function private.validate_landing_windows_release();
 
+alter table public.landing_settings
+  add column windows_download_format text not null default 'zip'
+  check (windows_download_format in ('zip', 'installer'));
+
 commit;

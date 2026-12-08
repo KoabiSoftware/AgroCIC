@@ -32,8 +32,8 @@ void main() {
     final theme = agroTheme();
     const colors = AgroColors.light;
     expect(theme.brightness, Brightness.light);
-    expect(theme.scaffoldBackgroundColor, colors.background);
-    expect(colors.background.computeLuminance(), greaterThan(.8));
+    expect(theme.scaffoldBackgroundColor, Colors.white);
+    expect(theme.colorScheme.surface, Colors.white);
     expect(colors.text.computeLuminance(), lessThan(.05));
     expect(theme.colorScheme.surfaceTint, Colors.transparent);
     expect(theme.colorScheme.primary, colors.action);
@@ -48,7 +48,8 @@ void main() {
   test('dark surfaces, overlays and green actions maintain contrast', () {
     final theme = agroTheme(brightness: Brightness.dark);
     const colors = AgroColors.dark;
-    expect(theme.scaffoldBackgroundColor.computeLuminance(), lessThan(.012));
+    expect(theme.scaffoldBackgroundColor, Colors.black);
+    expect(theme.colorScheme.surface, Colors.black);
     expect(theme.extension<AgroColors>(), colors);
     expect(theme.dialogTheme.backgroundColor, colors.surface);
     expect(theme.bottomSheetTheme.backgroundColor, colors.surface);

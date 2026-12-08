@@ -29,6 +29,7 @@ export type LandingSettings={
   android_version_name:string|null;
   windows_version_code:number|null;
   windows_version_name:string|null;
+  windows_download_format:"zip"|"installer";
   landing_url:string|null;
 };
 export const defaultMaintenanceMessage="AgroCIC está en mantenimiento. Por favor, vuelve más tarde.";
