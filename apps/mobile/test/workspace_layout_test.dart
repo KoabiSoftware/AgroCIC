@@ -19,15 +19,39 @@ import 'package:agrocic_mobile/screens/work.dart';
 class CatalogApi extends Api {
   CatalogApi(super.auth);
   @override
-  Future<dynamic> get(String path) async =>
-      path == '/catalog/crop-types'
-          ? [
-            {'id': 'type-cacao', 'name': 'Cacao', 'slug': 'cacao'},
-            {'id': 'type-cafe', 'name': 'Café', 'slug': 'cafe'},
-            {'id': 'type-maiz', 'name': 'Maíz', 'slug': 'maiz'},
-            {'id': 'type-other', 'name': 'Otro cultivo', 'slug': 'otro'},
-          ]
-          : {};
+  Future<dynamic> get(String path) async => switch (path) {
+    '/catalog/crop-types' => [
+      {'id': 'type-cacao', 'name': 'Cacao', 'slug': 'cacao'},
+      {'id': 'type-cafe', 'name': 'Café', 'slug': 'cafe'},
+      {'id': 'type-maiz', 'name': 'Maíz', 'slug': 'maiz'},
+      {'id': 'type-other', 'name': 'Otro cultivo', 'slug': 'otro'},
+    ],
+    '/library' => [
+      {
+        'id': 'guide-early',
+        'category': 'disease',
+        'title': 'Ficha de prueba en crecimiento',
+        'classification': 'Ficha revisada',
+        'stages': ['growing', 'productive'],
+        'source': 'Fixture',
+      },
+      {
+        'id': 'guide-late',
+        'category': 'pest',
+        'title': 'Ficha de prueba en producción',
+        'classification': 'Ficha revisada',
+        'stages': ['productive'],
+        'source': 'Fixture',
+      },
+      {
+        'id': 'guide-any',
+        'category': 'work',
+        'title': 'Ficha general de prueba',
+        'source': 'Fixture',
+      },
+    ],
+    _ => {},
+  };
 }
 
 class LayoutAppState extends AppState {
@@ -42,6 +66,7 @@ void main() {
     (320.0, Brightness.light),
     (390.0, Brightness.light),
     (600.0, Brightness.light),
+    (1024.0, Brightness.light),
     (390.0, Brightness.dark),
   ]) {
     testWidgets(
@@ -74,6 +99,7 @@ void main() {
               'name': 'Parcela de cacao del norte $i',
               'location_label': 'San Martín, Perú',
               'area_ha': 1.2,
+              'stage': 'growing',
               'crop_type': {'name': 'Cacao', 'slug': 'cacao'},
             },
         ];
@@ -139,6 +165,17 @@ void main() {
               reason: '${screen.runtimeType}, width=$width, scale=$scale',
             );
             final scroll = find.byType(Scrollable).first;
+            if (screen is ParcelServicePage &&
+                screen.service == ParcelService.library) {
+              for (final title in [
+                'Ficha de prueba en crecimiento',
+                'Ficha de prueba en producción',
+              ]) {
+                final guide = find.text(title);
+                await tester.scrollUntilVisible(guide, 180, scrollable: scroll);
+                expect(guide, findsOneWidget);
+              }
+            }
             for (var i = 0; i < 5; i++) {
               await tester.drag(scroll, const Offset(0, -500));
               await tester.pumpAndSettle();

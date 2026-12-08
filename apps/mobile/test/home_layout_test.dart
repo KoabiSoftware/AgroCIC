@@ -65,13 +65,13 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Tu campo, al día'), findsOneWidget);
+      expect(find.text('Mis parcelas'), findsOneWidget);
       await tester.scrollUntilVisible(
-        find.text('Información del cultivo'),
+        find.text('Ficha del cultivo'),
         180,
         scrollable: find.byType(Scrollable).first,
       );
-      expect(find.text('Información del cultivo'), findsOneWidget);
+      expect(find.text('Ficha del cultivo'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
       state.dispose();

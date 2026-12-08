@@ -186,7 +186,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         bottom: false,
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 640),
+            constraints: BoxConstraints(maxWidth: tab == 0 ? 1120 : 640),
             child: switch (tab) {
               1 => const WorkTab(),
               2 => const ProgressTab(),
@@ -353,363 +353,345 @@ class _HomeTabState extends State<HomeTab> {
             )
             .take(2)
             .toList();
-    return RefreshIndicator(
-      onRefresh: state.refresh,
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(18, 8, 18, 100),
-        children: [
-          Text(
-            'Tu campo, al día',
-            style: Theme.of(context).textTheme.headlineMedium,
+    final currentPlan = asJson(state.summary['latest_plan']);
+    final lastReport = asList(state.summary['reports']).firstOrNull;
+    final photo = crop['photo_path'];
+    final primary = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Surface(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const SectionTitle('¿Cómo está tu parcela hoy?'),
+              dailyActions(crop),
+            ],
           ),
-          smallGap,
-          if (expanded) ...[
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'Mis parcelas',
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
-                ),
-                IconButton(
-                  tooltip: 'Contraer parcelas',
-                  onPressed: () => setState(() => expanded = false),
-                  icon: Icon(
-                    Icons.keyboard_arrow_up,
-                    color: context.agroColors.accent,
-                  ),
-                ),
-              ],
-            ),
-            smallGap,
-            cropStrip(state),
-          ] else
-            CropContext(onTap: () => setState(() => expanded = true)),
-          if (state.error != null) ...[
-            gap,
-            ErrorPanel(state.error!, onRetry: state.refresh),
-          ],
-          if (state.error == null && !state.loading)
-            Text(
-              state.queue.busy
-                  ? 'Sincronizando…'
-                  : state.lastServerSync == null
-                  ? 'Conexión por comprobar'
-                  : 'Última actualización: ${dateLabel(state.lastServerSync!.toIso8601String())}',
-              style: TextStyle(color: context.agroColors.muted),
-            ),
-          if (state.queue.count > 0) ...[
-            gap,
-            ActionRow(
-              icon: Icons.cloud_upload_outlined,
-              title: '${state.queue.count} registro(s) pendiente(s)',
-              subtitle: 'Guardados en este dispositivo',
-              orange: true,
-              onTap: () => pushPage(context, const SyncPage()),
-            ),
-          ],
-          const SizedBox(height: 18),
-          if (crop['photo_path'] == null) ...[
-            ClipRRect(
-              borderRadius: BorderRadius.circular(18),
-              child: Image.asset(
-                'assets/images/field-aerial.webp',
-                height: 150,
-                width: double.infinity,
-                fit: BoxFit.cover,
-                semanticLabel: 'Paisaje agrícola ilustrativo',
-              ),
-            ),
-            smallGap,
-          ],
-          if (crop['photo_path'] is String)
-            SignedPhoto(
-              crop['photo_path'] as String,
-              key: ValueKey(crop['photo_path']),
-              height: 150,
-            ),
-          smallGap,
-          PrimaryButton(
-            'Registrar observación',
-            icon: Icons.photo_camera_outlined,
-            onPressed:
+        ),
+        const SectionTitle('Descubre y reporta'),
+        for (final category in [
+          (
+            'pests',
+            'Plagas y enfermedades',
+            'Consulta síntomas y registra lo que ves',
+            Icons.pest_control_outlined,
+          ),
+          (
+            'deficiency',
+            'Deficiencias de nutrientes',
+            'Reconoce señales en tus plantas',
+            Icons.science_outlined,
+          ),
+          (
+            'work',
+            'Labores del cultivo',
+            'Consulta guías y registra tus labores',
+            Icons.agriculture_outlined,
+          ),
+        ]) ...[
+          ActionRow(
+            icon: category.$4,
+            title: category.$2,
+            subtitle: category.$3,
+            orange: category.$1 == 'pests',
+            onTap:
                 () => pushPage(
                   context,
-                  const ReportFormPage(kind: 'incident', openCamera: true),
+                  ParcelServicePage(
+                    ParcelService.library,
+                    category: category.$1,
+                  ),
                 ),
           ),
           smallGap,
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
+        ],
+      ],
+    );
+    final parcelDetails = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SectionTitle(
+          'Ficha del cultivo',
+          trailing: TextButton(
+            onPressed: () => pushPage(context, const CropDetailsPage()),
+            child: const Text('Editar'),
+          ),
+        ),
+        Surface(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              TextButton.icon(
-                icon: const Icon(Icons.build_outlined),
-                label: const Text('Registrar labor'),
-                onPressed: () => pushPage(context, const ActivityFormPage()),
+              dataRow(
+                Icons.eco_outlined,
+                'Cultivo',
+                stringOf(asJson(crop['crop_type'])['name']),
               ),
-              TextButton.icon(
-                icon: const Icon(Icons.calendar_today_outlined),
-                label: const Text('Ver mi plan'),
+              dataRow(
+                Icons.landscape_outlined,
+                'Parcela',
+                stringOf(crop['name']),
+              ),
+              dataRow(
+                Icons.place_outlined,
+                'Ubicación',
+                stringOf(crop['location_label'], 'Por completar'),
+              ),
+              dataRow(
+                Icons.calendar_today_outlined,
+                'Inicio',
+                crop['planted_at'] == null
+                    ? 'Por completar'
+                    : dateLabel(crop['planted_at']),
+              ),
+              dataRow(
+                Icons.spa_outlined,
+                'Etapa',
+                stageLabels[crop['stage']] ?? 'Por confirmar',
+              ),
+              dataRow(
+                Icons.straighten_outlined,
+                'Superficie',
+                crop['area_ha'] == null
+                    ? 'Por completar'
+                    : '${crop['area_ha']} ha',
+              ),
+              gap,
+              OutlinedButton.icon(
                 onPressed:
                     () => pushPage(
                       context,
-                      const ParcelServicePage(ParcelService.calculation),
+                      currentPlan.isEmpty
+                          ? const PlanFormPage()
+                          : const ParcelServicePage(ParcelService.calculation),
                     ),
+                icon: Icon(
+                  currentPlan.isEmpty ? Icons.add : Icons.assignment_outlined,
+                ),
+                label: Text(
+                  currentPlan.isEmpty
+                      ? 'Crear mi plan de fertilización'
+                      : 'Ver mi plan de fertilización',
+                ),
               ),
             ],
           ),
-          smallGap,
-          if (crop['photo_path'] == null)
+        ),
+        gap,
+        ActionRow(
+          icon: Icons.history,
+          title: 'Historial de reportes',
+          subtitle:
+              lastReport == null
+                  ? 'Aún no hay reportes guardados'
+                  : 'Última observación · ${dateLabel(lastReport['observed_at'])}',
+          onTap: () => pushPage(context, const ReportsPage()),
+        ),
+        if (tasks.isNotEmpty) ...[
+          const SectionTitle('Próximas tareas'),
+          for (final task in tasks) ...[
             ActionRow(
-              icon: Icons.add_a_photo_outlined,
-              title: 'Tu parcela, con tu foto',
-              subtitle: 'Personaliza ${crop['name']}.',
-              onTap: () => pushPage(context, const CropDetailsPage()),
+              icon: Icons.event_note,
+              title: stringOf(task['title']),
+              subtitle: dateLabel(task['due_at']),
+              onTap: () => pushPage(context, TaskDetailPage(task: task)),
             ),
-
-          const SizedBox(height: 18),
-          LimePanel(
-            onTap: () => pushPage(context, const CropOverviewPage()),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Información del cultivo',
-                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                    color: context.agroColors.text,
+            smallGap,
+          ],
+        ],
+      ],
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        return RefreshIndicator(
+          onRefresh: state.refresh,
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
+            children: [
+              if (expanded) ...[
+                SectionTitle(
+                  'Mis parcelas',
+                  trailing: IconButton(
+                    tooltip: 'Contraer parcelas',
+                    onPressed: () => setState(() => expanded = false),
+                    icon: const Icon(Icons.keyboard_arrow_up),
                   ),
                 ),
-                smallGap,
-                Text(
-                  total > 0
-                      ? '$completed de $total datos registrados'
-                      : 'Añade los datos que conoces de tu parcela.',
-                  style: TextStyle(color: context.agroColors.text),
-                ),
-                if (missing.isNotEmpty) ...[
-                  const SizedBox(height: 6),
-                  Text(
-                    'Completa la ficha para dar más contexto.',
-                    style: TextStyle(
-                      color: context.agroColors.text,
-                      fontSize: 13,
-                    ),
-                  ),
-                ],
+                cropStrip(state),
+              ] else
+                CropContext(onTap: () => setState(() => expanded = true)),
+              if (state.error != null)
+                ErrorPanel(state.error!, onRetry: state.refresh),
+              if (state.queue.count > 0) ...[
                 gap,
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        missing.isEmpty && total > 0
-                            ? 'Ver mi ficha'
-                            : 'Completar ficha',
-                        style: TextStyle(
-                          color: context.agroColors.text,
-                          fontWeight: FontWeight.w800,
-                        ),
+                ActionRow(
+                  icon: Icons.cloud_upload_outlined,
+                  title: '${state.queue.count} registro(s) pendiente(s)',
+                  subtitle:
+                      state.queue.busy
+                          ? 'Sincronizando…'
+                          : 'Guardados en este dispositivo',
+                  orange: true,
+                  onTap: () => pushPage(context, const SyncPage()),
+                ),
+              ],
+              gap,
+              if (photo is String)
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(16),
+                  child: SignedPhoto(photo, key: ValueKey(photo), height: 160),
+                ),
+              if (photo == null)
+                ActionRow(
+                  icon: Icons.add_a_photo_outlined,
+                  title: 'Añade una foto de tu parcela',
+                  subtitle: stringOf(crop['name']),
+                  onTap: () => pushPage(context, const CropDetailsPage()),
+                ),
+              if (total > 0) ...[
+                gap,
+                Surface(
+                  onTap:
+                      missing.isNotEmpty
+                          ? () => pushPage(context, const CropOverviewPage())
+                          : null,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          const Expanded(
+                            child: Text(
+                              'Datos de tu parcela',
+                              style: TextStyle(fontWeight: FontWeight.w700),
+                            ),
+                          ),
+                          Text('$completed de $total completos'),
+                        ],
                       ),
+                      smallGap,
+                      LinearProgressIndicator(
+                        value: (completed / total).clamp(0.0, 1.0),
+                        borderRadius: BorderRadius.circular(8),
+                        semanticsLabel: 'Datos de la parcela completados',
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+              gap,
+              if (constraints.maxWidth >= 820)
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(flex: 3, child: primary),
+                    const SizedBox(width: 20),
+                    Expanded(flex: 2, child: parcelDetails),
+                  ],
+                )
+              else ...[
+                primary,
+                parcelDetails,
+              ],
+              gap,
+              Surface(
+                padding: EdgeInsets.zero,
+                child: ExpansionTile(
+                  leading: const Icon(Icons.tune_outlined),
+                  title: const Text('Servicios de la parcela'),
+                  childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                  children: [
+                    ActionRow(
+                      icon: Icons.assignment_outlined,
+                      title: 'Plan de abonamiento',
+                      onTap:
+                          () => pushPage(
+                            context,
+                            const ParcelServicePage(ParcelService.calculation),
+                          ),
                     ),
-                    const SizedBox(width: 12),
-                    Icon(Icons.arrow_forward, color: context.agroColors.text),
+                    smallGap,
+                    ActionRow(
+                      icon: Icons.science_outlined,
+                      title: 'Análisis de suelo',
+                      onTap:
+                          () => pushPage(
+                            context,
+                            const ParcelServicePage(ParcelService.soil),
+                          ),
+                    ),
+                    smallGap,
+                    ActionRow(
+                      icon: Icons.chat_outlined,
+                      title: 'Soporte de la parcela',
+                      onTap:
+                          () => pushPage(
+                            context,
+                            const ParcelServicePage(ParcelService.support),
+                          ),
+                    ),
+                    smallGap,
+                    ActionRow(
+                      icon: Icons.cloud_outlined,
+                      title: 'Clima de tu parcela',
+                      onTap: () => pushPage(context, const WeatherPage()),
+                    ),
+                    smallGap,
+                    ActionRow(
+                      icon: Icons.build_outlined,
+                      title: 'Registrar labor',
+                      onTap: () => pushPage(context, const ActivityFormPage()),
+                    ),
                   ],
                 ),
-              ],
-            ),
-          ),
-          const SectionTitle('Plan de abonamiento'),
-          const Text('Pendiente de configuración agronómica'),
-          ActionRow(
-            icon: Icons.assignment_outlined,
-            title: 'Consultar plan',
-            onTap:
-                () => pushPage(
-                  context,
-                  const ParcelServicePage(ParcelService.calculation),
-                ),
-          ),
-          ActionRow(
-            icon: Icons.science_outlined,
-            title: 'Análisis de suelo',
-            onTap:
-                () => pushPage(
-                  context,
-                  const ParcelServicePage(ParcelService.soil),
-                ),
-          ),
-          ActionRow(
-            icon: Icons.menu_book_outlined,
-            title: 'Biblioteca técnica',
-            onTap:
-                () => pushPage(
-                  context,
-                  const ParcelServicePage(ParcelService.library),
-                ),
-          ),
-          ActionRow(
-            icon: Icons.chat_outlined,
-            title: 'Soporte de la parcela',
-            onTap:
-                () => pushPage(
-                  context,
-                  const ParcelServicePage(ParcelService.support),
-                ),
-          ),
-          const SectionTitle('¿Cómo está tu parcela hoy?'),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: HomeActionCard(
-                  title: 'Estado de mi parcela',
-                  image: 'field-aerial.webp',
-                  onTap:
-                      () =>
-                          pushPage(context, const ReportFormPage(kind: 'plot')),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: HomeActionCard(
-                  title: 'Estado de mi cultivo',
-                  image: cropImage(crop),
-                  onTap:
-                      () =>
-                          pushPage(context, const ReportFormPage(kind: 'crop')),
-                ),
               ),
             ],
           ),
-          const SizedBox(height: 12),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: HomeActionCard(
-                  title: 'Reportar incidencias',
-                  subtitle: 'Foto y observación',
-                  icon: Icons.warning_amber_outlined,
-                  orange: true,
-                  onTap:
-                      () => pushPage(
-                        context,
-                        const ReportFormPage(kind: 'incident'),
-                      ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: HomeActionCard(
-                  title: 'Nada relevante',
-                  subtitle:
-                      savingVisit ? 'Guardando visita…' : 'Registrar mi visita',
-                  icon: Icons.task_alt,
-                  onTap: () => saveVisit(crop),
-                ),
-              ),
-            ],
-          ),
-          const SectionTitle('Descubre y reporta'),
-          ActionRow(
-            icon: Icons.pest_control_outlined,
-            title: 'Plagas y enfermedades',
-            subtitle: 'Consulta síntomas y registra lo que observes',
-            orange: true,
-            onTap:
-                () => pushPage(
-                  context,
-                  const ParcelServicePage(
-                    ParcelService.library,
-                    category: 'pests',
-                  ),
-                ),
-          ),
-          gap,
-          ActionRow(
-            icon: Icons.eco_outlined,
-            title: 'Deficiencias de nutrientes',
-            subtitle: 'Reconoce posibles señales en tus plantas',
-            onTap:
-                () => pushPage(
-                  context,
-                  const ParcelServicePage(
-                    ParcelService.library,
-                    category: 'deficiency',
-                  ),
-                ),
-          ),
-          gap,
-          ActionRow(
-            icon: Icons.agriculture_outlined,
-            title: 'Labores del cultivo',
-            subtitle: 'Consulta las guías y registra lo que realizaste',
-            onTap:
-                () => pushPage(
-                  context,
-                  const ParcelServicePage(
-                    ParcelService.library,
-                    category: 'work',
-                  ),
-                ),
-          ),
-          if (tasks.isNotEmpty) ...[
-            const SectionTitle('Próximas tareas'),
-            for (final task in tasks) ...[
-              ActionRow(
-                icon: Icons.event_note,
-                title: stringOf(task['title']),
-                subtitle: dateLabel(task['due_at']),
-                onTap: () => pushPage(context, TaskDetailPage(task: task)),
-              ),
-              gap,
-            ],
-          ],
-          const SectionTitle('Ficha del cultivo'),
-          Surface(
-            child: Column(
-              children: [
-                dataRow('Cultivo', stringOf(asJson(crop['crop_type'])['name'])),
-                dataRow('Parcela', stringOf(crop['name'])),
-                dataRow(
-                  'Ubicación',
-                  stringOf(crop['location_label'], 'Por completar'),
-                ),
-                dataRow('Etapa', stageLabels[crop['stage']] ?? 'Por confirmar'),
-                dataRow(
-                  'Superficie',
-                  crop['area_ha'] == null
-                      ? 'Por completar'
-                      : '${crop['area_ha']} ha',
-                ),
-                gap,
-                OutlinedButton.icon(
-                  onPressed: () => pushPage(context, const CropDetailsPage()),
-                  icon: const Icon(Icons.edit_outlined),
-                  label: const Text('Editar ficha'),
-                ),
-              ],
-            ),
-          ),
-          gap,
-          ActionRow(
-            icon: Icons.cloud_outlined,
-            title: 'Clima de tu parcela',
-            subtitle: 'Condiciones de la ubicación registrada',
-            onTap: () => pushPage(context, const WeatherPage()),
-          ),
-          gap,
-          ActionRow(
-            icon: Icons.history,
-            title: 'Historial de reportes',
-            subtitle: 'Observaciones y revisiones de este cultivo',
-            onTap: () => pushPage(context, const ReportsPage()),
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
+
+  Widget dailyActions(Json crop) => LayoutBuilder(
+    builder: (context, constraints) {
+      const spacing = 8.0;
+      final columns = constraints.maxWidth >= 640 ? 4 : 2;
+      final width = (constraints.maxWidth - (columns - 1) * spacing) / columns;
+      return Wrap(
+        spacing: spacing,
+        runSpacing: spacing,
+        children: [
+          for (final action in [
+            HomeActionCard(
+              title: 'Estado de mi parcela',
+              image: 'field-aerial.webp',
+              onTap:
+                  () => pushPage(context, const ReportFormPage(kind: 'plot')),
+            ),
+            HomeActionCard(
+              title: 'Estado de mi cultivo',
+              image: cropImage(crop),
+              onTap:
+                  () => pushPage(context, const ReportFormPage(kind: 'crop')),
+            ),
+            HomeActionCard(
+              title: 'Reportar incidencias',
+              image: 'leaf-report.webp',
+              orange: true,
+              onTap:
+                  () =>
+                      pushPage(context, const ReportFormPage(kind: 'incident')),
+            ),
+            HomeActionCard(
+              title: savingVisit ? 'Guardando visita…' : 'Nada relevante',
+              icon: Icons.task_alt,
+              onTap: () => saveVisit(crop),
+            ),
+          ])
+            SizedBox(width: width, child: action),
+        ],
+      );
+    },
+  );
 
   Widget cropStrip(AppState state) => SizedBox(
     height: 136,
@@ -807,16 +789,20 @@ class _HomeTabState extends State<HomeTab> {
     ),
   );
 
-  Widget dataRow(String label, String value) => Padding(
+  Widget dataRow(IconData icon, String label, String value) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 7),
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SizedBox(
-          width: 105,
+        Icon(icon, size: 17, color: context.agroColors.muted),
+        const SizedBox(width: 8),
+        Expanded(
+          flex: 2,
           child: Text(label, style: TextStyle(color: context.agroColors.muted)),
         ),
+        const SizedBox(width: 8),
         Expanded(
+          flex: 3,
           child: Text(
             value,
             style: const TextStyle(fontWeight: FontWeight.w600),
@@ -834,92 +820,63 @@ class HomeActionCard extends StatelessWidget {
     required this.onTap,
     this.image,
     this.icon,
-    this.subtitle,
     this.orange = false,
   });
+
   final String title;
   final VoidCallback onTap;
   final String? image;
-  final String? subtitle;
   final IconData? icon;
   final bool orange;
+
   @override
-  Widget build(BuildContext context) => Surface(
-    padding: EdgeInsets.zero,
-    color:
-        image == null
-            ? (orange ? context.agroColors.orange : context.agroColors.accent)
-                .withValues(alpha: .08)
-            : null,
-    onTap: onTap,
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (image != null)
-          Image.asset(
-            'assets/images/$image',
-            height: 105,
-            width: double.infinity,
-            fit: BoxFit.cover,
-          )
-        else
-          Padding(
-            padding: const EdgeInsets.fromLTRB(15, 17, 15, 0),
-            child: Icon(
-              icon,
-              color:
-                  orange
-                      ? context.agroColors.orange
-                      : context.agroColors.accent,
-              size: 38,
+  Widget build(BuildContext context) {
+    final colors = context.agroColors;
+    final accent = orange ? colors.orange : colors.accent;
+    return Surface(
+      padding: const EdgeInsets.all(6),
+      onTap: onTap,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(10),
+            child: AspectRatio(
+              aspectRatio: 4 / 3,
+              child:
+                  image == null
+                      ? ColoredBox(
+                        color: accent.withValues(alpha: .12),
+                        child: Icon(icon, color: accent, size: 44),
+                      )
+                      : Image.asset(
+                        'assets/images/$image',
+                        fit: BoxFit.cover,
+                        excludeFromSemantics: true,
+                      ),
             ),
           ),
-        Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (image == null) ...[
-                Text(
-                  title,
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 5),
-              ],
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  Expanded(
-                    child: Text(
-                      image == null ? subtitle ?? '' : title,
-                      style: TextStyle(
-                        color:
-                            image == null
-                                ? context.agroColors.muted
-                                : context.agroColors.text,
-                        fontSize: image == null ? 12 : 16,
-                        fontWeight:
-                            image == null ? FontWeight.w400 : FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  Icon(
-                    Icons.arrow_forward,
-                    color: context.agroColors.orange,
-                    size: 20,
-                  ),
-                ],
-              ),
-            ],
+          const SizedBox(height: 6),
+          Container(
+            alignment: Alignment.center,
+            constraints: const BoxConstraints(minHeight: 48),
+            padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 4),
+            decoration: BoxDecoration(
+              color: accent.withValues(alpha: .12),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Text(
+              title,
+              textAlign: TextAlign.center,
+              style: Theme.of(
+                context,
+              ).textTheme.labelLarge?.copyWith(color: colors.text),
+            ),
           ),
-        ),
-      ],
-    ),
-  );
+        ],
+      ),
+    );
+  }
 }
 
 class WeatherPage extends StatelessWidget {

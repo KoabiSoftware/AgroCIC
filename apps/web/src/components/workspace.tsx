@@ -28,6 +28,7 @@ import {
   BookOpen,
   CheckCircle2,
   Sprout,
+  History,
   Trash2,
   Menu,
   X,
@@ -277,6 +278,13 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
     auth.profile?.full_name ||
     auth.session.user.user_metadata.full_name ||
     "Mi cuenta";
+  async function saveCropPhoto(crop: Crop, file?: File) {
+    if (!file || busy) return;
+    await action(async () => {
+      const photo = await upload(file, crop.id);
+      await patch(`/crops/${crop.id}`, {photo_path: photo.path});
+    }, "Foto de la parcela actualizada.", false);
+  }
   async function submitCrop(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const d = new FormData(e.currentTarget);
@@ -563,22 +571,17 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
           )}
           {view === "home" && (
             <>
-              <div className="page-heading">
+              <div className="page-heading field-home-heading">
                 <div>
-                  <div className="kicker">
-                    <span />
-                    TU CAMPO, AL DÍA
-                  </div>
                   <h1>{auth.profile.full_name?.trim() ? `Hola, ${auth.profile.full_name.trim()}.` : "Tu campo"}</h1>
-                  <p>Lo que pasa en tu cultivo y lo que sigue por hacer.</p>
                 </div>
-                <button
+                {selected && <button
                   className="button button-green"
                   onClick={() => open("crop")}
                 >
                   <Plus size={16} />
                   Agregar cultivo
-                </button>
+                </button>}
               </div>
               {crops.loading ? (
                 <Loading />
@@ -601,113 +604,75 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
                   {summary.error && (
                     <ErrorNotice message={summary.error} onRetry={reload} />
                   )}
-                  <div className="dashboard-grid">
+                  <article className="card field-parcel-banner">
+                    <CropCover crop={selected}/>
                     <div>
-                      <article className="card crop-hero">
-                        <img
-                          src={cropImage(selected)}
-                          alt={selected.crop_type?.name || "Cultivo"}
-                        />
-                        <div>
-                          <span className="badge badge-white">
-                            {selected.crop_type?.name || "Mi cultivo"}
-                          </span>
-                          <h2>{selected.name}</h2>
-                          <p>
-                            <MapPin size={14} />
-                            {selected.location_label ||
-                              "Ubicación por completar"}
-                          </p>
-                          <div className="crop-hero-meta">
-                            <span className="badge">
-                              {label(selected.stage)}
+                      <span className="badge">{selected.crop_type?.name || "Mi cultivo"}</span>
+                      <h2>{selected.name}</h2>
+                      <p><MapPin size={16} aria-hidden="true"/> {selected.location_label || "Ubicación por completar"}</p>
+                    </div>
+                    <label className="button button-outline field-photo-upload">
+                      <Camera size={17} aria-hidden="true"/>{selected.photo_path ? "Cambiar foto" : "Añadir foto"}
+                      <input type="file" accept="image/jpeg,image/png,image/webp,image/heic" disabled={busy} onChange={event=>{
+                        void saveCropPhoto(selected,event.currentTarget.files?.[0]);
+                        event.currentTarget.value="";
+                      }}/>
+                    </label>
+                  </article>
+                  {information?.total > 0 && <section className="card field-ficha-progress" aria-label="Datos de la parcela">
+                    <div><strong>Datos de tu parcela</strong><span>{information.completed} de {information.total} completos</span></div>
+                    <progress max={information.total} value={information.completed} aria-label="Datos de la parcela completados"/>
+                    {incomplete.length > 0 && <button className="button button-outline" onClick={()=>open("crop",selected)}>Completar ficha</button>}
+                  </section>}
+                  <div className="field-home-grid">
+                    <div className="field-home-column">
+                      <section className="card field-daily" aria-labelledby="field-daily-title">
+                        <h2 className="farmer-section-title" id="field-daily-title">¿Cómo está tu parcela hoy?</h2>
+                        <div className="field-daily-grid">
+                          {[
+                            {kind:"plot",title:"Estado de mi parcela",photo:"/images/field-aerial.webp",icon:MapPin},
+                            {kind:"crop",title:"Estado de mi cultivo",photo:cropImage(selected),icon:Sprout},
+                            {kind:"incident",title:"Reportar incidencias",photo:"/images/leaf-report.webp",icon:Camera},
+                            {kind:"visit",title:"Nada relevante",icon:CheckCircle2},
+                          ].map(item=><button type="button" className="field-daily-action" data-kind={item.kind} key={item.kind} onClick={()=>open("report",undefined,item.kind)}>
+                            <span className="field-daily-visual">
+                              {item.photo ? <img src={item.photo} alt="" /> : <item.icon size={44} aria-hidden="true"/>}
                             </span>
-                            {selected.area_ha && (
-                              <span className="badge">
-                                {selected.area_ha} ha
-                              </span>
-                            )}
-                          </div>
+                            <span className="field-daily-label">{item.title}</span>
+                          </button>)}
                         </div>
-                      </article>
-                      <h2 className="farmer-section-title">¿Cómo está tu parcela hoy?</h2>
-                      <div className="quick-actions">
-                        <button
-                          className="quick-action"
-                          onClick={() => open("report", undefined, "plot")}
-                        >
-                          <MapPin />
-                          <span>
-                            <strong>Estado de mi parcela</strong>
-                            <small>Suelo y condiciones</small>
-                          </span>
-                        </button>
-                        <button
-                          className="quick-action"
-                          onClick={() => open("report", undefined, "crop")}
-                        >
-                          <Sprout />
-                          <span>
-                            <strong>Estado de mi cultivo</strong>
-                            <small>Lo que ves en tus plantas</small>
-                          </span>
-                        </button>
-                        <button
-                          className="quick-action"
-                          onClick={() => open("report", undefined, "incident")}
-                        >
-                          <Camera />
-                          <span>
-                            <strong>Reportar incidencias</strong>
-                            <small>Documenta un cambio</small>
-                          </span>
-                        </button>
-                        <button
-                          className="quick-action"
-                          onClick={() => open("report", undefined, "visit")}
-                        >
-                          <CheckCircle2 />
-                          <span>
-                            <strong>Nada relevante</strong>
-                            <small>Registra tu visita</small>
-                          </span>
-                        </button>
-                      </div>
+                      </section>
                       <FarmerLibrary key={`guides:${selected.id}`} crop={selected}
                         onReport={entry => open("report",{title:String(entry.title).slice(0,160),library_entry_id:entry.id},entry.category === "deficiency" ? "crop" : "incident")}
                         onActivity={entry => open("activity",{title:String(entry.title).slice(0,160),library_entry_id:entry.id,category:"maintenance"})} />
-                      <ParcelServices key={`services:${selected.id}`} cropId={selected.id} professional={embedded != null} onOpenPlan={() => setView("tasks")} />
-                      <div className="card information-card">
-                        <div className="card-header">
-                          <h2>Información del cultivo</h2>
-                          <button onClick={() => open("crop", selected)}>
-                            Completar <Pencil size={12} />
-                          </button>
-                        </div>
-                        <p className="muted">
-                          {information
-                            ? `${information.completed} de ${information.total} datos disponibles`
-                            : "Completa la información para dar contexto a tus registros."}
-                        </p>
-                        <div className="info-progress">
-                          <span
-                            style={{
-                              width: `${information?.total ? (information.completed / information.total) * 100 : 0}%`,
-                            }}
-                          />
-                        </div>
-                        <p className="muted">
-                          {incomplete.length
-                            ? `Pendiente: ${incomplete.map((x: string) => (({ location_label: "ubicación", area_ha: "superficie", stage: "etapa", variety: "variedad", planted_at: "fecha de establecimiento", latitude: "coordenadas" }) as Record<string, string>)[x] || x).join(", ")}.`
-                            : "Tus datos registrados están disponibles para el seguimiento."}
-                        </p>
-                        <p className="notice-small">
-                          La cantidad de datos no representa la salud del
-                          cultivo ni la precisión de un diagnóstico.
-                        </p>
-                      </div>
                     </div>
-                    <div>
+                    <div className="field-home-column">
+                      <section className="card field-ficha">
+                        <div className="card-header">
+                          <h2 className="farmer-section-title">Ficha del cultivo</h2>
+                          <button onClick={() => open("crop", selected)}>Editar <Pencil size={14} /></button>
+                        </div>
+                        <dl>
+                          <div><dt><Leaf size={16}/> Cultivo</dt><dd>{selected.crop_type?.name || "Por completar"}</dd></div>
+                          <div><dt><Sprout size={16}/> Parcela</dt><dd>{selected.name}</dd></div>
+                          <div><dt><MapPin size={16}/> Ubicación</dt><dd>{selected.location_label || "Por completar"}</dd></div>
+                          <div><dt><CalendarDays size={16}/> Inicio</dt><dd>{selected.planted_at ? date(`${selected.planted_at.slice(0,10)}T12:00:00`) : "Por completar"}</dd></div>
+                          <div><dt>Etapa</dt><dd>{label(selected.stage)}</dd></div>
+                          <div><dt>Superficie</dt><dd>{selected.area_ha ? `${selected.area_ha} ha` : "Por completar"}</dd></div>
+                        </dl>
+                        <button className="button button-outline field-ficha-plan" onClick={()=>{
+                          setView("tasks");
+                          window.scrollTo(0,0);
+                          if (plans.data && !plans.data.length) open("plan");
+                        }}>
+                          {latestPlan ? <CalendarDays size={18}/> : <Plus size={18}/>} {latestPlan ? "Ver mi plan de fertilización" : "Crear mi plan de fertilización"}
+                        </button>
+                      </section>
+                      <button className="card field-history-link" onClick={()=>{setView("reports");window.scrollTo(0,0);}}>
+                        <span className="list-icon"><History size={21}/></span>
+                        <span><strong>Historial de reportes</strong><small>{summary.loading ? "Cargando reportes…" : lastReport ? `Última observación · ${date(lastReport.observed_at)}` : "Aún no hay reportes guardados"}</small></span>
+                        <ChevronRight size={18}/>
+                      </button>
                       <section className="card">
                         <div className="card-header">
                           <h2>Próximas tareas</h2>
@@ -751,42 +716,8 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
                           </Empty>
                         )}
                       </section>
-                      <section className="card" style={{ marginTop: 22 }}>
-                        <div className="card-header">
-                          <h2>Últimas observaciones</h2>
-                          <button onClick={() => setView("reports")}>
-                            Ver todas <ChevronRight size={14} />
-                          </button>
-                        </div>
-                        {reports.length ? (
-                          <div className="list-stack">
-                            {reports.slice(0, 3).map((r) => (
-                              <button
-                                className="list-row"
-                                key={r.id}
-                                onClick={() => open("report-detail", r)}
-                              >
-                                <span className="list-icon">
-                                  <ClipboardList size={18} />
-                                </span>
-                                <span className="list-copy">
-                                  <strong>{r.title}</strong>
-                                  <small>{date(r.observed_at)}</small>
-                                </span>
-                                <Badge value={r.status} />
-                              </button>
-                            ))}
-                          </div>
-                        ) : (
-                          <p className="muted">
-                            Aún no hay observaciones. Una visita, una fotografía
-                            o una nota pueden ser el comienzo de tu historial.
-                          </p>
-                        )}
-                      </section>
                       <button
                         className="button button-outline"
-                        style={{ marginTop: 20, width: "100%" }}
                         onClick={() => open("weather")}
                       >
                         <CloudSun size={17} />
@@ -794,6 +725,10 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
                       </button>
                     </div>
                   </div>
+                  <ParcelServices key={`services:${selected.id}`} cropId={selected.id} professional={embedded != null} onOpenPlan={() => setView("tasks")} />
+                  <button type="button" className="button button-green field-camera" aria-label="Reportar con foto" title="Reportar con foto" onClick={()=>open("report",undefined,"incident")}>
+                    <Camera size={23} aria-hidden="true"/>
+                  </button>
                 </>
               )}
             </>
@@ -2364,6 +2299,15 @@ function ReportDetail({
     </>
   );
 }
+function CropCover({crop}: {crop:Crop}) {
+  const reference=crop.photo_path;
+  const signed=useResource<Row>(reference ? `/uploads/url?path=${encodeURIComponent(reference)}` : null,0,false);
+  const [failed,setFailed]=useState<string>();
+  const address=signed.data?.signed_url;
+  return <img className="field-parcel-image" src={address && address!==failed ? address : cropImage(crop)} alt=""
+    onError={()=>{if(address) setFailed(address);}}/>;
+}
+
 function SignedPhoto({ path }: { path: string }) {
   const result = useResource<Row>(
     "/uploads/url?path=" + encodeURIComponent(path),
