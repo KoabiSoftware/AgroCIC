@@ -148,7 +148,18 @@ html:has(.workspace) { color-scheme:dark; scrollbar-width:thin; scrollbar-color:
 .workspace .resource-select-options button { display:flex; align-items:center; text-align:left; gap:8px; padding:5px; border:0; border-radius:6px; background:transparent; color:#eee; cursor:pointer; }
 .workspace .resource-select-options button:hover,.workspace .resource-select-options button[aria-pressed="true"] { background:#2b342b; }
 .resource-select-options img { width:43px;height:28px;object-fit:cover;border-radius:3px; }
-.release-settings { margin-top:16px; border-top:1px solid var(--dark-line); padding-top:16px; }
+.apk-selection { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; }
+.apk-selection p { margin:0; overflow-wrap:anywhere; }
+.apk-selection p span,.apk-progress { font-size:14px; color:var(--gray); }
+.workspace .apk-file-picker { position:relative; display:inline-flex; align-items:center; gap:8px; cursor:pointer; }
+.apk-file-picker input { position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:inherit; }
+.apk-file-picker[data-busy="true"] { opacity:.6; cursor:default; }
+.apk-file-picker:focus-within { outline:2px solid var(--brand-highlight); outline-offset:3px; }
+.apk-progress { display:grid; gap:6px; }
+.apk-progress progress { width:100%; height:8px; accent-color:var(--brand-action); }
+.apk-options { border-top:1px solid var(--dark-line); padding-top:10px; }
+.apk-options summary { cursor:pointer; padding-block:5px; }
+.apk-options .form-stack { margin-top:10px; }
 .professional-metrics { display:grid; gap:16px; }
 .dashboard-section { display:grid; gap:8px; }
 .dashboard-section > h2 { font-size:18px; }

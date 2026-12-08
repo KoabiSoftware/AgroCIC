@@ -10,12 +10,14 @@ import { storePublicImage } from './public-image';
 
 const slots=['logo','hero','map','coffee','cacao','corn','reports','farmer','cta'] as const;
 const publicReleaseFields='id,version_code,version_name,byte_size,uploaded_at,pushed_at';
-type Release={id:string;version_code:number;version_name:string;object_path:string;pushed_at:string|null;signer_sha256:string};
+type RegisteredRelease={id:string;version_code:number;version_name:string;byte_size:number;uploaded_at:string;pushed_at:string|null};
+type Release=RegisteredRelease&{object_path:string;signer_sha256:string};
 type Settings={maintenance:boolean;maintenance_message:string;download_enabled:boolean;release_id:string|null;landing_url:string|null;android_version_code:number|null;android_version_name:string|null};
 const apkMime='application/vnd.android.package-archive';
 const apkLimit=50000000;
 const apkUploadInput=z.object({
   filename:z.string().min(5).max(255).regex(/\.apk$/i),size:z.number().int().min(1).max(apkLimit),
+  sha256:z.string().regex(/^[a-f0-9]{64}$/).optional(),
 }).strict();
 const uploads={files:1,fieldSize:4096};
 const maintenanceDefault='AgroCIC está en mantenimiento. Por favor, vuelve más tarde.';
@@ -141,8 +143,14 @@ export class PlatformAdminController {
 
   @Post('android/uploads')
   async prepareApkUpload(@Context() ctx:AuthRequest,@Body() body:unknown) {
-    if(!apkUploadInput.safeParse(body).success)throw new BadRequestException('Selecciona un APK de hasta 50 MB.');
-    const bucket=this.factory.admin().storage.from('agrocic-apk');
+    const parsed=apkUploadInput.safeParse(body);
+    if(!parsed.success)throw new BadRequestException('Selecciona un APK de hasta 50 MB.');
+    const db=this.factory.admin();
+    if(parsed.data.sha256){
+      const release=unwrap<RegisteredRelease|null>(await db.from('android_releases').select(publicReleaseFields).eq('sha256',parsed.data.sha256).maybeSingle());
+      if(release?.byte_size===parsed.data.size)return {release};
+    }
+    const bucket=db.storage.from('agrocic-apk');
     const folder=`pending/${ctx.user.id}`;
     // Signed upload URLs expire after two hours. Discard abandoned files for this admin.
     const old=await bucket.list(folder,{limit:100,sortBy:{column:'created_at',order:'asc'}});
@@ -153,14 +161,14 @@ export class PlatformAdminController {
     const path=`${folder}/${id}.apk`;
     const {data,error}=await bucket.createSignedUploadUrl(path,{upsert:false});
     if(error||!data)throw new ServiceUnavailableException('No se pudo preparar la carga privada del APK.');
-    return {id,path,token:data.token};
+    return {id,path,token:data.token,signedUrl:data.signedUrl};
   }
 
   @Post('android/uploads/:id/verify')
   async verifyApkUpload(@Context() ctx:AuthRequest,@Param('id',new ParseUUIDPipe()) id:string) {
     const db=this.factory.admin();
     const destination=`verified/${ctx.user.id}/${id}.apk`;
-    const existing=unwrap(await db.from('android_releases').select(publicReleaseFields).eq('object_path',destination).maybeSingle());
+    const existing=unwrap<RegisteredRelease|null>(await db.from('android_releases').select(publicReleaseFields).eq('object_path',destination).maybeSingle());
     if(existing)return existing;
     const path=`pending/${ctx.user.id}/${id}.apk`;
     const bucket=db.storage.from('agrocic-apk');
@@ -168,13 +176,13 @@ export class PlatformAdminController {
     if(error||!data?.size)throw new BadRequestException('Todavía no se recibió el APK completo. Vuelve a subirlo.');
     try {
       if(data.size>apkLimit)throw new BadRequestException('El APK supera los 50 MB.');
-      return await this.registerApk(Buffer.from(await data.arrayBuffer()),destination);
+      return await this.registerApk(Buffer.from(await data.arrayBuffer()),{source:path,destination});
     } finally {
       await bucket.remove([path]);
     }
   }
 
-  private async registerApk(bytes:Buffer,destination?:string) {
+  private async registerApk(bytes:Buffer,staged?:{source:string;destination:string}) {
     const release=await verifiedAndroidPackage(bytes);
     const db=this.factory.admin();
     const current=unwrap<Release|null>(await db.from('android_releases').select('*').order('version_code',{ascending:false}).limit(1).maybeSingle());
@@ -182,16 +190,25 @@ export class PlatformAdminController {
     if(!expected)throw new ServiceUnavailableException('Configura ANDROID_SIGNER_SHA256 con el certificado de la app ya instalada antes de subir el primer APK.');
     if(expected!==release.signer_sha256|| (current && current.signer_sha256!==release.signer_sha256))
       throw new BadRequestException('La firma difiere de la versión de AgroCIC que deben actualizar los usuarios.');
-    if(current&&current.version_code>=release.version_code)throw new ConflictException('Compila el APK con un código de versión mayor al último cargado.');
-    const path=destination??`${release.version_code}/${release.sha256}.apk`;
+    if(current&&current.version_code>=release.version_code){
+      const duplicate=unwrap<RegisteredRelease|null>(await db.from('android_releases').select(publicReleaseFields).eq('sha256',release.sha256).maybeSingle());
+      if(duplicate)return duplicate;
+      throw new ConflictException(`Este APK es distinto y su código de versión debe ser mayor que ${current.version_code}.`);
+    }
+    const path=staged?.destination??`${release.version_code}/${release.sha256}.apk`;
     const bucket=db.storage.from('agrocic-apk');
-    if((await bucket.upload(path,bytes,{contentType:apkMime,upsert:false})).error)
+    const saved=staged?await bucket.move(staged.source,path):await bucket.upload(path,bytes,{contentType:apkMime,upsert:false});
+    if(saved.error)
       throw new ServiceUnavailableException('No se guardó el APK. Consulta la lista de versiones antes de reintentarlo.');
     const result=await db.from('android_releases').insert({...release,object_path:path}).select(publicReleaseFields).single();
     if(result.error){
       await bucket.remove([path]);
-      if(result.error.code==='23505')throw new ConflictException('El APK o su código de versión ya está registrado.');
+      if(result.error.code==='23505'){
+        const duplicate=unwrap<RegisteredRelease|null>(await db.from('android_releases').select(publicReleaseFields).eq('sha256',release.sha256).maybeSingle());
+        if(duplicate)return duplicate;
+        throw new ConflictException('El código de versión ya está registrado.');
+      }
     }
-    return unwrap(result);
+    return unwrap<RegisteredRelease>(result);
   }
 }

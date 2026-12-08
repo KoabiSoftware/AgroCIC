@@ -17,6 +17,9 @@ const cropId='b0000000-0000-4000-a000-000000000001';
 test('HTTP authentication, role guards and DTO validation',async(t)=>{
  let profileError:any=null,profileRole='farmer',repairRole:string|undefined,authUnavailable=false,repairs=0,maintenance=false;
  let apkDownloadPath:string|undefined;
+ let apkTickets=0;
+ const apkHash='a'.repeat(64);
+ const savedApk={id:'release-qa',version_name:'1.0.2',version_code:3,byte_size:27282171};
  const factory={
   configured:true,
   admin:()=>({
@@ -26,7 +29,8 @@ test('HTTP authentication, role guards and DTO validation',async(t)=>{
      list:async()=>({data:[],error:null}),
      createSignedUploadUrl:async(_path:string,options:{upsert:boolean})=>{
       assert.equal(options.upsert,false);
-      return {data:{token:'test-upload-token'},error:null};
+      apkTickets++;
+      return {data:{token:'test-upload-token',signedUrl:'https://storage.example/upload'},error:null};
      },
      download:async(path:string)=>{
       apkDownloadPath=path;
@@ -34,7 +38,9 @@ test('HTTP authentication, role guards and DTO validation',async(t)=>{
      },
     };
    }},
-   from:()=>({select:()=>({eq:()=>({maybeSingle:async()=>({data:null,error:null})})})}),
+   from:()=>({select:()=>({eq:(field:string,value:string)=>({maybeSingle:async()=>({
+    data:field==='sha256'&&value===apkHash?savedApk:null,error:null,
+   })})})}),
   }),
   client:()=>({
    auth:{getUser:async(token:string)=>authUnavailable ? {data:{user:null},error:{message:'fetch failed',name:'AuthRetryableFetchError',status:0}} : token==='test-session'
@@ -94,9 +100,13 @@ test('HTTP authentication, role guards and DTO validation',async(t)=>{
   try {
    await auth(request(server).post(prepare)).send({filename:'app.zip',size:27282171}).expect(400);
    await auth(request(server).post(prepare)).send({filename:'app.apk',size:50000001}).expect(400);
+   const duplicate=await auth(request(server).post(prepare)).send({filename:'renamed.apk',size:27282171,sha256:apkHash}).expect(201);
+   assert.deepEqual(duplicate.body,{release:savedApk});
+   assert.equal(apkTickets,0);
    const ticket=await auth(request(server).post(prepare)).send({filename:'app.apk',size:27282171}).expect(201);
    assert.equal(ticket.body.path,`pending/${userId}/${ticket.body.id}.apk`);
    assert.equal(ticket.body.token,'test-upload-token');
+   assert.equal(ticket.body.signedUrl,'https://storage.example/upload');
    await auth(request(server).post(`${prepare}/invalid/verify`)).expect(400);
    await auth(request(server).post(`${prepare}/${ticket.body.id}/verify`)).expect(400);
    assert.equal(apkDownloadPath,ticket.body.path);
