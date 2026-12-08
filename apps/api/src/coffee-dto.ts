@@ -1,5 +1,23 @@
 import { Type } from 'class-transformer';
 import { ArrayMaxSize, IsArray, IsBoolean, IsDateString, IsIn, IsInt, IsNumber, IsObject, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength, ValidateIf, ValidateNested } from 'class-validator';
+import { PlanDto } from './dto';
+
+class PlanParcel {
+  @IsOptional() @IsNumber({maxDecimalPlaces:4}) @Min(.0001) @Max(10000000) area_ha?:number;
+  @IsOptional() @IsIn(['unknown','nursery','growing','productive','harvest']) stage?:string;
+  @IsOptional() @IsString() @MaxLength(120) variety?:string;
+}
+
+export class FertilizationSetup {
+  @IsUUID() plan_id:string;
+  @IsObject() @ValidateNested() @Type(()=>PlanDto) plan:PlanDto;
+  @IsObject() @ValidateNested() @Type(()=>PlanParcel) parcel:PlanParcel;
+}
+
+export class StageAnswers {
+  @IsUUID() version_id:string;
+  @IsObject() answers:Record<string,unknown>;
+}
 
 export class CalculationRequest {
   @IsOptional() @IsUUID() analysis_id?: string;
@@ -39,12 +57,20 @@ export class LabDraft {
 }
 export class LibraryEntry {
   @IsString() @MinLength(1) @MaxLength(200) title: string;
-  @IsIn(['pest','disease','deficiency']) category: string;
+  @IsIn(['pest','disease','deficiency','work']) category: string;
+  @IsOptional() @IsUUID() crop_type_id?: string | null;
+  @IsOptional() @IsArray() @ArrayMaxSize(20) @Matches(/^[a-z_]{2,40}$/, {each:true}) stages?: string[];
+  @IsOptional() @IsString() @MaxLength(160) classification?: string;
   @IsOptional() @IsString() @MaxLength(10000) symptoms?: string;
   @IsString() @MaxLength(50000) body: string;
   @IsString() @MinLength(1) @MaxLength(500) source: string;
   @IsOptional() @Matches(/^[a-z0-9-]+\.webp$/) image?: string;
   @IsOptional() @IsBoolean() published?: boolean;
+}
+export class LibraryEngagement {
+  @IsOptional() @IsBoolean() favorite?: boolean;
+  @IsOptional() @IsBoolean() helpful?: boolean;
+  @IsOptional() @IsString() @MaxLength(1000) feedback?: string;
 }
 export class SoilParameter {
   @IsString() @MinLength(1) @MaxLength(200) label: string;

@@ -147,6 +147,7 @@ test('Observation assistant keeps traces and gives a fallback when the vision pr
  const controller=new FieldAssistantController({
   report:async()=>({kind:'crop',notes:'Tres plantas',details:{symptom:'yellowing'},photo_paths:['private/photo.webp']}),
   guidance:async()=>({actions:['¿Es el mismo sector?'],antecedents}),
+  observationContext:async()=>({parcela:{etapa:'growing'},observaciones:[],labores:[{category:'fertilization'}]}),
   signedUrl:async()=>({signed_url:'https://storage.example/photo.webp?temporary=1'}),
  });
  const originalFetch=global.fetch;
@@ -158,6 +159,7 @@ test('Observation assistant keeps traces and gives a fallback when the vision pr
    const body=JSON.parse(String(options?.body));assert.equal(body.store,false);
    assert.equal(body.input[0].content[1].type,'input_image');
    assert.match(body.input[0].content[0].text,/Alto/);
+   assert.match(body.input[0].content[0].text,/fertilization/);
    return Response.json({output:[{content:[{type:'output_text',text:JSON.stringify({image_quality:'unclear',signal:'',question:'¿Puedes tomar otra imagen del sector alto?'})}]}]});
   };
   const blurry=await controller.observation({},cropId);

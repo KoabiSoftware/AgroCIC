@@ -1,9 +1,12 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../core/api.dart';
 import '../core/app_state.dart';
+import '../core/config.dart';
 import '../core/models.dart';
 import '../core/theme.dart';
 import '../widgets/ui.dart';
@@ -20,6 +23,19 @@ class ProfileTab extends StatelessWidget {
     final state = context.watch<AppState>();
     final name = stringOf(state.profile['full_name'], 'Agricultor');
     final avatarUrl = state.profile['avatar_url'];
+    final lastActivity = asList(state.summary['activities']).firstOrNull;
+    final lastReport = asList(state.summary['reports']).firstOrNull;
+    final recordDates =
+        [lastActivity?['performed_at'], lastReport?['observed_at']]
+            .map((value) => DateTime.tryParse(stringOf(value)))
+            .whereType<DateTime>()
+            .toList()
+          ..sort((a, b) => b.compareTo(a));
+    final lastRecord = recordDates.firstOrNull;
+    final days =
+        lastRecord == null
+            ? null
+            : DateTime.now().difference(lastRecord).inDays.clamp(0, 99999);
     const avatarFallback = Icon(Icons.person_outline, size: 32);
     return RefreshIndicator(
       onRefresh: state.refresh,
@@ -132,6 +148,55 @@ class ProfileTab extends StatelessWidget {
             subtitle: 'Cambia o añade un cultivo',
             onTap: () => pushPage(context, const CropListPage()),
           ),
+          if (state.crop case final crop?) ...[
+            const SectionTitle('Seguimiento de mi parcela'),
+            Surface(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (state.crops.length > 1)
+                    DropdownButtonFormField<String>(
+                      key: ValueKey(state.selectedCropId),
+                      initialValue: state.selectedCropId,
+                      isExpanded: true,
+                      decoration: const InputDecoration(
+                        labelText: 'Parcela activa',
+                      ),
+                      items: [
+                        for (final item in state.crops)
+                          DropdownMenuItem(
+                            value: stringOf(item['id']),
+                            child: Text(stringOf(item['name'])),
+                          ),
+                      ],
+                      onChanged: (id) {
+                        if (id != null) state.selectCrop(id);
+                      },
+                    )
+                  else
+                    Text(
+                      stringOf(crop['name']),
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                  smallGap,
+                  Text(
+                    'Etapa · ${stageLabels[crop['stage']] ?? 'Por confirmar'}',
+                  ),
+                  Text(
+                    lastActivity == null
+                        ? 'Aún no hay labores registradas.'
+                        : 'Última labor · ${dateLabel(lastActivity['performed_at'])}',
+                  ),
+                  Text(switch (days) {
+                    null => 'Aún no hay registros.',
+                    0 => 'Último registro · Hoy',
+                    1 => 'Último registro · Hace 1 día',
+                    _ => 'Último registro · Hace $days días',
+                  }),
+                ],
+              ),
+            ),
+          ],
           const SectionTitle('Mi cuenta'),
           ActionRow(
             icon: Icons.badge_outlined,
@@ -283,6 +348,69 @@ class _EditProfilePageState extends State<EditProfilePage> {
     }
   }
 
+  Future<void> changeEmail() async {
+    if (busy) return;
+    final state = context.read<AppState>();
+    final formKey = GlobalKey<FormState>();
+    var newEmail = '';
+    final email = await showDialog<String>(
+      context: context,
+      builder:
+          (dialog) => AlertDialog(
+            title: const Text('Cambiar correo de acceso'),
+            content: Form(
+              key: formKey,
+              child: TextFormField(
+                keyboardType: TextInputType.emailAddress,
+                decoration: const InputDecoration(labelText: 'Nuevo correo'),
+                onChanged: (value) => newEmail = value.trim(),
+                validator:
+                    (_) =>
+                        RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(newEmail)
+                            ? null
+                            : 'Escribe un correo válido.',
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialog),
+                child: const Text('Cancelar'),
+              ),
+              FilledButton(
+                onPressed: () {
+                  if (formKey.currentState!.validate()) {
+                    Navigator.pop(dialog, newEmail);
+                  }
+                },
+                child: const Text('Solicitar cambio'),
+              ),
+            ],
+          ),
+    );
+    if (!mounted || email == null) return;
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
+      await state.client.auth.updateUser(
+        UserAttributes(email: email),
+        emailRedirectTo:
+            kIsWeb ? '${Uri.base.origin}/' : AppConfig.authRedirect,
+      );
+      if (mounted) {
+        showMessage(
+          context,
+          'Revisa los mensajes de confirmación para cambiar tu correo.',
+        );
+      }
+    } catch (failure) {
+      if (mounted) setState(() => error = errorMessage(failure));
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) => AgroPage(
     title: 'Tu información personal',
@@ -349,6 +477,10 @@ class _EditProfilePageState extends State<EditProfilePage> {
                 smallGap,
                 Text(
                   context.read<AppState>().client.auth.currentUser?.email ?? '',
+                ),
+                TextButton(
+                  onPressed: busy ? null : changeEmail,
+                  child: const Text('Cambiar correo de acceso'),
                 ),
               ],
             ),

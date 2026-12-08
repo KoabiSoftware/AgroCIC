@@ -62,14 +62,14 @@ import {
 
 export const fieldSections = [
   { id: "home", title: "Inicio", icon: LayoutDashboard },
-  { id: "crops", title: "Mis cultivos", icon: Leaf },
   { id: "tasks", title: "Aplicar", icon: CalendarDays },
+  { id: "crops", title: "Mis cultivos", icon: Leaf },
   { id: "reports", title: "Reportes", icon: ClipboardList },
   { id: "history", title: "Historial", icon: FileText },
   { id: "progress", title: "Progreso", icon: ChartNoAxesCombined },
   { id: "learning", title: "Aprender", icon: GraduationCap },
 ];
-type ModalState = { type: string; row?: Row; kind?: string; recordId?: string };
+type ModalState = { type: string; row?: Row; kind?: string; recordId?: string; photoIds?: string[] };
 type WorkspaceProps = { initialSection?:string;accountPage?:boolean; embedded?: { view:string; onViewChange:(view:string)=>void; module:"field"|"manage" } };
 
 export default function Workspace(props: WorkspaceProps) {
@@ -99,6 +99,8 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
   const selected = crops.data?.find((c) => c.id === selectedId)??crops.data?.[0];
   const warm=useResourceWarmup();
   const activeCropId=selected?.id;
+  const [olderReports,setOlderReports]=useState<{cropId:string;rows:Row[];exhausted:boolean}>();
+  const [loadingOlder,setLoadingOlder]=useState(false);
   useEffect(()=>{
     if(!activeCropId||accountPage)return;
     const task=setTimeout(()=>warm([`/crops/${activeCropId}/reports`,`/crops/${activeCropId}/activities`]),600);
@@ -152,7 +154,8 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
   const closeParcelLimit = useCallback(() => setParcelLimit(null), []);
   const open = (type: string, row?: Row, kind?: string) => {
     setFailure("");
-    setModal({ type, row, kind, recordId: type === 'activity' ? createUuid() : undefined });
+    setModal({ type, row, kind, recordId: ['activity','report','plan'].includes(type) ? createUuid() : undefined,
+      photoIds: type === 'report' ? Array.from({length:3}, createUuid) : undefined });
   };
   useEffect(() => {
     if (!auth.loading && auth.configured && !auth.session)
@@ -160,12 +163,12 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
   }, [auth.loading, auth.configured, auth.session, router]);
   useEffect(() => {
     if (crops.data?.length && !crops.data.some((c) => c.id === selectedId))
-      setSelectedId(crops.data[0].id);
+      setSelectedId(crops.data.find(crop=>crop.id===sessionStorage.getItem(`agrocic.active_crop.${auth.session?.user.id}`))?.id ?? crops.data[0].id);
     if (crops.data?.length === 0) setSelectedId("");
-  }, [crops.data, selectedId]);
+  }, [auth.session?.user.id,crops.data, selectedId]);
   async function action(
     fn: () => Promise<unknown>,
-    message: string,
+    message: string | (()=>string),
     close = true,
   ) {
     setBusy(true);
@@ -174,7 +177,8 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
       await fn();
       reload();
       if (close) closeModal();
-      setNotice(message);
+      setNotice(typeof message === "function" ? message() : message);
+      return true;
     } catch (e) {
       if (modal?.type!=="free-plan"&&e instanceof ApiRequestError && e.status === 409 &&
           (e.code === "PARCEL_LIMIT_REACHED" || e.code === "PARCEL_LIMIT_PENDING")) {
@@ -182,6 +186,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
       } else {
         setFailure((e as Error).message);
       }
+      return false;
     } finally {
       setBusy(false);
     }
@@ -195,6 +200,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
     }
   }
   function selectCrop(crop: Crop) {
+    sessionStorage.setItem(`agrocic.active_crop.${auth.session?.user.id}`,crop.id);
     setSelectedId(crop.id);
     setView("home");
     setNotice("");
@@ -225,7 +231,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
       view === "tasks" ? fullTasks.data?.tasks || [] : summary.data?.tasks || []
     ) as Row[],
     reports = (
-      view === "reports" ? fullReports.data || [] : summary.data?.reports || []
+      view === "reports" ? [...new Map([...(olderReports?.cropId === activeCropId ? olderReports?.rows ?? [] : []),...(fullReports.data || [])].map(row=>[row.id,row])).values()].sort((a,b)=>String(b.observed_at).localeCompare(String(a.observed_at)) || String(b.id).localeCompare(String(a.id))) : summary.data?.reports || []
     ) as Row[],
     activities = (
       view === "history"
@@ -235,6 +241,23 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
   const pending = tasks.filter(
     (t) => !["completed", "skipped"].includes(t.status),
   );
+  const latestPlan = plans.data?.slice().sort((a,b)=>String(b.updated_at).localeCompare(String(a.updated_at)))[0];
+  const editablePlan = latestPlan && ["draft","changes_requested"].includes(latestPlan.status) ? latestPlan : undefined;
+  const lastActivity = summary.data?.activities?.[0];
+  const lastReport = summary.data?.reports?.[0];
+  const lastRecord = [lastActivity?.performed_at,lastReport?.observed_at].filter(Boolean).sort().at(-1);
+  const daysSinceRecord = lastRecord ? Math.max(0,Math.floor((Date.now()-new Date(lastRecord).getTime())/86400000)) : null;
+  async function loadOlderReports() {
+    const before=reports.at(-1)?.id;
+    if(!selected || !before || loadingOlder) return;
+    const cropId=selected.id;
+    setLoadingOlder(true);
+    try {
+      const rows=await api<Row[]>(`/crops/${cropId}/reports?before=${encodeURIComponent(before)}`);
+      setOlderReports(previous=>({cropId,rows:[...(previous?.cropId === cropId ? previous.rows : []),...rows],exhausted:rows.length<500}));
+    } catch {setNotice("No se pudieron cargar las observaciones anteriores.");}
+    finally {setLoadingOlder(false);}
+  }
   const information = summary.data?.information;
   const incomplete = information?.missing || [];
   const cropLabel = selected
@@ -282,25 +305,50 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
   }
   async function submitReport(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!selected) return;
+    if (!selected || !modal?.recordId) return;
     const d = new FormData(e.currentTarget);
+    const observedAt=new Date(`${d.get("observed_at")}-05:00`);
+    if (!Number.isFinite(observedAt.getTime()) || observedAt.getTime()>Date.now()+300000) {
+      setFailure("Indica la fecha y hora en que observaste la parcela.");
+      return;
+    }
+    const files = (d.getAll("photo") as File[]).filter(file => file.size);
+    if (files.length > 3 || files.some(file => file.size > 10 * 1024 * 1024)) {
+      setFailure("Puedes adjuntar hasta tres fotos de 10 MB cada una.");
+      return;
+    }
+    const kind = String(d.get("kind"));
+    const details: Row = {};
+    for (const field of ["soil_condition","rain","vigor","leaf_color","apparent_health","incident_type","incident_description","symptom"]) {
+      if (d.get(field)) details[field] = d.get(field);
+    }
+    if (d.get("rain") === "yes") {
+      const duration = d.get("rain_duration");
+      if (duration === "more") details.rain_duration_over_minutes = 120;
+      else details.rain_duration_minutes = Number(duration === "custom" ? d.get("rain_minutes") : duration);
+    }
+    if (kind === "visit") details.no_new_changes_observed = true;
+    if (modal.row?.library_entry_id) details.library_entry_id = modal.row.library_entry_id;
+    if (modal.row?.parent_report_id) {
+      details.parent_report_id = modal.row.parent_report_id;
+      details.location_match = d.get("location_match") || "unknown";
+    }
     await action(async () => {
-      const photos: string[] = [];
-      const file = d.get("photo") as File;
-      if (file?.size) {
-        const item = await upload(file, selected.id);
-        photos.push(item.path);
-      }
-      return post(`/crops/${selected.id}/reports`, {
-        id: createUuid(),
-        kind: d.get("kind"),
+      await post(`/crops/${selected.id}/reports`, {
+        id: modal.recordId,
+        kind,
         title: String(d.get("title")).trim(),
         notes: d.get("notes") || "",
         severity: d.get("severity"),
-        observed_at: new Date(`${d.get("observed_at")}T12:00:00`).toISOString(),
-        details: { condition: d.get("condition") || null },
-        photo_paths: photos,
+        observed_at: observedAt.toISOString(),
+        details,
+        photo_paths: [],
       });
+      await Promise.all(files.map((file,i) => {
+        const body = new FormData();
+        body.append("file",file);
+        return api(`/reports/${modal.recordId}/photos/${modal.photoIds![i]}`,{method:"POST",body});
+      }));
     }, "Observación guardada en el historial del cultivo.");
   }
   async function submitTask(e: FormEvent<HTMLFormElement>) {
@@ -333,6 +381,8 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
           performed_at: new Date(`${d.get("performed_at")}T00:00:00`).toISOString(),
           notes: d.get("notes") || "",
           details: {
+            ...(d.get("status") !== "skipped" && modal?.row?.completed_steps?.length ? {completed_steps:modal.row.completed_steps} : {}),
+            ...(modal?.row?.library_entry_id ? {library_entry_id:modal.row.library_entry_id} : {}),
             ...((modal?.row?.category ?? d.get("category")) === "fertilization" ? {stage:selected.stage || "unknown"} : {}),
             ...(d.get("plan_version_id") ? {plan_version_id:d.get("plan_version_id")} : {}),
             ...(d.get("expense") && String(d.get("campaign") || "").trim() ? {campaign:String(d.get("campaign")).trim()} : {}),
@@ -349,9 +399,11 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
   }
   async function submitPlan(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!selected) return;
+    if (!selected || !modal?.recordId) return;
     const d = new FormData(e.currentTarget);
-    await action(async () => {
+    const registerPrevious = (e.nativeEvent as SubmitEvent).submitter?.getAttribute("value") === "previous";
+    let message = "Configuración guardada. Consulta el estado en Plan de abonamiento.";
+    const saved = await action(async () => {
       let path = modal?.row?.soil_analysis_path;
       const file = d.get("analysis") as File;
       if (file?.size) path = (await upload(file, selected.id)).path;
@@ -365,14 +417,21 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
           fertilization_mode: d.get("fertilization_mode") || null,
           plants_per_ha: d.get("plants_per_ha") ? Number(d.get("plants_per_ha")) : null,
           target_yield_qq_ha: d.get("target_yield_qq_ha") ? Number(d.get("target_yield_qq_ha")) : null,
-          stage: selected.stage,
-          area_ha: selected.area_ha,
+          age_months: d.get("age") === "" ? null : Number(d.get("age")) * (d.get("age_unit") === "years" ? 12 : 1),
+          terrain: d.get("terrain"),
+          transplanted_on: d.get("transplanted_on") || null,
+          last_preflowering_on: d.get("last_preflowering_on") || null,
+          application_history: d.get("application_history") || null,
+          stage_questionnaire_id: d.get("stage_questionnaire_id") || null,
         },
       };
-      return modal?.row
-        ? patch(`/plans/${modal.row.id}`, body)
-        : post(`/crops/${selected.id}/plans`, body);
-    }, "Borrador del plan guardado. Puedes solicitar su revisión.");
+      const outcome = await patch<Row>(`/crops/${selected.id}/fertilization-setup`,{
+        plan_id:modal.row?.id || modal.recordId,plan:body,
+        parcel:{stage:d.get("stage"),area_ha:d.get("area_ha") ? Number(d.get("area_ha")) : null,variety:String(d.get("variety") || "").trim()},
+      });
+      if (outcome.calculation_status === "calculated") message = "Tu plan de fertilización está listo.";
+    }, ()=>message);
+    if (saved && registerPrevious) open("activity",{category:"fertilization"});
   }
   const sections =
     fieldSections.map((item) => (
@@ -542,7 +601,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
                           </div>
                         </div>
                       </article>
-                      <ParcelServices key={selected.id} cropId={selected.id} professional={embedded != null} onOpenPlan={() => setView("tasks")} />
+                      <h2 className="farmer-section-title">¿Cómo está tu parcela hoy?</h2>
                       <div className="quick-actions">
                         <button
                           className="quick-action"
@@ -570,7 +629,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
                         >
                           <Camera />
                           <span>
-                            <strong>Reportar con foto</strong>
+                            <strong>Reportar incidencias</strong>
                             <small>Documenta un cambio</small>
                           </span>
                         </button>
@@ -580,11 +639,15 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
                         >
                           <CheckCircle2 />
                           <span>
-                            <strong>Sin novedades</strong>
+                            <strong>Nada relevante</strong>
                             <small>Registra tu visita</small>
                           </span>
                         </button>
                       </div>
+                      <FarmerLibrary key={`guides:${selected.id}`} crop={selected}
+                        onReport={entry => open("report",{title:String(entry.title).slice(0,160),library_entry_id:entry.id},entry.category === "deficiency" ? "crop" : "incident")}
+                        onActivity={entry => open("activity",{title:String(entry.title).slice(0,160),library_entry_id:entry.id,category:"maintenance"})} />
+                      <ParcelServices key={`services:${selected.id}`} cropId={selected.id} professional={embedded != null} onOpenPlan={() => setView("tasks")} />
                       <div className="card information-card">
                         <div className="card-header">
                           <h2>Información del cultivo</h2>
@@ -706,7 +769,6 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
               )}
             </>
           )}
-          {view === "home" && <FarmerLibrary />}
           {view === "crops" && (
             <>
               <Heading
@@ -858,6 +920,8 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
                           description="Registra una observación para conservar lo que ves y darle seguimiento."
                         />
                       )}
+                      {fullReports.data.length>=500 && !(olderReports?.cropId === activeCropId && olderReports?.exhausted) &&
+                        <button type="button" className="button button-outline" disabled={loadingOlder} onClick={loadOlderReports}>{loadingOlder ? "Cargando…" : "Cargar observaciones anteriores"}</button>}
                     </section>
                   )}
                 </>
@@ -867,22 +931,38 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
           {view === "tasks" && (
             <>
               <Heading
-                title="Tus próximas labores"
+                title="Aplicar"
                 subtitle={cropLabel}
-                action={
+                action={selected && plans.data &&
                   <button
                     className="button button-green"
-                    disabled={!selected}
-                    onClick={() => open("task")}
+                    onClick={() => open("plan",editablePlan)}
                   >
-                    <Plus size={16} />
-                    Crear tarea
+                    <Sprout size={16} />
+                    {latestPlan ? "Personalizar mi plan de fertilización" : "Crear mi plan de fertilización"}
                   </button>
                 }
               />
               {crops.loading?<Loading />:crops.data&&<NoCrop selected={selected} />}
               {selected && (
                 <>
+                  <details className="card field-plan-summary">
+                    <summary>Mi parcela — {selected.name}</summary>
+                    <img src={cropImage(selected)} alt={selected.crop_type?.name || "Cultivo"}/>
+                    <dl>
+                      <div><dt>Etapa</dt><dd>{label(selected.stage)}</dd></div>
+                      <div><dt>Superficie</dt><dd>{selected.area_ha ? `${selected.area_ha} ha` : "Por completar"}</dd></div>
+                      <div><dt>Trasplante</dt><dd>{date(latestPlan?.details?.transplanted_on) || "Por completar"}</dd></div>
+                      <div><dt>Densidad</dt><dd>{latestPlan?.details?.plants_per_ha ? `${latestPlan.details.plants_per_ha} plantas/ha` : "Por completar"}</dd></div>
+                      <div><dt>Modalidad</dt><dd>{({chemical:"Química",organic:"Orgánica"} as Row)[latestPlan?.details?.fertilization_mode] || "Por completar"}</dd></div>
+                      <div><dt>Última prefloración</dt><dd>{date(latestPlan?.details?.last_preflowering_on) || "Por completar"}</dd></div>
+                    </dl>
+                    <button className="button button-outline" onClick={()=>open("plan",editablePlan)}>Editar datos y fechas</button>
+                  </details>
+                  <details className="card field-plan-summary" open={pending.length === 0}>
+                    <summary>Plan de abonamiento</summary>
+                    <ParcelServices key={`${selected.id}:${revision}`} cropId={selected.id} professional={false} onOpenPlan={()=>open("plan",editablePlan)} />
+                  </details>
                   <div className="two-column">
                     <section className="card">
                       <div className="card-header">
@@ -892,13 +972,14 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
                         </button>
                       </div>
                       <button className="button button-outline" type="button" onClick={() => open('field-assistant')}>Consultar mi agenda</button>
+                      {!fullTasks.loading && fullTasks.data && !pending.some(task=>task.due_at && limaDay(task.due_at)===limaDay() && !task.blocked_reason) && <p>Hoy no tienes labores disponibles.</p>}
                       {fullTasks.data?.missing?.map((message:string)=><p key={message}>{message}</p>)}
                       {!!fullTasks.data?.review_count && <p>Hay labores que requieren revisión individual del agrónomo.</p>}
                       {fullTasks.loading ? (
                         <Loading />
-                      ) : tasks.length ? (
+                      ) : pending.length ? (
                         <div className="list-stack">
-                          {tasks.map((t) => (
+                          {pending.map((t) => (
                             <div className="list-row" key={t.id}>
                               <span className="list-icon">
                                 <CalendarDays size={19} />
@@ -909,39 +990,29 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
                                   {date(t.due_at)} · {label(t.category)}
                                 </small>
                                 {t.blocked_reason && <p>{t.blocked_reason}</p>}
-                                {t.rule && <details><summary>Por qué corresponde</summary><p>{t.rule.explanation}</p>{!t.blocked_reason && <ol>{t.rule.steps?.map((step:string,index:number)=><li key={index}>{step}</li>)}</ol>}</details>}
+                                {t.rule?.explanation && <p>{t.rule.explanation}</p>}
                                 <span
                                   style={{ display: "block", marginTop: 7 }}
                                 >
                                   <Badge value={t.status} />
                                 </span>
                               </div>
-                              {!t.blocked_reason && !["completed", "skipped"].includes(t.status) && (
-                                <button
-                                  className="icon-button"
-                                  title="Registrar lo realizado"
-                                  aria-label={`Registrar ${t.title}`}
-                                  onClick={() => open("activity", t)}
-                                >
-                                  <Pencil size={16} />
-                                </button>
-                              )}
+                              <button className="button button-outline" onClick={()=>open("task-guide",t)}>{t.blocked_reason ? "Ver detalle" : "Comenzar"}</button>
                             </div>
                           ))}
                         </div>
                       ) : fullTasks.data&&(
                         <Empty
-                          title="Todavía no hay tareas."
-                          description="Organiza una próxima labor o registra una que ya realizaste."
+                          title="No tienes próximas labores programadas."
+                          description="Aquí aparecerán las labores que correspondan a tu parcela."
                         />
                       )}
+                      <button type="button" className="button button-outline" onClick={()=>open("task")}>Añadir tarea propia</button>
                     </section>
                     <section className="card">
                       <div className="card-header">
                         <h2>Planes de fertilización</h2>
-                        <button onClick={() => open("plan")}>
-                          Nuevo plan <Plus size={14} />
-                        </button>
+                        {latestPlan && <button onClick={() => open("activity",{category:"fertilization"})}>Registrar aplicación</button>}
                       </div>
                       {plans.error && <ErrorNotice message={plans.error} />}
                       {plans.loading ? (
@@ -979,13 +1050,13 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
                       ) : plans.data&&(
                         <Empty
                           title="Dale contexto a tu plan."
-                          description="Guarda los datos de tu cultivo y el análisis de suelo, y solicita la revisión de un agrónomo."
+                          description="Empieza con los datos de tu cultivo para ver si se puede generar un plan."
                         >
                           <button
                             className="button button-outline"
                             onClick={() => open("plan")}
                           >
-                            Preparar plan
+                            Crear mi plan de fertilización
                           </button>
                         </Empty>
                       )}
@@ -1235,6 +1306,22 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
                   </form>
                 </section>
                 <div className="account-settings-stack">
+                  {selected && <section className="card field-plan-summary">
+                    <h2>Seguimiento de mi parcela</h2>
+                    <label className="field">Parcela activa<select value={selected.id} onChange={event=>{
+                      sessionStorage.setItem(`agrocic.active_crop.${auth.session?.user.id}`,event.target.value);
+                      setSelectedId(event.target.value);
+                    }}>
+                      {crops.data?.map(crop=><option key={crop.id} value={crop.id}>{crop.name}</option>)}
+                    </select></label>
+                    <dl>
+                      <div><dt>Cultivo</dt><dd>{selected.crop_type?.name || "Por confirmar"}</dd></div>
+                      <div><dt>Etapa</dt><dd>{label(selected.stage)}</dd></div>
+                      <div><dt>Última labor</dt><dd>{lastActivity ? date(lastActivity.performed_at) : "Sin labores registradas"}</dd></div>
+                      <div><dt>Último registro</dt><dd>{daysSinceRecord === null ? "Sin registros" : daysSinceRecord === 0 ? "Hoy" : daysSinceRecord === 1 ? "Hace 1 día" : `Hace ${daysSinceRecord} días`}</dd></div>
+                    </dl>
+                    <div className="form-actions"><a href="/app?section=tasks">Aplicar</a><a href="/app?section=learning">Capacitaciones</a><a href="/app?section=home#biblioteca">Biblioteca</a><a href="/app?section=home#servicios">Soporte</a></div>
+                  </section>}
                   <section className="card">
                     <div className="card-header">
                       <h2>Preferencias</h2>
@@ -1293,6 +1380,21 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
                       <h2>Acceso y seguridad</h2>
                       <ShieldCheck size={18} />
                     </div>
+                    <details>
+                      <summary>Cambiar correo de acceso</summary>
+                      <form className="form-stack" onSubmit={event=>{
+                        event.preventDefault();
+                        const email=String(new FormData(event.currentTarget).get("email")||"").trim();
+                        void action(async()=>{
+                          const {error}=await supabase().auth.updateUser({email},{emailRedirectTo:window.location.origin+"/auth/callback"});
+                          if(error) throw error;
+                        },"Revisa los mensajes de confirmación para cambiar tu correo.",false);
+                      }}>
+                        <Input label="Nuevo correo" name="email" type="email" required/>
+                        <button className="button button-outline" disabled={busy}>Solicitar cambio</button>
+                      </form>
+                    </details>
+                    <p><a href="/privacidad">Privacidad</a></p>
                     <button
                       className="button button-outline"
                       style={{ width: "100%" }}
@@ -1504,66 +1606,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
             </form>
           )}
           {modal.type === "report" && (
-            <form className="form-stack" onSubmit={submitReport}>
-              <Select
-                label="¿Qué quieres registrar?"
-                name="kind"
-                options={options(["crop", "plot", "incident", "visit"])}
-                value={modal.kind || "crop"}
-              />
-              <Input
-                label="Título de la observación"
-                name="title"
-                value={
-                  modal.kind === "visit" ? "Visita sin novedades" : undefined
-                }
-                placeholder="Ej. Cambios en las hojas"
-                required
-              />
-              <Input
-                label="Fecha de observación"
-                name="observed_at"
-                type="date"
-                value={localToday()}
-                required
-              />
-              <Select
-                label="Nivel de atención que observas"
-                name="severity"
-                options={options(["unknown", "low", "medium", "high"])}
-              />
-              <Input
-                label="Condición observada (opcional)"
-                name="condition"
-                placeholder="Ej. Suelo húmedo o manchas en algunas hojas"
-              />
-              <Textarea
-                label="Cuéntanos qué viste"
-                name="notes"
-                hint="Describe lo que observas. No necesitas identificar la causa."
-              />
-              <label className="field">
-                Fotografía (opcional)
-                <input
-                  className="file-input"
-                  type="file"
-                  name="photo"
-                  accept="image/jpeg,image/png,image/webp,image/heic"
-                />
-                <small>
-                  Hasta 10 MB. Se convierte a WebP y se guarda de forma privada.
-                </small>
-              </label>
-              <p className="notice-small">
-                Una visita sin novedades no cierra reportes que siguen en
-                revisión.
-              </p>
-              <FormActions
-                busy={busy}
-                onClose={closeModal}
-                label="Guardar observación"
-              />
-            </form>
+            <FarmerReportForm key={modal.recordId} kind={modal.kind} entryTitle={modal.row?.title} followup={!!modal.row?.parent_report_id} busy={busy} onClose={closeModal} onSubmit={submitReport} />
           )}
           {modal.type === "task" && (
             <form className="form-stack" onSubmit={submitTask}>
@@ -1661,60 +1704,15 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
               />
             </form>
           )}
-          {modal.type === "plan" && (
-            <form className="form-stack" onSubmit={submitPlan}>
-              <Input
-                label="Objetivo o nombre del plan"
-                name="goal"
-                value={
-                  modal.row?.details?.goal || modal.row?.details?.objective
-                }
-                placeholder="Ej. Manejo nutricional de la campaña"
-                required
-              />
-              <Input
-                label="Última aplicación (si la conoces)"
-                type="date"
-                name="last_application"
-                value={modal.row?.details?.last_application}
-              />
-              <label className="field">Modalidad de fertilización<select name="fertilization_mode" defaultValue={modal.row?.details?.fertilization_mode??""}>
-                <option value="">Por definir</option><option value="chemical">Química</option><option value="organic">Orgánica</option>
-              </select></label>
-              <label className="field">Densidad (plantas/ha)<input name="plants_per_ha" type="number" min="1" step="1" defaultValue={modal.row?.details?.plants_per_ha??""}/></label>
-              <label className="field">Meta por campaña (qq/ha)<input name="target_yield_qq_ha" type="number" min="0.01" step="any" defaultValue={modal.row?.details?.target_yield_qq_ha??""}/>
-                <small>Un quintal equivale a 46 kg de café pergamino seco.</small>
-              </label>
-              <Textarea
-                label="Contexto y observaciones"
-                name="notes"
-                value={modal.row?.notes}
-                hint="Incluye información que pueda ayudar al agrónomo a revisar tu caso."
-              />
-              <label className="field">
-                Análisis de suelo (opcional)
-                <input
-                  className="file-input"
-                  name="analysis"
-                  type="file"
-                  accept="application/pdf,image/jpeg,image/png,image/webp"
-                />
-                <small>PDF o imagen, hasta 10 MB.</small>
-              </label>
-              <p className="notice-small">
-                Se guardará como borrador. La revisión agronómica se solicita en
-                un paso separado.
-              </p>
-              <FormActions
-                busy={busy}
-                onClose={closeModal}
-                label="Guardar borrador"
-              />
-            </form>
+          {modal.type === "plan" && selected && (
+            <FertilizationForm key={modal.recordId} crop={selected} previous={modal.row ?? latestPlan} busy={busy} onClose={closeModal} onSubmit={submitPlan} />
           )}
+          {modal.type === "task-guide" && modal.row && <TaskGuide key={modal.row.id} task={modal.row} onRecord={steps=>open("activity",{...modal.row,completed_steps:steps})} />}
           {modal.type === "report-detail" && modal.row && (
             <ReportDetail
+              key={modal.row.id}
               report={modal.row}
+              onFollowup={report=>open("report",{parent_report_id:report.id,title:`Seguimiento · ${report.title}`.slice(0,160)}, report.kind === "visit" ? "crop" : report.kind)}
               onRequest={() =>
                 action(
                   () => post(`/reports/${modal.row!.id}/request-review`),
@@ -1966,6 +1964,7 @@ function modalTitle(m: ModalState) {
         "field-assistant": "Consulta de campo",
         report: "Registra lo que observas",
         task: "Planifica una tarea",
+        "task-guide": m.row?.title || "Detalle de la labor",
         activity: "Registra lo realizado",
         plan: "Prepara tu plan",
         "report-detail": "Detalle del reporte",
@@ -2008,13 +2007,209 @@ function FieldAssistant({cropId,onDraft}:{cropId:string;onDraft:(draft:Row)=>voi
     </section>}
   </>;
 }
+const observationTitles: Record<string,string> = {
+  plot:"Estado de mi parcela", crop:"Estado de mi cultivo", incident:"Incidencia en mi parcela", visit:"Visita sin novedades",
+};
+const incidentLabels = {
+  waterlogging:"Suelo encharcado", standing_water:"Acumulación de agua", physical_damage:"Daños físicos",
+  frost:"Helada", strong_wind:"Viento fuerte", other:"Otro problema",
+};
+
+function FarmerReportForm({kind: initialKind, entryTitle, followup, busy, onClose, onSubmit}: {
+  kind?:string; entryTitle?:string; followup:boolean; busy:boolean; onClose:()=>void; onSubmit:(event:FormEvent<HTMLFormElement>)=>void;
+}) {
+  const [kind,setKind] = useState(initialKind || "crop");
+  const [rain,setRain] = useState("");
+  const [duration,setDuration] = useState("60");
+  const [incident,setIncident] = useState("");
+  const choices = (items:Record<string,string>) => Object.entries({"":"Sin registrar",...items}).map(([value,label])=>({value,label}));
+  return <form className="form-stack" onSubmit={onSubmit}>
+    {initialKind ? <input type="hidden" name="kind" value={kind}/> : <label className="field">¿Qué quieres registrar?
+      <select name="kind" value={kind} onChange={event=>setKind(event.target.value)}>
+        {Object.entries(observationTitles).map(([value,title])=><option key={value} value={value}>{title}</option>)}
+      </select>
+    </label>}
+    {kind === "visit" ? <>
+      <input type="hidden" name="title" value={observationTitles.visit}/>
+      <input type="hidden" name="severity" value="unknown"/>
+      <p>Guarda que hoy visitaste la parcela y no observaste cambios importantes.</p>
+    </> : <Input key={kind} label="Título de la observación" name="title" value={entryTitle || observationTitles[kind]} required/>}
+    <label className="field">Fecha y hora de observación (Perú)<input type="datetime-local" name="observed_at" defaultValue={limaDateTime()} step="1" required/></label>
+    {followup && <Select name="location_match" label="¿Dónde lo observaste?" options={choices({same_plant:"En la misma planta",same_sector:"En el mismo sector",different:"En otro lugar"})} required={false}/>}
+    {kind === "plot" && <>
+      <Select name="soil_condition" label="¿Cómo está el suelo?" options={choices({dry:"Seco",moist:"Húmedo",waterlogged:"Encharcado"})} required={false}/>
+      <label className="field">¿Llovió en tu parcela?<select name="rain" value={rain} onChange={e=>setRain(e.target.value)}>
+        <option value="">Sin registrar</option><option value="yes">Sí</option><option value="no">No</option>
+      </select></label>
+      {rain === "yes" && <label className="field">¿Cuánto duró la lluvia?<select name="rain_duration" value={duration} onChange={e=>setDuration(e.target.value)}>
+        <option value="60">Una hora</option><option value="120">Dos horas</option><option value="more">Más de dos horas</option><option value="custom">Indicar la duración</option>
+      </select></label>}
+      {rain === "yes" && duration === "custom" && <label className="field">Duración en minutos<input name="rain_minutes" type="number" min="1" max="1440" required/></label>}
+    </>}
+    {kind === "crop" && <>
+      <Select name="vigor" label="Vigor de las plantas" options={choices({low:"Bajo",medium:"Medio",high:"Alto"})} required={false}/>
+      <Select name="leaf_color" label="Color de las hojas" options={choices({yellowish:"Amarillentas",light_green:"Verdes claras",dark_green:"Verdes oscuras"})} required={false}/>
+      <Select name="apparent_health" label="Sanidad aparente" options={choices({poor:"Mala",fair:"Regular",good:"Buena"})} required={false}/>
+    </>}
+    {kind === "incident" && <>
+      <label className="field">¿Qué ocurrió?<select name="incident_type" value={incident} onChange={e=>setIncident(e.target.value)}>
+        {choices(incidentLabels).map(option=><option key={option.value} value={option.value}>{option.label}</option>)}
+      </select></label>
+      {incident === "other" && <label className="field">Describe la incidencia<input name="incident_description" maxLength={300} required/></label>}
+    </>}
+    {kind !== "visit" && <>
+      {(kind === "crop" || kind === "incident") && <Select name="symptom" label="Señal visible" options={choices({spots:"Manchas",yellowing:"Amarillamiento",insects:"Insectos o daños visibles",low_vigor:"Menor vigor o marchitez",other:"Otro cambio"})} required={false}/>}
+      <Select name="severity" label="Nivel de atención que observas" options={options(["unknown","low","medium","high"])}/>
+      <Textarea name="notes" label="Cuéntanos qué viste" hint="Se guardará como una observación de campo."/>
+      <label className="field">Fotos (opcional)<input className="file-input" type="file" name="photo" multiple accept="image/jpeg,image/png,image/webp,image/heic"/>
+        <small>Hasta tres fotos de 10 MB cada una.</small>
+      </label>
+    </>}
+    <FormActions busy={busy} onClose={onClose} label={kind === "visit" ? "Guardar visita" : "Guardar observación"}/>
+  </form>;
+}
+
+const limaCalendar = new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Lima",year:"numeric",month:"2-digit",day:"2-digit"});
+const limaClock = new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Lima",hourCycle:"h23",hour:"2-digit",minute:"2-digit",second:"2-digit"});
+const limaDay = (value?: string) => limaCalendar.format(value ? new Date(value) : new Date());
+const limaDateTime = () => {
+  const now = new Date();
+  return `${limaCalendar.format(now)}T${limaClock.format(now)}`;
+};
+
+function FertilizationForm({crop,previous,busy,onClose,onSubmit}:{
+  crop:Crop;previous?:Row;busy:boolean;onClose:()=>void;onSubmit:(event:FormEvent<HTMLFormElement>)=>void;
+}) {
+  const {post}=useApi();
+  const initial=previous?.details || {};
+  const [step,setStep]=useState(0);
+  const [stage,setStage]=useState(crop.stage || "unknown");
+  const [experience,setExperience]=useState(initial.application_history || "");
+  const [answers,setAnswers]=useState<Record<string,string>>({});
+  const [assessment,setAssessment]=useState("");
+  const [questionnaireId,setQuestionnaireId]=useState(initial.stage_questionnaire_id || "");
+  const [assessing,setAssessing]=useState(false);
+  const questionnaire=useResource<Row>(`/crops/${crop.id}/stage-questionnaire`);
+  const questions:Row[]=questionnaire.data?.questions ?? [];
+  const steps=["Datos del cafetal","Fertilización y fechas","Confirmar configuración"];
+  async function suggestStage() {
+    if (assessing || !questionnaire.data) return;
+    setAssessing(true);
+    setAssessment("");
+    try {
+      const result=await post<Row>(`/crops/${crop.id}/stage-questionnaire`,{version_id:questionnaire.data.id,answers});
+      if(result.stage){setStage(result.stage);setQuestionnaireId(result.version_id);}
+      else setQuestionnaireId("");
+      setAssessment(result.stage ? `Etapa sugerida por el cuestionario aprobado. ${label(result.stage)}. Confirma que coincide con lo que ves.` : "Las respuestas requieren confirmación del equipo técnico.");
+    } catch {setAssessment("No se pudo evaluar la etapa. Comprueba las respuestas e inténtalo de nuevo.");}
+    finally {setAssessing(false);}
+  }
+  return <form className="form-stack farmer-wizard" onSubmit={event=>{
+    if(step<2){event.preventDefault();return;}
+    onSubmit(event);
+  }}>
+    <p className="muted">Paso {step+1} de {steps.length}</p>
+    <h3>{steps[step]}</h3>
+    <div className="form-stack" hidden={step!==0}>
+      <label className="field">Extensión de la parcela (ha)<input name="area_ha" type="number" min="0.0001" max="10000000" step="0.0001" defaultValue={crop.area_ha}/></label>
+      <Input name="variety" label="Variedad de café" value={crop.variety || initial.variety}/>
+      <div className="form-grid">
+        <label className="field">Edad del cafetal<input name="age" type="number" min="0" step="1" defaultValue={initial.age_months ?? ""}/></label>
+        <Select name="age_unit" label="Unidad de edad" options={[{value:"months",label:"Meses"},{value:"years",label:"Años"}]}/>
+      </div>
+      <Input name="terrain" label="Topografía o pendiente" value={initial.terrain}/>
+      <label className="field">Etapa actual<select name="stage" value={stage} onChange={event=>{setStage(event.target.value);setQuestionnaireId("");}}>
+        {options(["unknown","nursery","growing","productive","harvest"]).map(option=><option key={option.value} value={option.value}>{option.label}</option>)}
+      </select></label>
+      <input type="hidden" name="stage_questionnaire_id" value={questionnaireId}/>
+      {questions.length > 0 && <details>
+        <summary>Ayúdame a reconocer la etapa</summary>
+        {questions.map(question=><label key={question.id} className="field">{question.prompt}
+          <select value={answers[question.id] || ""} onChange={event=>setAnswers({...answers,[question.id]:event.target.value})}>
+            <option value="">Elige una respuesta</option>{question.options.map((option:Row)=><option key={option.id} value={option.id}>{option.label}</option>)}
+          </select>
+        </label>)}
+        <button type="button" className="button button-outline" disabled={assessing || !questions.every(question=>answers[question.id])} onClick={suggestStage}>Consultar etapa</button>
+        {assessment && <p role="status">{assessment}</p>}
+      </details>}
+    </div>
+    <div className="form-stack" hidden={step!==1}>
+      <Select name="fertilization_mode" label="¿Cómo vas a fertilizar?" value={initial.fertilization_mode} required={false}
+        options={[{value:"",label:"Por definir"},{value:"chemical",label:"Química"},{value:"organic",label:"Orgánica"}]}/>
+      <label className="field">Densidad (plantas/ha)<input name="plants_per_ha" type="number" min="1" step="1" defaultValue={initial.plants_per_ha}/></label>
+      <label className="field">Meta por campaña (qq/ha)<input name="target_yield_qq_ha" type="number" min="0.01" step="any" defaultValue={initial.target_yield_qq_ha}/><small>Un quintal equivale a 46 kg de café pergamino seco.</small></label>
+      {[["transplanted_on","Fecha de trasplante"],["last_application","Fecha de la última fertilización"],["last_preflowering_on","Fecha de la última prefloración (si corresponde)"]].map(([name,title])=>
+        <label key={name} className="field">{title}<input name={name} type="date" max={limaDay()} defaultValue={initial[name]?.slice(0,10)}/></label>)}
+      <label className="field">¿Ya fertilizaste en esta campaña?<select name="application_history" value={experience} onChange={event=>setExperience(event.target.value)}>
+        <option value="">Por confirmar</option><option value="none">Todavía no</option><option value="previous">Quiero continuar lo que inicié</option>
+      </select></label>
+      {experience === "previous" && <p>Registra cada aplicación con la fecha, el producto y la cantidad usada para que el equipo pueda revisar cómo continuar.</p>}
+    </div>
+    <div className="form-stack" hidden={step!==2}>
+      <Input name="goal" label="Nombre del plan" value={initial.goal || initial.objective || "Plan de fertilización"}/>
+      <Textarea name="notes" label="Observaciones" value={previous?.notes} hint="Agrega detalles que ayuden a entender tu parcela."/>
+      <label className="field">Adjunto para revisar el borrador (opcional)<input type="file" name="analysis" accept="application/pdf,image/jpeg,image/png,image/webp"/><small>Para incorporar resultados al cálculo, usa la pestaña Suelo de los servicios de tu parcela.</small></label>
+    </div>
+    <div className="modal-actions">
+      <button type="button" className="button button-outline" onClick={step===0?onClose:()=>setStep(step-1)}>{step===0 ? "Cancelar" : "Atrás"}</button>
+      {step<2 ? <button type="button" className="button button-green" onClick={event=>{
+        const fields=event.currentTarget.form?.querySelectorAll<HTMLInputElement>(".farmer-wizard > div:not([hidden]) input");
+        if(!fields || Array.from(fields).every(field=>field.reportValidity())) setStep(step+1);
+      }}>Continuar</button> : <>
+        {experience === "previous" && <button type="submit" value="previous" className="button button-outline" disabled={busy}>Guardar y registrar aplicación</button>}
+        <button type="submit" className="button button-green" disabled={busy}>{busy ? "Guardando…" : "Guardar configuración"}</button>
+      </>}
+    </div>
+  </form>;
+}
+
+function TaskGuide({task,onRecord}:{task:Row;onRecord:(steps:number[])=>void}) {
+  const {session}=useAuth();
+  const stepsKey=`agrocic.task_steps.${session?.user.id}.${task.id}`;
+  const guide=useResource<Row>(task.field_rule_id ? `/field-rules/${task.field_rule_id}/guide` : null);
+  const [progress,setProgress]=useState<number[]>(()=>{
+    try {return (localStorage.getItem(stepsKey)||"").split(",").filter(Boolean).map(Number).filter(Number.isInteger);}
+    catch {return [];}
+  });
+  const rule=guide.data || task.rule;
+  return <div className="form-stack">
+    <p>{date(task.due_at)} · {label(task.category)}</p>
+    {task.blocked_reason && <p role="status">{task.blocked_reason}</p>}
+    {(rule?.explanation || task.notes) && <p>{rule?.explanation || task.notes}</p>}
+    {guide.error && <p role="alert">No se pudo cargar la guía completa.</p>}
+    {!task.blocked_reason && <>
+      {rule?.illustration && <img className="task-guide-image" src={`data:image/webp;base64,${rule.illustration.webp_base64}`} alt={rule.illustration.alt_text}/>}
+      {rule?.materials?.length > 0 && <div><h3>Materiales y equipos</h3><ul>{rule.materials.map((item:string,index:number)=><li key={index}>{item}</li>)}</ul></div>}
+      {Object.keys(task.recommended_amounts || {}).length > 0 && <div><h3>Cantidades para tu parcela</h3><ul>{Object.entries(task.recommended_amounts).map(([name,amount])=>{
+        const item=amount as {value:number;unit:string};
+        return <li key={name}>{name.replaceAll("_"," ")} · {new Intl.NumberFormat("es-PE",{maximumFractionDigits:3}).format(item.value)} {item.unit}</li>;
+      })}</ul></div>}
+      {rule?.steps?.length > 0 && <div><h3>Pasos aprobados</h3>
+        {rule.steps.map((instruction:string,index:number)=><details key={index}>
+          <summary>Paso {index+1}{progress.includes(index) ? " · Completado" : ""}</summary><p>{instruction}</p>
+          <label className="check-label"><input type="checkbox" checked={progress.includes(index)} onChange={event=>{
+            const next=event.target.checked ? [...progress,index] : progress.filter(item=>item!==index);
+            setProgress(next);
+            try {localStorage.setItem(stepsKey,next.join(","));} catch {}
+          }}/> Marcar paso completado</label>
+        </details>)}
+      </div>}
+      {rule?.warnings?.length > 0 && <div><h3>Advertencias</h3><ul>{rule.warnings.map((warning:string,index:number)=><li key={index}>{warning}</li>)}</ul></div>}
+      {rule?.tip && <p>{rule.tip}</p>}
+      <button type="button" className="button button-green" onClick={()=>onRecord([...progress].sort((a,b)=>a-b))}>Registrar resultado</button>
+    </>}
+  </div>;
+}
+
 function ReportDetail({
   report: preview,
   onRequest,
+  onFollowup,
   busy,
 }: {
   report: Row;
   onRequest: () => void;
+  onFollowup: (report:Row) => void;
   busy: boolean;
 }) {
   const {post}=useApi();
@@ -2041,6 +2236,11 @@ function ReportDetail({
       {answers.no_new_changes_observed === true && <p>Visita sin novedades</p>}
       {[answers.soil_condition,answers.symptom,answers.extent,answers.location_match].filter((code)=>options[code]).map((code,index)=><p key={`${code}-${index}`}>{options[code]}</p>)}
       {answers.sector && <p>Sector o planta · {answers.sector}</p>}
+      {answers.rain && <p>Lluvia · {answers.rain === "yes" ? "Sí" : "No"}{answers.rain_duration_minutes ? ` · ${answers.rain_duration_minutes} min` : answers.rain_duration_over_minutes ? ` · Más de ${answers.rain_duration_over_minutes} min` : ""}</p>}
+      {answers.vigor && <p>Vigor · {({low:"Bajo",medium:"Medio",high:"Alto"} as Row)[answers.vigor]}</p>}
+      {answers.leaf_color && <p>Hojas · {({yellowish:"Amarillentas",light_green:"Verdes claras",dark_green:"Verdes oscuras"} as Row)[answers.leaf_color]}</p>}
+      {answers.apparent_health && <p>Sanidad aparente · {({poor:"Mala",fair:"Regular",good:"Buena"} as Row)[answers.apparent_health]}</p>}
+      {answers.incident_type && <p>{incidentLabels[answers.incident_type as keyof typeof incidentLabels]} {answers.incident_description ? `· ${answers.incident_description}` : ""}</p>}
       {detail.error && <ErrorNotice message={detail.error} />}
       {report.photo_paths?.map((p: string) => (
         <SignedPhoto path={p} key={p} />
@@ -2057,6 +2257,7 @@ function ReportDetail({
         {proposal.image_quality==='unclear' && <p>Puedes adjuntar una imagen más clara como seguimiento.</p>}
         {proposal.signal && <p>{proposal.signal}</p>}
         <p>{proposal.question}</p>
+        {proposal.review_requested && <p>La observación quedó en la lista de revisión agronómica.</p>}
       </section>}
       {guidance.data && (
         <div className="guidance-box">
@@ -2121,15 +2322,17 @@ function ReportDetail({
         </article>
       ))}
       {reviews.error && <ErrorNotice message={reviews.error} />}
-      {report.status === "saved" && (
+      {report.kind !== "visit" && (
         <div className="modal-actions">
+          <button className="button button-outline" onClick={()=>onFollowup(report)}>Registrar seguimiento</button>
+          {report.status === "saved" && !proposal?.review_requested &&
           <button
             className="button button-green"
             disabled={busy}
             onClick={onRequest}
           >
             Solicitar revisión agronómica
-          </button>
+          </button>}
         </div>
       )}
     </>

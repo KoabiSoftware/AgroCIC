@@ -1,6 +1,6 @@
 import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, Inject, Param, ParseUUIDPipe, Post, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsIn, IsInt, IsObject, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength } from 'class-validator';
 import sharp from 'sharp';
 import { DomainService, unwrap } from './domain';
 import { AuthRequest, Context, Roles } from './security';
@@ -26,7 +26,17 @@ class FieldRuleDraft {
   @IsOptional() @IsString() @MaxLength(1000) tip?:string;
   @IsOptional() @Matches(keys) requires_rule_key?:string;
   @IsOptional() @IsBoolean() review_only?:boolean;
+  @IsOptional() @IsObject() observation_conditions?:Record<string,string>;
+  @IsOptional() @IsArray() @ArrayMaxSize(20) @IsString({each:true}) @MaxLength(300,{each:true}) materials?:string[];
+  @IsOptional() @IsArray() @ArrayMaxSize(20) @IsString({each:true}) @MaxLength(500,{each:true}) warnings?:string[];
+  @IsOptional() @IsArray() @ArrayMaxSize(20) @Matches(/^[a-z][a-z0-9_]{0,59}$/,{each:true}) result_keys?:string[];
 }
+
+const observationOptions:Record<string,string[]>={
+  soil_condition:['dry','moist','waterlogged'],rain:['yes','no'],vigor:['low','medium','high'],
+  leaf_color:['yellowish','light_green','dark_green'],apparent_health:['poor','fair','good'],
+  incident_type:['waterlogging','standing_water','physical_damage','frost','strong_wind','other'],
+};
 
 @Controller()
 export class FieldAgendaController {
@@ -38,6 +48,7 @@ export class FieldAgendaController {
     const evaluation=crop.owner_id===ctx.user.id && !crop.archived_at
       ? unwrap<any>(await ctx.db.rpc('evaluate_field_agenda',{p_crop_id:id})) : {missing:[],review_count:0,routine_evaluated:false};
     const tasks=unwrap<any[]>(await ctx.db.from('tasks').select('*,rule:field_rules(*)').eq('crop_id',id).eq('field_obsolete',false).order('due_at',{nullsFirst:false}).limit(500));
+    const calculation=await this.soil.runs(ctx,id);
     const today=limaDate();
     const result=tasks.map(task=>{
       if(!task.rule || !['pending','partial'].includes(task.status)) return task;
@@ -45,18 +56,20 @@ export class FieldAgendaController {
       const required=task.rule.requires_rule_key;
       const completed=!required || tasks.some(entry=>entry.rule?.rule_key===required && entry.rule.stage===task.rule.stage && entry.status==='completed' && entry.due_at<=task.due_at);
       const blocked=day>today ? `Disponible desde el ${day}` : completed ? null : 'Primero completa la labor anterior';
-      return {...task,blocked_reason:blocked,scheduled_day:day,
-        ...(task.rule.event==='plan_calculated' ? {plan_calculation_id:task.field_event_key} : {})};
+      const currentCalculation=task.rule.event==='plan_calculated' && calculation.saved_plan?.id===task.field_event_key;
+      const resultKeys:string[]=task.rule.result_keys??[];
+      const amounts=currentCalculation && !blocked && calculation.result
+        ? Object.fromEntries(resultKeys.filter(key=>Object.hasOwn(calculation.result!,key)).map(key=>[key,calculation.result![key]])) : {};
+      return {...task,blocked_reason:task.rule.event==='plan_calculated' && !currentCalculation ? 'El equipo técnico debe confirmar el cálculo vigente.' : blocked,scheduled_day:day,
+        ...(task.rule.event==='plan_calculated' ? {plan_calculation_id:task.field_event_key,recommended_amounts:amounts} : {})};
     });
-    return {...evaluation,stage:crop.stage,tasks:result,calculation:await this.soil.runs(ctx,id)};
+    return {...evaluation,stage:crop.stage,tasks:result,calculation};
   }
 
   @Get('me/task-reminders') async reminders(@Context() ctx:AuthRequest) {
     const owned=unwrap<Array<{id:string}>>(await ctx.db.from('crops').select('id').eq('owner_id',ctx.user.id).is('archived_at',null).limit(500));
     for(const crop of owned) unwrap(await ctx.db.rpc('evaluate_field_agenda',{p_crop_id:crop.id}));
-    return unwrap(await ctx.db.from('tasks').select('id,crop_id,title,due_at,crop:crops!inner(archived_at)')
-      .eq('owner_id',ctx.user.id).eq('status','pending').eq('field_obsolete',false).is('crop.archived_at',null)
-      .gte('due_at',`${limaDate()}T00:00:00-05:00`).order('due_at').limit(100));
+    return unwrap(await ctx.db.rpc('actionable_task_reminders',{p_from:`${limaDate()}T00:00:00-05:00`}));
   }
 
   @Roles('agronomist','admin') @Get('agronomy/field-reviews') async reviewCases(@Context() ctx:AuthRequest) {
@@ -85,6 +98,9 @@ export class FieldAgendaController {
   }
   @Post('field-rules') async draft(@Context() ctx:AuthRequest,@Body() body:FieldRuleDraft) {
     await this.principal(ctx);
+    const conditions=Object.entries(body.observation_conditions??{});
+    if(conditions.length && (body.event!=='observation'||conditions.some(([field,value])=>!Object.hasOwn(observationOptions,field)||!observationOptions[field].includes(value))))
+      throw new BadRequestException('Elige condiciones válidas para la observación.');
     return unwrap(await ctx.db.from('field_rules').insert(body).select('*').single());
   }
   @Post('field-rules/:id/approve') @HttpCode(200) async approve(@Context() ctx:AuthRequest,@Param('id',uuid)id:string) {
@@ -94,7 +110,7 @@ export class FieldAgendaController {
 
   @Get('field-rules/:id/guide') async guide(@Context() ctx:AuthRequest,@Param('id',uuid) id:string) {
     return unwrap(await ctx.db.from('field_rules')
-      .select('id,version,title,explanation,steps,tip,work_time,approved_at,illustration:field_rule_illustrations(webp_base64,alt_text)')
+      .select('id,version,title,explanation,steps,tip,materials,warnings,work_time,approved_at,illustration:field_rule_illustrations(webp_base64,alt_text)')
       .eq('id',id).single());
   }
 

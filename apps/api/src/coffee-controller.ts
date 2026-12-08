@@ -11,10 +11,20 @@ import { extractSoilText } from './soil-extraction';
 import { SoilParcelService } from './soil-parcel';
 import { sampleReview } from './soil-review';
 import { checked } from './soil-methods';
-import { ApprovalBasis, CorrectionProposal, SaleRecord, SampleAssignment, SampleRegistration, SoilConsent, SoilValidation } from './coffee-dto';
+import { ApprovalBasis, CorrectionProposal, FertilizationSetup, LibraryEngagement, SaleRecord, SampleAssignment, SampleRegistration, SoilConsent, SoilValidation, StageAnswers } from './coffee-dto';
 
 const uuid = new ParseUUIDPipe();
 const soilBucket = 'agrocic-soil';
+const answerCode=z.string().regex(/^[a-z][a-z0-9_]{0,39}$/);
+const stageDefinition=z.object({
+  questions:z.array(z.object({id:answerCode,prompt:z.string().trim().min(1).max(250),
+    options:z.array(z.object({id:answerCode,label:z.string().trim().min(1).max(100)})).min(2).max(8)})).min(1).max(12),
+  rules:z.array(z.object({stage:z.enum(['nursery','growing','productive','harvest']),when:z.record(answerCode,answerCode)})).min(1).max(40),
+}).refine(definition=>{
+  const questions=new Map(definition.questions.map(question=>[question.id,new Set(question.options.map(option=>option.id))]));
+  return questions.size===definition.questions.length && definition.questions.every(question=>questions.get(question.id)?.size===question.options.length)
+    && definition.rules.every(rule=>Object.keys(rule.when).length>0 && Object.entries(rule.when).every(([id,option])=>questions.get(id)?.has(option)));
+},'Las preguntas y opciones deben ser únicas y cada regla debe contener respuestas válidas.');
 const planOfferInput = z.object({
   slug:z.string().trim().max(60).regex(/^[a-z0-9]+(-[a-z0-9]+)*$/),
   name:z.string().trim().min(2).max(100),
@@ -47,6 +57,49 @@ export class CoffeeController {
   constructor(@Inject(DomainService) private readonly domain: DomainService,
     @Inject(SupabaseFactory) private readonly factory: SupabaseFactory,
     @Inject(SoilParcelService) private readonly soil: SoilParcelService) {}
+
+  @Patch('crops/:id/fertilization-setup')
+  async saveFertilizationSetup(@Context() ctx:AuthRequest,@Param('id',uuid) id:string,@Body() body:FertilizationSetup) {
+    const plan=unwrap(await ctx.db.rpc('save_fertilization_setup',{
+      p_crop_id:id,p_plan_id:body.plan_id,p_plan:body.plan,p_parcel:body.parcel,
+    }));
+    try {
+      const status=await this.soil.runs(ctx,id);
+      const initialReady=!status.saved_plan&&!status.needs_plan_review&&!status.requires_recalculation
+        && (status.status==='ready_to_calculate'||!!status.result);
+      if(initialReady) {
+        const calculation=await this.soil.calculate(ctx,id);
+        return {plan,calculation_status:calculation.status};
+      }
+      await this.domain.refreshAgenda(ctx,id);
+      return {plan,calculation_status:status.saved_plan ? 'calculated' : status.status};
+    } catch {
+      return {plan,calculation_status:'evaluation_deferred'};
+    }
+  }
+
+  @Get('crops/:id/stage-questionnaire')
+  async currentStageQuestionnaire(@Context() ctx:AuthRequest,@Param('id',uuid) id:string) {
+    await this.domain.crop(ctx,id);
+    const row=unwrap<{id:string;version:string;definition:unknown}|null>(await ctx.db.from('stage_questionnaire_versions').select('id,version,definition')
+      .eq('status','approved').order('approved_at',{ascending:false}).order('id').limit(1).maybeSingle());
+    if(!row) return null;
+    const definition=stageDefinition.safeParse(row.definition);
+    return definition.success ? {id:row.id,version:row.version,questions:definition.data.questions} : null;
+  }
+
+  @Post('crops/:id/stage-questionnaire')
+  async evaluateStageQuestionnaire(@Context() ctx:AuthRequest,@Param('id',uuid) id:string,@Body() body:StageAnswers) {
+    await this.domain.ownCrop(ctx,id);
+    const row=unwrap<{definition:unknown}>(await ctx.db.from('stage_questionnaire_versions').select('definition').eq('status','approved').eq('id',body.version_id).single());
+    const definition=stageDefinition.safeParse(row.definition);
+    if(!definition.success) throw new BadRequestException('Este cuestionario no está disponible.');
+    if(Object.keys(body.answers).length!==definition.data.questions.length ||
+      definition.data.questions.some(question=>!question.options.some(option=>option.id===body.answers[question.id])))
+      throw new BadRequestException('Completa todas las preguntas de etapa.');
+    const stages=new Set(definition.data.rules.filter(rule=>Object.entries(rule.when).every(([key,value])=>body.answers[key]===value)).map(rule=>rule.stage));
+    return {stage:stages.size===1 ? [...stages][0] : null,version_id:body.version_id};
+  }
 
   @Get('me/modality')
   async modality(@Context() ctx: AuthRequest) {
@@ -177,6 +230,20 @@ export class CoffeeController {
     return unwrap(await ctx.db.from('stage_questionnaire_versions').insert(body).select('*').single());
   }
 
+  @Get('agronomic-rules/questionnaires')
+  async questionnaires(@Context() ctx:AuthRequest) {
+    await requireCapability(ctx,'principal_agronomist');
+    return unwrap(await ctx.db.from('stage_questionnaire_versions').select('id,version,status,approved_at').order('version'));
+  }
+
+  @Post('agronomic-rules/questionnaires/:id/approve')
+  async approveQuestionnaire(@Context() ctx:AuthRequest,@Param('id',uuid) id:string) {
+    await requireCapability(ctx,'principal_agronomist');
+    const row=unwrap<{definition:unknown}>(await ctx.db.from('stage_questionnaire_versions').select('definition').eq('id',id).single());
+    if(!stageDefinition.safeParse(row.definition).success) throw new BadRequestException('Revisa las preguntas, las opciones y las condiciones de etapa antes de publicar.');
+    return unwrap(await ctx.db.rpc('approve_stage_questionnaire',{p_id:id,p_definition:row.definition}));
+  }
+
   @Get('crops/:id/activity-corrections')
   async corrections(@Context() ctx:AuthRequest,@Param('id',uuid) id:string) {
     await this.domain.crop(ctx,id);
@@ -302,15 +369,27 @@ export class CoffeeController {
   }
   @Get('library')
   async library(@Context() ctx: AuthRequest, @Query('q') q?: string) {
-    const entries = unwrap(await ctx.db.from('library_entries').select('*').eq('published',true).order('title').limit(500));
+    const [catalog, reactions] = await Promise.all([
+      ctx.db.from('library_entries').select('*').eq('published',true).not('reviewed_at','is',null).order('title').limit(500),
+      ctx.db.from('library_engagement').select('entry_id,favorite,helpful,feedback').eq('user_id',ctx.user.id),
+    ]);
+    const entries = unwrap(catalog);
+    const mine = new Map(unwrap(reactions).map(row => [row.entry_id,row]));
     const search = q?.trim().toLocaleLowerCase('es');
     const matched = search ? entries.filter(entry =>
       `${entry.title} ${entry.symptoms} ${entry.body}`.toLocaleLowerCase('es').includes(search)) : entries;
-    const paths = matched.flatMap(entry => entry.image_path ? [entry.image_path as string] : []);
-    if (!paths.length) return matched;
-    const signed = await ctx.db.storage.from('agrocic-library').createSignedUrls(paths,3600);
-    const urls = new Map(signed.data?.map(item => [item.path,item.signedUrl]));
-    return matched.map(entry => ({...entry,image_url:urls.get(entry.image_path) || null}));
+    const paths = [...new Set<string>(matched.flatMap(entry => [entry.image_path,...entry.gallery_paths].filter(Boolean)))];
+    const signed = paths.length ? await ctx.db.storage.from('agrocic-library').createSignedUrls(paths,3600) : null;
+    const urls = new Map(signed?.data?.map(item => [item.path,item.signedUrl]));
+    return matched.map(entry => ({...entry,engagement:mine.get(entry.id) ?? null,
+      image_url:urls.get(entry.image_path) || null,gallery_urls:entry.gallery_paths.map((path:string) => urls.get(path)).filter(Boolean)}));
+  }
+
+  @Patch('library/:id/engagement')
+  async saveLibraryEngagement(@Context() ctx: AuthRequest, @Param('id',uuid) id:string, @Body() body:LibraryEngagement) {
+    return unwrap(await ctx.db.rpc('save_library_engagement',{
+      p_entry_id:id,p_favorite:body.favorite ?? null,p_helpful:body.helpful ?? null,p_feedback:body.feedback ?? null,
+    }));
   }
 }
 
@@ -435,6 +514,12 @@ export class CoffeeAdminController {
     return unwrap(await ctx.db.from('library_entries').select('*').order('title'));
   }
 
+  @Get('library/feedback')
+  async libraryFeedback(@Context() ctx: AuthRequest) {
+    return unwrap(await ctx.db.from('library_engagement').select('entry_id,helpful,feedback,rated_at,entry:library_entries(title)')
+      .not('rated_at','is',null).order('rated_at',{ascending:false}).limit(100));
+  }
+
   @Post('library')
   async addEntry(@Context() ctx: AuthRequest, @Body() body: LibraryEntry) {
     return unwrap(await ctx.db.from('library_entries').insert({
@@ -451,8 +536,10 @@ export class CoffeeAdminController {
 
   @Post('library/:id/image')
   @UseInterceptors(FileInterceptor('file',{limits:{fileSize:10*1024*1024,files:1,fields:0}}))
-  async uploadLibraryImage(@Context() ctx: AuthRequest, @Param('id',uuid) id:string, @UploadedFile() file:Express.Multer.File) {
-    const entry = unwrap<{image_path:string|null}>(await ctx.db.from('library_entries').select('image_path').eq('id',id).single());
+  async uploadLibraryImage(@Context() ctx: AuthRequest, @Param('id',uuid) id:string, @UploadedFile() file:Express.Multer.File, @Query('append') append?: string) {
+    const entry = unwrap<{image_path:string|null;gallery_paths:string[]}>(await ctx.db.from('library_entries').select('image_path,gallery_paths').eq('id',id).single());
+    const gallery = append === 'true';
+    if (gallery && entry.gallery_paths.length >= 5) throw new BadRequestException('La guía ya tiene cinco imágenes adicionales.');
     if (!file?.size) throw new BadRequestException('Adjunta la ilustración revisada.');
     const image = await sharp(file.buffer,{limitInputPixels:25_000_000})
       .rotate().resize({width:960,height:960,fit:'inside',withoutEnlargement:true})
@@ -462,13 +549,14 @@ export class CoffeeAdminController {
     const bucket = ctx.db.storage.from('agrocic-library');
     const uploaded = await bucket.upload(path,image,{contentType:'image/webp',upsert:false});
     if (uploaded.error) throw new BadRequestException('No se pudo guardar la ilustración.');
-    const update = ctx.db.from('library_entries').update({image_path:path}).eq('id',id);
-    const result = await (entry.image_path ? update.eq('image_path',entry.image_path) : update.is('image_path',null)).select('*').single();
+    const update = ctx.db.from('library_entries').update(gallery ? {gallery_paths:[...entry.gallery_paths,path]} : {image_path:path}).eq('id',id);
+    const result = await (gallery ? update.eq('gallery_paths',`{${entry.gallery_paths.join(',')}}`)
+      : entry.image_path ? update.eq('image_path',entry.image_path) : update.is('image_path',null)).select('*').single();
     if (result.error) {
       await bucket.remove([path]);
       return unwrap(result);
     }
-    if (entry.image_path) await bucket.remove([entry.image_path]);
+    if (!gallery && entry.image_path) await bucket.remove([entry.image_path]);
     return result.data;
   }
 

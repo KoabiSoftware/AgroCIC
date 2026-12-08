@@ -70,7 +70,7 @@ export class DomainService {
  async summary(ctx:AuthRequest,id:string) {
   const crop=await this.crop(ctx,id);
   const result=await Promise.all([
-   ctx.db.from('tasks').select('*').eq('crop_id',id).in('status',['pending','partial']).order('due_at',{ascending:true,nullsFirst:false}).limit(10),
+   ctx.db.from('tasks').select('*').eq('crop_id',id).eq('field_obsolete',false).in('status',['pending','partial']).order('due_at',{ascending:true,nullsFirst:false}).limit(10),
    ctx.db.from('reports').select('*').eq('crop_id',id).order('observed_at',{ascending:false}).limit(10),
    ctx.db.from('activities').select('*').eq('crop_id',id).order('performed_at',{ascending:false}).limit(10),
    ctx.db.from('plans').select('*').eq('crop_id',id).order('created_at',{ascending:false}).limit(1)
@@ -78,10 +78,14 @@ export class DomainService {
   const needed=[['Ubicación',!!crop.location_label],['Superficie',crop.area_ha>0],['Etapa',crop.stage!=='unknown'],['Variedad',!!crop.variety],['Fecha de siembra',!!crop.planted_at]] as const;
   return {crop,tasks:unwrap(result[0]),reports:unwrap(result[1]),activities:unwrap(result[2]),latest_plan:unwrap<any[]>(result[3])[0]??null,information:{completed:needed.filter(x=>x[1]).length,total:needed.length,missing:needed.filter(x=>!x[1]).map(x=>x[0])}};
  }
- async listCrop(ctx:AuthRequest,table:string,id:string,order:string) {
+ async listCrop(ctx:AuthRequest,table:string,id:string,order:string,before?:string) {
   await this.crop(ctx,id);
-  const query=ctx.db.from(table).select(table==='reports' ? '*,report_photos(path,created_at)' : '*');
-  const rows=unwrap<any[]>(await query.eq('crop_id',id).order(order,{ascending:false}).limit(500));
+  const query=ctx.db.from(table).select(table==='reports' ? '*,report_photos(path,created_at)' : '*').eq('crop_id',id);
+  if(table==='reports' && before) {
+   const cursor=unwrap<{id:string;observed_at:string}>(await ctx.db.from('reports').select('id,observed_at').eq('crop_id',id).eq('id',before).single());
+   query.or(`observed_at.lt.${cursor.observed_at},and(observed_at.eq.${cursor.observed_at},id.lt.${cursor.id})`);
+  }
+  const rows=unwrap<any[]>(await query.order(order,{ascending:false}).order('id',{ascending:false}).limit(500));
   return table==='reports' ? rows.map(reportWithPhotos) : rows;
  }
  async report(ctx:AuthRequest,id:string) {
@@ -106,7 +110,9 @@ export class DomainService {
  }
  async createReport(ctx:AuthRequest,id:string,dto:ReportDto) {
   await this.ownCrop(ctx,id);
-  return unwrap(await ctx.db.rpc('create_report',{p_crop_id:id,p_payload:dto}));
+  const report=unwrap(await ctx.db.rpc('create_report',{p_crop_id:id,p_payload:dto}));
+  if(dto.kind!=='visit') await this.refreshAgenda(ctx,id);
+  return report;
  }
  async guidance(ctx:AuthRequest,id:string) {
   const report=await this.row(ctx,'reports',id);
@@ -121,8 +127,14 @@ export class DomainService {
   const antecedents=unwrap<any[]>(past).filter(row=>{
    const symptom=report.details?.symptom;
    const condition=report.details?.soil_condition;
+   const issue=report.details?.incident_type;
+   const guide=report.details?.library_entry_id;
+   const color=report.details?.leaf_color;
+   if(guide) return row.details?.library_entry_id===guide;
+   if(issue && issue!=='other') return row.details?.incident_type===issue;
    return symptom && symptom!=='unknown' ? row.details?.symptom===symptom
-     : condition && condition!=='unknown' ? row.details?.soil_condition===condition : row.kind!=='visit';
+     : color ? row.details?.leaf_color===color
+       : condition && condition!=='unknown' ? row.details?.soil_condition===condition : false;
   }).slice(0,5);
   if(report.details?.parent_report_id && !antecedents.some(row=>row.id===report.details.parent_report_id)) {
    const parent=unwrap<any>(await ctx.db.from('reports').select(selection).eq('id',report.details.parent_report_id).eq('crop_id',report.crop_id).maybeSingle());
@@ -131,12 +143,40 @@ export class DomainService {
   const guidance=observationGuidance(report);
   const earlier=antecedents.find(row=>row.details?.sector);
   if(earlier) guidance.actions.unshift(`¿Ocurrió también en el sector o planta que registraste como «${String(earlier.details.sector).slice(0,120)}», o en otro lugar?`);
+  else if(antecedents.length) guidance.actions.unshift('Vemos una señal parecida en tu historial. ¿Cambió desde entonces o sigue igual?');
   return {...guidance,context:unwrap<any[]>(guides),antecedents,followups:unwrap<any[]>(linked)};
+ }
+ async observationContext(ctx:AuthRequest,report:Record<string,any>) {
+  const crop=await this.crop(ctx,report.crop_id);
+  const [observations,activities,soil,calculations,tasks]=await Promise.all([
+   ctx.db.from('reports').select('kind,severity,observed_at,details').eq('crop_id',crop.id).lte('observed_at',report.observed_at).neq('id',report.id).order('observed_at',{ascending:false}).limit(12),
+   ctx.db.from('activities').select('category,status,performed_at,details').eq('crop_id',crop.id).lte('performed_at',report.observed_at).order('performed_at',{ascending:false}).limit(8),
+   ctx.db.from('soil_analyses').select('sampled_on,validated_parameters').eq('crop_id',crop.id).eq('review_status','validated').lte('sampled_on',report.observed_at.slice(0,10)).order('sampled_on',{ascending:false}).limit(1).maybeSingle(),
+   ctx.db.from('agronomic_calculations').select('status,created_at,input_snapshot').eq('crop_id',crop.id).lte('created_at',report.observed_at).order('created_at',{ascending:false}).limit(1).maybeSingle(),
+   ctx.db.from('tasks').select('title,status,due_at,notes').eq('crop_id',crop.id).not('field_rule_id','is',null).eq('field_obsolete',false).order('due_at',{ascending:false}).limit(5),
+  ]);
+  const sample=unwrap(soil);
+  const run=unwrap(calculations);
+  return {
+   parcela:{cultivo:crop.crop_type?.name,etapa:crop.stage,variedad:crop.variety},
+   observaciones:unwrap(observations).map(row=>({...row,details:observableDetails(row.details)})),
+   labores:unwrap(activities).map(row=>({category:row.category,status:row.status,performed_at:row.performed_at,
+    product:String(row.details?.product??'').slice(0,120),quantity:row.details?.quantity,unit:row.details?.unit})),
+   suelo:sample ? {date:sample.sampled_on,parameters:sample.validated_parameters?.slice(0,20)} : null,
+   plan:run ? {status:run.status,date:run.created_at,method:run.input_snapshot?.method?.version} : null,
+   recomendaciones:unwrap(tasks),
+  };
  }
  async recordActivity(ctx:AuthRequest,id:string,dto:ActivityDto) {
   await this.ownCrop(ctx,id);
   if(new Date(dto.performed_at).getTime()>Date.now()+5*60000) throw new BadRequestException('Una labor realizada no puede estar en el futuro.');
-  return unwrap(await ctx.db.rpc('record_activity',{p_crop_id:id,p_payload:dto}));
+  const activity=unwrap(await ctx.db.rpc('record_activity',{p_crop_id:id,p_payload:dto}));
+  await this.refreshAgenda(ctx,id);
+  return activity;
+ }
+ async refreshAgenda(ctx:AuthRequest,id:string) {
+  try {await ctx.db.rpc('evaluate_field_agenda',{p_crop_id:id});}
+  catch { /* A later agenda read can retry after the observation or activity has been saved. */ }
  }
  async row(ctx:AuthRequest,table:string,id:string) {return unwrap<any>(await ctx.db.from(table).select('*').eq('id',id).single());}
  async updateOwned(ctx:AuthRequest,table:string,id:string,patch:Record<string,unknown>) {
@@ -262,4 +302,13 @@ export class DomainService {
   if(error) throw new ServiceUnavailableException('No se pudo eliminar la cuenta. Inténtalo de nuevo.');
   return {deleted:true};
  }
+}
+
+export function observableDetails(details:Record<string,unknown> | null | undefined) {
+ const fields=['soil_condition','rain','rain_duration_minutes','rain_duration_over_minutes','vigor','leaf_color','apparent_health',
+  'symptom','extent','sector','location_match','incident_type','incident_description','no_new_changes_observed'];
+ return Object.fromEntries(fields.filter(key=>details?.[key]!=null).map(key=>{
+  const value=details![key];
+  return [key,typeof value==='string' ? value.slice(0,300) : typeof value==='number'||typeof value==='boolean' ? value : null];
+ }));
 }

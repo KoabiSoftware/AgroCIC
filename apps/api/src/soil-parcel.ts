@@ -101,9 +101,11 @@ export class SoilParcelService {
     let result:ReturnType<typeof runMethod>['result']=null;
     let interpretations;
     let inputs:Record<string,number|null>|undefined;
+    const continuation=plan?.details?.application_history==='previous';
+    if(continuation) diagnostics.push(recalcIssue);
     if(method?.stages.length && !method.stages.includes(crop.stage)) add('stage_not_covered','Etapa sin método aplicable',
       'Comprueba la etapa de la parcela y la cobertura de la versión publicada.','Agricultor y agrónomo con permiso técnico');
-    else if(method && allowed && chosen) {
+    else if(method && allowed && chosen && !continuation) {
       const parcelValues:Row={area_ha:crop.area_ha,density_plants_ha:plan?.details?.plants_per_ha,target_yield_qq_ha:plan?.details?.target_yield_qq_ha,
         altitude_m:crop.soil_altitude_m};
       inputs=Object.fromEntries(method.inputs.map(variable=>[variable.key,variable.from==='soil' ? measuredField(fields,variable.field,variable.unit) : parcelValues[variable.field]??null]));
@@ -119,7 +121,7 @@ export class SoilParcelService {
     return {status:result?'calculated':'pending_configuration',result,interpretations,source:publicSource??null,source_status:status,
       source_message:sourceMessage,missing:diagnostics.map(item=>item.message),diagnostics,recalculation:recalcIssue,
       own_reviewed_analysis:reviewedOwn ? {id:reviewedOwn.id,sample_code:reviewedOwn.sample_code,sampled_on:reviewedOwn.sampled_on} : null,
-      method:version ? {id:version.id,version:version.version} : null,plan_id:plan?.id??null,
+      method:version ? {id:version.id,version:version.version} : null,plan_id:plan?.id??null,continuation,
       inputs,input_details:method?.inputs.map(variable=>({key:variable.key,field:variable.field,unit:variable.unit,from:variable.from,value:inputs?.[variable.key]??null})),
       reason:status==='reference' || status==='weak_reference' ? 'Cumple los límites publicados de distancia, altitud, fecha y calidad; se priorizó la referencia más cercana.' : messages[status]};
   }
@@ -145,7 +147,7 @@ export class SoilParcelService {
       .eq('crop_id',cropId).order('created_at',{ascending:false}).limit(100)]);
     const records=unwrap<Row[]>(runs);
     const latest=records.find(row=>row.status==='calculated');
-    const requiresRecalculation=await this.hasNewApplications(ctx,cropId,latest?.created_at);
+    const requiresRecalculation=evaluation.continuation||await this.hasNewApplications(ctx,cropId,latest?.created_at);
     const needsReview=!!latest && !this.sameInputs(latest,evaluation);
     const pilotReady=evaluation.method?.version===coffeePilotVersion&&!!evaluation.result&&!latest;
     const saved=latest&&!needsReview&&!requiresRecalculation&&evaluation.result ? latest : null;
@@ -172,7 +174,7 @@ export class SoilParcelService {
       throw new BadRequestException('El cálculo que deseas revisar no pertenece a la parcela.');
     const previous=unwrap<Row|null>(await ctx.db.from('agronomic_calculations').select('*')
       .eq('crop_id',cropId).eq('status','calculated').order('created_at',{ascending:false}).limit(1).maybeSingle());
-    const requiresRecalculation=await this.hasNewApplications(ctx,cropId,previous?.created_at);
+    const requiresRecalculation=evaluation.continuation||await this.hasNewApplications(ctx,cropId,previous?.created_at);
     const revisionRequired=previous && !this.sameInputs(previous,evaluation);
     const planVersion=evaluation.plan_id ? unwrap<Row|null>(await ctx.db.from('plan_versions').select('revision')
       .eq('crop_id',cropId).eq('plan_id',evaluation.plan_id).order('revision',{ascending:false}).limit(1).maybeSingle()) : null;

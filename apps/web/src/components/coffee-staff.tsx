@@ -15,6 +15,7 @@ export function CoffeeStaff() {
   const permissions = useResource<string[]>("/me/mvp-permissions");
   const can = (capability:string) => permissions.data?.includes(capability) ?? false;
   const fieldRules = useResource<Row[]>(can("principal_agronomist") ? "/field-rules" : null, revision);
+  const questionnaires = useResource<Row[]>(can("principal_agronomist") ? "/agronomic-rules/questionnaires" : null, revision);
   const soilMethods=useResource<Row[]>(can("principal_agronomist") ? "/soil-workspace/methods" : null,revision);
   const guidePreview = useResource<Row>(previewRule && can("principal_agronomist") ? `/field-rules/${previewRule}/guide` : null, revision);
   const products = useResource<Row[]>(can("commercial_approval") ? "/commercial/review" : null, revision);
@@ -46,7 +47,12 @@ export function CoffeeStaff() {
         explanation:fields.get('reason'),steps:String(fields.get('steps')).split('\n').map(line=>line.trim()).filter(Boolean),
         tip:fields.get('tip')||null,requires_rule_key:fields.get('required')||null,symptom:fields.get('symptom')||null,
         mode:fields.get('mode')||null,review_only:fields.has('review'),
-        ...(fields.get('event')==='plan_calculated' ? {method_version_id:fields.get('method_version_id')} : {}),
+        materials:String(fields.get('materials')||'').split('\n').map(line=>line.trim()).filter(Boolean),
+        warnings:String(fields.get('warnings')||'').split('\n').map(line=>line.trim()).filter(Boolean),
+        ...(fields.get('event')==='observation' ? {observation_conditions:Object.fromEntries(
+          ['soil_condition','rain','vigor','leaf_color','apparent_health','incident_type'].filter(name=>fields.get(name)).map(name=>[name,fields.get(name)])),} : {}),
+        ...(fields.get('event')==='plan_calculated' ? {method_version_id:fields.get('method_version_id'),
+          result_keys:String(fields.get('result_keys')||'').split(',').map(key=>key.trim()).filter(Boolean)} : {}),
       }))}>
         <label>Clave de regla<input name="key" pattern="[a-z0-9-]{2,80}" required /></label>
         <label>Versión<input name="version" type="number" min="1" step="1" required /></label>
@@ -56,6 +62,12 @@ export function CoffeeStaff() {
           <option value="">Seleccionar un método vigente</option>{soilMethods.data?.filter(row=>row.status==='approved'&&!row.superseded_at).map(row=><option key={row.id} value={row.id}>{row.version}</option>)}
         </select></label>}
         <label>Señal para observación<select name="symptom"><option value="">Cualquiera</option><option value="spots">Manchas</option><option value="yellowing">Amarillamiento</option><option value="insects">Insectos</option><option value="low_vigor">Menor vigor</option><option value="other">Otra</option></select></label>
+        {ruleEvent==='observation' && <fieldset><legend>Condiciones observadas</legend>
+          {Object.entries({soil_condition:["Suelo",{dry:"Seco",moist:"Húmedo",waterlogged:"Encharcado"}],rain:["¿Llovió?",{yes:"Sí",no:"No"}],
+            vigor:["Vigor",{low:"Bajo",medium:"Medio",high:"Alto"}],leaf_color:["Hojas",{yellowish:"Amarillentas",light_green:"Verdes claras",dark_green:"Verdes oscuras"}],
+            apparent_health:["Sanidad aparente",{poor:"Mala",fair:"Regular",good:"Buena"}],incident_type:["Incidencia",{waterlogging:"Encharcamiento",standing_water:"Acumulación de agua",physical_damage:"Daños físicos",frost:"Helada",strong_wind:"Viento fuerte",other:"Otra"}]}).map(([name,[caption,choices]])=>
+              <label key={name}>{String(caption)}<select name={name}><option value="">Cualquiera</option>{Object.entries(choices).map(([value,text])=><option key={value} value={value}>{text}</option>)}</select></label>)}
+        </fieldset>}
         <label>Modalidad<select name="mode" required={ruleEvent==='plan_calculated'}><option value="">Cualquiera</option><option value="organic">Orgánica</option><option value="chemical">Química</option></select></label>
         <label>Días desde el evento<input name="offset" type="number" min="0" max="730" step="1" required /></label>
         <label>Hora de la labor (opcional)<input name="time" type="time" /></label>
@@ -64,6 +76,9 @@ export function CoffeeStaff() {
         {ruleEvent==='plan_calculated' && <p>Los días, pasos e ilustración corresponden a esta regla. Se programará solo con esa versión y un cálculo propio vigente guardado.</p>}
         <label>Motivo y condiciones<textarea name="reason" maxLength={3000} required /></label>
         <label>Pasos establecidos (uno por línea)<textarea name="steps" required /></label>
+        <label>Materiales y equipos aprobados (uno por línea)<textarea name="materials" /></label>
+        <label>Advertencias aprobadas (una por línea)<textarea name="warnings" /></label>
+        {ruleEvent==='plan_calculated' && <label>Claves de resultados que se muestran en esta labor (separadas por coma)<input name="result_keys" /></label>}
         <label>Consejo breve<input name="tip" maxLength={1000} /></label>
         <label>Clave de la labor previa<input name="required" pattern="[a-z0-9-]{2,80}" /></label>
         <label><input name="review" type="checkbox" /> Requiere revisión individual</label>
@@ -94,8 +109,15 @@ export function CoffeeStaff() {
       }))}>
         <label>Versión del cuestionario<input name="version" required /></label>
         <label>Definición<textarea name="definition" defaultValue="{}" required /></label>
+        <p>Incluye las preguntas con su identificador, texto y opciones. Para cada regla indica la etapa y las respuestas que deben coincidir.</p>
+        <pre>{'{"questions":[{"id":"identificador","prompt":"Texto de la pregunta","options":[{"id":"opcion_a","label":"Opción A"},{"id":"opcion_b","label":"Opción B"}]}],"rules":[{"stage":"etapa_validada","when":{"identificador":"opcion_a"}}]}'}</pre>
         <button disabled={busy}>Guardar cuestionario</button>
       </form>
+      {questionnaires.error && <p role="alert">{questionnaires.error}</p>}
+      {questionnaires.data?.map(item=><form key={item.id} onSubmit={event=>submit(event,()=>post(`/agronomic-rules/questionnaires/${item.id}/approve`,{}))}>
+        <p>{item.version} · {item.status==='approved' ? 'Publicado' : 'Borrador'}</p>
+        {item.status==='draft' && <button disabled={busy}>Aprobar y publicar</button>}
+      </form>)}
     </details>}
     {can("commercial_approval") && <details open><summary>Productos por aprobar</summary>
       {products.data?.map(product=><form key={product.id} onSubmit={event=>submit(event,fields=>post("/commercial/review/"+product.id,{basis:fields.get("basis")}))}>

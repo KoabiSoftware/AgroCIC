@@ -165,10 +165,18 @@ class WorkTab extends StatelessWidget {
                       ),
                 )
                 .toList();
-        final plans = asList(data[1]);
-        final currentPlan =
-            plans.where((plan) => plan['status'] == 'approved').firstOrNull ??
-            plans.firstOrNull;
+        final plans =
+            asList(data[1]).toList()..sort(
+              (a, b) => stringOf(
+                b['updated_at'],
+              ).compareTo(stringOf(a['updated_at'])),
+            );
+        final currentPlan = plans.firstOrNull;
+        final planDetails = asJson(currentPlan?['details']);
+        final canEdit = [
+          'draft',
+          'changes_requested',
+        ].contains(currentPlan?['status']);
         final pending =
             tasks
                 .where(
@@ -186,20 +194,63 @@ class WorkTab extends StatelessWidget {
         return ListView(
           padding: const EdgeInsets.fromLTRB(20, 10, 20, 100),
           children: [
-            Text(
-              'Organiza tus labores',
-              style: Theme.of(context).textTheme.headlineMedium,
-            ),
+            Text('Aplicar', style: Theme.of(context).textTheme.headlineMedium),
             smallGap,
             Text(
-              'Planifica con tiempo y registra lo que realizaste.',
+              'Consulta tu plan y las labores previstas para tu parcela.',
               style: TextStyle(color: context.agroColors.muted),
             ),
             gap,
             const CropContext(),
-            Text(
-              'Etapa · ${stageLabels[state.crop?['stage']] ?? 'Por confirmar'}',
+            gap,
+            PrimaryButton(
+              currentPlan == null
+                  ? 'Crear mi plan de fertilización'
+                  : 'Personalizar mi plan de fertilización',
+              icon: Icons.eco_outlined,
+              onPressed: () async {
+                await pushPage(
+                  context,
+                  PlanFormPage(
+                    plan: canEdit ? currentPlan : null,
+                    template: canEdit ? null : currentPlan,
+                  ),
+                );
+                if (context.mounted) reload();
+              },
             ),
+            if (state.crop case final parcel?)
+              ExpansionTile(
+                title: Text('Mi parcela — ${parcel['name']}'),
+                children: [
+                  if (parcel['photo_path'] case final String path)
+                    SignedPhoto(path, height: 150)
+                  else
+                    Image.asset(
+                      'assets/images/${cropImage(parcel)}',
+                      height: 150,
+                      fit: BoxFit.cover,
+                    ),
+                  ListTile(
+                    title: Text(
+                      'Etapa · ${stageLabels[parcel['stage']] ?? 'Por confirmar'}',
+                    ),
+                    subtitle: Text(
+                      [
+                        'Extensión · ${parcel['area_ha'] ?? 'Por completar'} ha',
+                        'Densidad · ${planDetails['plants_per_ha'] == null ? 'Por completar' : '${planDetails['plants_per_ha']} plantas/ha'}',
+                        'Trasplante · ${dateLabel(planDetails['transplanted_on'])}',
+                        'Modalidad · ${switch (planDetails['fertilization_mode']) {
+                          'organic' => 'Orgánica',
+                          'chemical' => 'Química',
+                          _ => 'Por definir',
+                        }}',
+                        'Última prefloración · ${dateLabel(planDetails['last_preflowering_on'])}',
+                      ].join('\n'),
+                    ),
+                  ),
+                ],
+              ),
             smallGap,
             ActionRow(
               icon: Icons.question_answer_outlined,
@@ -235,15 +286,11 @@ class WorkTab extends StatelessWidget {
               ),
             if (!pending.any(
               (task) =>
+                  task['blocked_reason'] == null &&
                   _limaDay(task['due_at']) ==
-                  _limaDay(DateTime.now().toIso8601String()),
+                      _limaDay(DateTime.now().toIso8601String()),
             )) ...[
-              Text(
-                agenda['routine_evaluated'] == true ||
-                        currentPlan?['status'] == 'approved'
-                    ? 'Hoy no tienes labores programadas'
-                    : 'Plan pendiente de configuración agronómica',
-              ),
+              const Text('Hoy no tienes labores disponibles.'),
               if (pending
                       .where(
                         (task) =>
@@ -353,29 +400,6 @@ class WorkTab extends StatelessWidget {
               },
             ),
             const SectionTitle('Fertilización'),
-            if (currentPlan?['status'] == 'approved')
-              ActionRow(
-                icon: Icons.tune,
-                title: 'Personalizar mi plan de fertilización',
-                onTap: () async {
-                  await pushPage(context, PlanFormPage(template: currentPlan));
-                  reload();
-                },
-              )
-            else if (currentPlan == null ||
-                ['draft', 'changes_requested'].contains(currentPlan['status']))
-              ActionRow(
-                icon: Icons.eco_outlined,
-                title:
-                    currentPlan == null
-                        ? 'Crear mi plan de fertilización'
-                        : 'Continuar mi plan',
-                subtitle: 'Añade contexto y solicita una revisión',
-                onTap: () async {
-                  await pushPage(context, PlanFormPage(plan: currentPlan));
-                  reload();
-                },
-              ),
             if (plans.isNotEmpty) ...[
               for (final plan in plans.take(3)) ...[
                 ActionRow(
@@ -393,13 +417,6 @@ class WorkTab extends StatelessWidget {
                 ),
                 gap,
               ],
-              TextButton(
-                onPressed: () async {
-                  await pushPage(context, const PlanFormPage());
-                  reload();
-                },
-                child: const Text('Preparar otro plan'),
-              ),
             ],
             const SectionTitle('Lo que realizaste'),
             ActionRow(
@@ -694,6 +711,8 @@ class TaskDetailPage extends StatelessWidget {
             ruleId: ruleId,
             fallback: asJson(task['rule']),
             blocked: task['blocked_reason'] != null,
+            taskId: stringOf(task['id']),
+            amounts: asJson(task['recommended_amounts']),
           ),
         if (TaskReminders.qaPreviewEnabled &&
             stringOf(task['title']).startsWith('QA ') &&
@@ -710,7 +729,7 @@ class TaskDetailPage extends StatelessWidget {
             child: const Text('Programar avisos de prueba'),
           ),
         PrimaryButton(
-          'Completar',
+          'Registrar resultado',
           orange: true,
           onPressed:
               task['blocked_reason'] != null ||
@@ -729,11 +748,15 @@ class _TaskGuide extends StatefulWidget {
     required this.ruleId,
     required this.fallback,
     required this.blocked,
+    required this.taskId,
+    required this.amounts,
   });
 
   final String ruleId;
   final Json fallback;
   final bool blocked;
+  final String taskId;
+  final Json amounts;
 
   @override
   State<_TaskGuide> createState() => _TaskGuideState();
@@ -741,13 +764,17 @@ class _TaskGuide extends StatefulWidget {
 
 class _TaskGuideState extends State<_TaskGuide> {
   late final Future<dynamic> guide;
+  late final AppState app;
+  late final String stepsKey;
+  late Set<String> checked;
 
   @override
   void initState() {
     super.initState();
-    guide = context.read<AppState>().downloaded(
-      '/field-rules/${widget.ruleId}/guide',
-    );
+    app = context.read<AppState>();
+    stepsKey = 'agrocic.task_steps.${app.userId}.${widget.taskId}';
+    checked = (app.prefs.getStringList(stepsKey) ?? []).toSet();
+    guide = app.downloaded('/field-rules/${widget.ruleId}/guide');
   }
 
   @override
@@ -768,6 +795,18 @@ class _TaskGuideState extends State<_TaskGuide> {
           if (rule['work_time'] case final String time when time.length >= 5)
             Text('Hora de la labor · ${time.substring(0, 5)}'),
           if (!widget.blocked) ...[
+            if (rule['materials'] case final List materials
+                when materials.isNotEmpty) ...[
+              const SectionTitle('Materiales y equipos'),
+              for (final item in materials) Text('• $item'),
+            ],
+            if (widget.amounts.isNotEmpty) ...[
+              const SectionTitle('Cantidades para tu parcela'),
+              for (final item in widget.amounts.entries)
+                Text(
+                  '${item.key.replaceAll('_', ' ')} · ${asJson(item.value)['value']} ${asJson(item.value)['unit']}',
+                ),
+            ],
             if (illustration['webp_base64'] case final String content) ...[
               gap,
               ClipRRect(
@@ -784,7 +823,36 @@ class _TaskGuideState extends State<_TaskGuide> {
             ],
             if (rule['steps'] case final List steps) ...[
               const SectionTitle('Pasos aprobados'),
-              for (final step in steps) Text('• $step'),
+              for (final (index, instruction) in steps.indexed)
+                ExpansionTile(
+                  title: Text('Paso ${index + 1}'),
+                  subtitle:
+                      checked.contains('$index')
+                          ? const Text('Completado')
+                          : null,
+                  children: [
+                    Text(stringOf(instruction)),
+                    CheckboxListTile(
+                      title: const Text('Marcar paso completado'),
+                      value: checked.contains('$index'),
+                      onChanged: (value) {
+                        setState(() {
+                          if (value == true) {
+                            checked.add('$index');
+                          } else {
+                            checked.remove('$index');
+                          }
+                        });
+                        app.prefs.setStringList(stepsKey, checked.toList());
+                      },
+                    ),
+                  ],
+                ),
+            ],
+            if (rule['warnings'] case final List warnings
+                when warnings.isNotEmpty) ...[
+              const SectionTitle('Advertencias'),
+              for (final warning in warnings) Text('• $warning'),
             ],
             if (rule['tip'] case final String tip) Text(tip),
           ],
@@ -808,6 +876,7 @@ class PlanFormPage extends StatefulWidget {
 }
 
 class _PlanFormPageState extends State<PlanFormPage> {
+  final setupId = const Uuid().v4();
   final notes = TextEditingController();
   final lastApplication = TextEditingController();
   final objective = TextEditingController();
@@ -818,6 +887,12 @@ class _PlanFormPageState extends State<PlanFormPage> {
   final preflower = TextEditingController();
   final terrain = TextEditingController();
   final stageNotes = TextEditingController();
+  final area = TextEditingController();
+  final variety = TextEditingController();
+  String ageUnit = 'months';
+  String stage = 'unknown';
+  String? stageQuestionnaireId;
+  int page = 0;
   String? modality;
   String? experience;
   late Future<dynamic> applications;
@@ -831,6 +906,9 @@ class _PlanFormPageState extends State<PlanFormPage> {
     super.initState();
     final state = context.read<AppState>();
     crop = state.crop ?? {};
+    area.text = stringOf(crop['area_ha']);
+    variety.text = stringOf(crop['variety']);
+    stage = stringOf(crop['stage'], 'unknown');
     applications =
         crop.isEmpty
             ? Future.value(<dynamic>[])
@@ -856,6 +934,7 @@ class _PlanFormPageState extends State<PlanFormPage> {
       preflower.text = stringOf(details['last_preflowering_on']);
       terrain.text = stringOf(details['terrain']);
       stageNotes.text = stringOf(details['stage_observations']);
+      stageQuestionnaireId = details['stage_questionnaire_id'] as String?;
       if (['organic', 'chemical'].contains(details['fertilization_mode'])) {
         modality = details['fertilization_mode'] as String;
       }
@@ -878,6 +957,8 @@ class _PlanFormPageState extends State<PlanFormPage> {
       preflower,
       terrain,
       stageNotes,
+      area,
+      variety,
     ]) {
       field.dispose();
     }
@@ -902,7 +983,7 @@ class _PlanFormPageState extends State<PlanFormPage> {
       final upload = await state.api.upload(
         file.bytes!,
         file.name,
-        cropId: state.selectedCropId,
+        cropId: crop['id'] as String,
       );
       if (mounted) {
         setState(() {
@@ -920,22 +1001,37 @@ class _PlanFormPageState extends State<PlanFormPage> {
 
   Future<void> save() async {
     if (busy) return;
+    final areaText = area.text.trim().replaceAll(',', '.');
+    final areaValue = double.tryParse(areaText);
+    if (areaText.isNotEmpty &&
+        (areaValue == null ||
+            !areaValue.isFinite ||
+            areaValue < 0.0001 ||
+            areaValue > 10000000)) {
+      setState(() {
+        page = 0;
+        error = 'Indica una extensión válida en hectáreas.';
+      });
+      return;
+    }
     final yieldText = targetYield.text.trim().replaceAll(',', '.');
     final yieldValue = double.tryParse(yieldText);
     if (yieldText.isNotEmpty &&
         (yieldValue == null || !yieldValue.isFinite || yieldValue <= 0)) {
-      setState(
-        () => error = 'Escribe un rendimiento objetivo positivo en qq/ha.',
-      );
+      setState(() {
+        page = 1;
+        error = 'Escribe un rendimiento objetivo positivo en qq/ha.';
+      });
       return;
     }
     for (final field in [age, density]) {
       if (field.text.trim().isNotEmpty &&
           (int.tryParse(field.text.trim()) ?? -1) <
               (field == density ? 1 : 0)) {
-        setState(
-          () => error = 'Escribe valores enteros válidos para edad y densidad.',
-        );
+        setState(() {
+          page = field == age ? 0 : 1;
+          error = 'Escribe valores enteros válidos para edad y densidad.';
+        });
         return;
       }
     }
@@ -955,10 +1051,10 @@ class _PlanFormPageState extends State<PlanFormPage> {
                 ? null
                 : lastApplication.text.trim(),
         'goal': objective.text.trim(),
-        'stage': crop['stage'] ?? 'unknown',
-        'area_ha': crop['area_ha'],
-        'variety': crop['variety'],
-        'age_months': int.tryParse(age.text.trim()),
+        'age_months':
+            int.tryParse(age.text.trim()) == null
+                ? null
+                : int.parse(age.text.trim()) * (ageUnit == 'years' ? 12 : 1),
         'plants_per_ha': int.tryParse(density.text.trim()),
         'target_yield_qq_ha': yieldValue,
         'transplanted_on': transplant.text.isEmpty ? null : transplant.text,
@@ -967,20 +1063,34 @@ class _PlanFormPageState extends State<PlanFormPage> {
         'stage_observations': stageNotes.text.trim(),
         'fertilization_mode': modality,
         'application_history': experience,
+        'stage_questionnaire_id': stageQuestionnaireId,
       },
     };
     try {
-      final plan = asJson(
-        widget.plan == null
-            ? await state.api.post('/crops/$cropId/plans', body)
-            : await state.api.patch('/plans/${widget.plan!['id']}', body),
+      final result = asJson(
+        await state.api.patch('/crops/$cropId/fertilization-setup', {
+          'plan_id': widget.plan?['id'] ?? setupId,
+          'plan': body,
+          'parcel': {
+            'area_ha': areaValue,
+            'stage': stage,
+            'variety': variety.text.trim(),
+          },
+        }),
       );
+      final plan = asJson(result['plan']);
       await state.refresh();
       if (mounted) {
         Navigator.of(context).pushReplacement(
           MaterialPageRoute<void>(
             builder:
-                (_) => PlanDetailPage(id: plan['id'] as String, cropId: cropId),
+                (_) =>
+                    result['calculation_status'] == 'calculated'
+                        ? const ParcelServicePage(ParcelService.calculation)
+                        : PlanDetailPage(
+                          id: plan['id'] as String,
+                          cropId: cropId,
+                        ),
           ),
         );
       }
@@ -1016,171 +1126,384 @@ class _PlanFormPageState extends State<PlanFormPage> {
     },
   );
 
+  Future<void> checkStage() async {
+    final answer = await Navigator.of(context).push<Json>(
+      MaterialPageRoute(
+        builder: (_) => StageQuestionnairePage(cropId: stringOf(crop['id'])),
+      ),
+    );
+    if (!mounted || answer == null) return;
+    setState(() {
+      stage = stringOf(answer['stage'], stage);
+      stageQuestionnaireId = answer['version_id'] as String?;
+    });
+  }
+
   @override
   Widget build(BuildContext context) => AgroPage(
-    title: 'Prepara tu plan',
-    subtitle: 'Reúne la información para una revisión agronómica.',
+    title:
+        widget.plan == null && widget.template == null
+            ? 'Crea tu plan de fertilización'
+            : 'Personaliza tu plan',
+    subtitle: 'Paso ${page + 1} de 3',
     bottom: PrimaryButton(
-      'Guardar borrador',
+      page == 2 ? 'Guardar configuración' : 'Continuar',
       orange: true,
       busy: busy,
-      onPressed: save,
+      onPressed: () {
+        if (page == 2) {
+          save();
+        } else {
+          setState(() {
+            page++;
+            error = null;
+          });
+        }
+      },
     ),
     child: ListView(
       padding: const EdgeInsets.all(20),
       children: [
         const CropContext(),
         gap,
-        Surface(
-          child: Text(
-            'Etapa: ${stageLabels[context.watch<AppState>().crop?['stage']] ?? 'Por confirmar'}\nSuperficie: ${context.watch<AppState>().crop?['area_ha'] ?? 'Por completar'} ha',
-          ),
-        ),
-        const SectionTitle('Contexto del cultivo'),
-        Text('Variedad · ${stringOf(crop['variety'], 'Por completar')}'),
-        Text(
-          'Ubicación · ${stringOf(crop['location_label'], 'Por completar')}',
-        ),
-        formField(
-          'Edad del cafetal (meses)',
-          age,
-          keyboardType: TextInputType.number,
-        ),
-        formField(
-          'Densidad (plantas por hectárea)',
-          density,
-          keyboardType: TextInputType.number,
-        ),
-        formField(
-          'Meta por campaña (qq/ha)',
-          targetYield,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-        ),
-        const Text('Un quintal equivale a 46 kg de café pergamino seco.'),
-        formField('Topografía o pendiente', terrain),
-        formField(
-          '¿Qué señales de la etapa observas?',
-          stageNotes,
-          maxLines: 3,
-        ),
-        planDate('Fecha de trasplante', transplant),
-        if (crop['stage'] != 'nursery')
-          planDate('Fecha de la última prefloración', preflower),
-        DropdownButtonFormField<String>(
-          initialValue: modality,
-          isExpanded: true,
-          decoration: const InputDecoration(
-            labelText: 'Modalidad de fertilización',
-          ),
-          items: const [
-            DropdownMenuItem(value: 'organic', child: Text('Orgánica')),
-            DropdownMenuItem(value: 'chemical', child: Text('Química')),
-          ],
-          onChanged: (value) => setState(() => modality = value),
-        ),
-        gap,
-        DropdownButtonFormField<String>(
-          initialValue: experience,
-          isExpanded: true,
-          decoration: const InputDecoration(
-            labelText: 'Aplicaciones anteriores',
-          ),
-          items: const [
-            DropdownMenuItem(value: 'none', child: Text('Aún no he aplicado')),
-            DropdownMenuItem(
-              value: 'previous',
-              child: Text('Continuar fertilización'),
+        if (page > 0)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              icon: const Icon(Icons.arrow_back),
+              label: const Text('Paso anterior'),
+              onPressed:
+                  busy
+                      ? null
+                      : () => setState(() {
+                        page--;
+                        error = null;
+                      }),
             ),
-          ],
-          onChanged: (value) => setState(() => experience = value),
-        ),
-        if (experience == 'previous') ...[
-          FutureBuilder(
-            future: applications,
-            builder:
-                (context, snapshot) => Column(
-                  children: [
-                    for (final item in asList(
-                      snapshot.data,
-                    ).where((row) => row['category'] == 'fertilization'))
-                      ListTile(
-                        title: Text(stringOf(item['title'])),
-                        subtitle: Text(
-                          '${dateLabel(item['performed_at'])} · ${asJson(item['details'])['quantity'] ?? 'Cantidad desconocida'} ${asJson(item['details'])['unit'] ?? ''}',
-                        ),
-                      ),
-                  ],
-                ),
+          ),
+        if (page == 0) ...[
+          const SectionTitle('Datos del cafetal'),
+          formField('Variedad de café', variety),
+          Text(
+            'Ubicación · ${stringOf(crop['location_label'], 'Por completar')}',
+          ),
+          formField(
+            'Extensión de la parcela (ha)',
+            area,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          ),
+          formField(
+            'Edad del cafetal',
+            age,
+            keyboardType: TextInputType.number,
+          ),
+          DropdownButtonFormField<String>(
+            initialValue: ageUnit,
+            decoration: const InputDecoration(labelText: 'Unidad de edad'),
+            items: const [
+              DropdownMenuItem(value: 'months', child: Text('Meses')),
+              DropdownMenuItem(value: 'years', child: Text('Años')),
+            ],
+            onChanged: (value) => setState(() => ageUnit = value ?? 'months'),
+          ),
+          gap,
+          formField('Topografía o pendiente', terrain),
+          DropdownButtonFormField<String>(
+            key: ValueKey(stage),
+            initialValue: stage,
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: 'Etapa actual'),
+            items: [
+              for (final item in stageLabels.entries)
+                DropdownMenuItem(value: item.key, child: Text(item.value)),
+            ],
+            onChanged:
+                (value) => setState(() {
+                  stage = value ?? 'unknown';
+                  stageQuestionnaireId = null;
+                }),
           ),
           TextButton(
-            onPressed: () async {
-              await pushPage(
-                context,
-                ActivityFormPage(
-                  draft: {'crop_id': crop['id'], 'category': 'fertilization'},
-                ),
+            onPressed: checkStage,
+            child: const Text('Ayúdame a reconocer la etapa'),
+          ),
+          formField(
+            '¿Qué señales de la etapa observas?',
+            stageNotes,
+            maxLines: 3,
+          ),
+        ],
+        if (page == 1) ...[
+          const SectionTitle('Fertilización y fechas'),
+          formField(
+            'Densidad (plantas por hectárea)',
+            density,
+            keyboardType: TextInputType.number,
+          ),
+          formField(
+            'Meta por campaña (qq/ha)',
+            targetYield,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          ),
+          const Text('Un quintal equivale a 46 kg de café pergamino seco.'),
+          planDate('Fecha de trasplante', transplant),
+          if (stage != 'nursery')
+            planDate('Fecha de la última prefloración', preflower),
+          DropdownButtonFormField<String>(
+            initialValue: modality,
+            isExpanded: true,
+            decoration: const InputDecoration(
+              labelText: 'Modalidad de fertilización',
+            ),
+            items: const [
+              DropdownMenuItem(value: 'organic', child: Text('Orgánica')),
+              DropdownMenuItem(value: 'chemical', child: Text('Química')),
+            ],
+            onChanged: (value) => setState(() => modality = value),
+          ),
+          gap,
+          DropdownButtonFormField<String>(
+            initialValue: experience,
+            isExpanded: true,
+            decoration: const InputDecoration(
+              labelText: 'Aplicaciones anteriores',
+            ),
+            items: const [
+              DropdownMenuItem(
+                value: 'none',
+                child: Text('Aún no he aplicado'),
+              ),
+              DropdownMenuItem(
+                value: 'previous',
+                child: Text('Continuar fertilización'),
+              ),
+            ],
+            onChanged: (value) => setState(() => experience = value),
+          ),
+          if (experience == 'previous') ...[
+            FutureBuilder(
+              future: applications,
+              builder:
+                  (context, snapshot) => Column(
+                    children: [
+                      for (final item in asList(
+                        snapshot.data,
+                      ).where((row) => row['category'] == 'fertilization'))
+                        ListTile(
+                          title: Text(stringOf(item['title'])),
+                          subtitle: Text(
+                            '${dateLabel(item['performed_at'])} · ${asJson(item['details'])['quantity'] ?? 'Cantidad desconocida'} ${asJson(item['details'])['unit'] ?? ''}',
+                          ),
+                        ),
+                    ],
+                  ),
+            ),
+            TextButton(
+              onPressed: () async {
+                await pushPage(
+                  context,
+                  ActivityFormPage(
+                    draft: {'crop_id': crop['id'], 'category': 'fertilization'},
+                  ),
+                );
+                if (mounted) {
+                  setState(
+                    () =>
+                        applications = context.read<AppState>().downloaded(
+                          '/crops/${crop['id']}/activities',
+                          offlineDefault: <dynamic>[],
+                        ),
+                  );
+                }
+              },
+              child: const Text('Añadir una aplicación anterior'),
+            ),
+          ],
+          TextFormField(
+            controller: lastApplication,
+            readOnly: true,
+            decoration: const InputDecoration(
+              labelText: 'Fecha de la última aplicación (opcional)',
+              suffixIcon: Icon(Icons.calendar_today_outlined),
+            ),
+            onTap: () async {
+              final date = await showDatePicker(
+                context: context,
+                initialDate:
+                    DateTime.tryParse(lastApplication.text) ?? DateTime.now(),
+                firstDate: DateTime(2000),
+                lastDate: DateTime.now(),
               );
-              if (mounted) {
+              if (date != null && mounted) {
                 setState(
                   () =>
-                      applications = context.read<AppState>().downloaded(
-                        '/crops/${crop['id']}/activities',
-                        offlineDefault: <dynamic>[],
+                      lastApplication.text = date.toIso8601String().substring(
+                        0,
+                        10,
                       ),
                 );
               }
             },
-            child: const Text('Añadir una aplicación anterior'),
+          ),
+          gap,
+        ],
+        if (page == 2) ...[
+          const SectionTitle('Confirmar configuración'),
+          Text(
+            '${stageLabels[stage]} · ${area.text.isEmpty ? 'Extensión por completar' : '${area.text} ha'}',
+          ),
+          formField('¿Qué deseas revisar?', objective, maxLines: 3),
+          const SectionTitle('Adjunto para la revisión del borrador'),
+          ActionRow(
+            icon: Icons.upload_file_outlined,
+            title: soilPath == null ? 'Adjuntar informe' : 'Archivo adjunto',
+            subtitle:
+                filename ??
+                (soilPath == null
+                    ? 'PDF o imagen · máximo 10 MB'
+                    : 'Guardado con acceso restringido'),
+            onTap: busy ? null : pickAnalysis,
+          ),
+          gap,
+          formField('Notas adicionales', notes, maxLines: 4),
+          const Surface(
+            child: Text(
+              'Los resultados que se usan para calcular el plan se validan en Análisis de suelo. Puedes consultar el estado en Plan de abonamiento.',
+            ),
           ),
         ],
-        TextFormField(
-          controller: lastApplication,
-          readOnly: true,
-          decoration: const InputDecoration(
-            labelText: 'Fecha de la última aplicación (opcional)',
-            suffixIcon: Icon(Icons.calendar_today_outlined),
-          ),
-          onTap: () async {
-            final date = await showDatePicker(
-              context: context,
-              initialDate:
-                  DateTime.tryParse(lastApplication.text) ?? DateTime.now(),
-              firstDate: DateTime(2000),
-              lastDate: DateTime.now(),
-            );
-            if (date != null && mounted) {
-              setState(
-                () =>
-                    lastApplication.text = date.toIso8601String().substring(
-                      0,
-                      10,
-                    ),
-              );
-            }
-          },
-        ),
-        gap,
-        formField('¿Qué deseas revisar?', objective, maxLines: 3),
-        const SectionTitle('Análisis de suelo'),
-        ActionRow(
-          icon: Icons.upload_file_outlined,
-          title: soilPath == null ? 'Adjuntar análisis' : 'Archivo adjunto',
-          subtitle:
-              filename ??
-              (soilPath == null
-                  ? 'PDF o imagen · máximo 10 MB'
-                  : 'Guardado con acceso restringido'),
-          onTap: busy ? null : pickAnalysis,
-        ),
-        gap,
-        formField('Notas adicionales', notes, maxLines: 4),
-        const Surface(
-          child: Text(
-            'La aplicación no inventa dosis. El plan debe revisarse con la información de tu cultivo antes de aplicar insumos.',
-          ),
-        ),
         if (error != null) ...[gap, ErrorPanel(error!)],
       ],
+    ),
+  );
+}
+
+class StageQuestionnairePage extends StatefulWidget {
+  const StageQuestionnairePage({super.key, required this.cropId});
+  final String cropId;
+
+  @override
+  State<StageQuestionnairePage> createState() => _StageQuestionnairePageState();
+}
+
+class _StageQuestionnairePageState extends State<StageQuestionnairePage> {
+  late final Future<dynamic> questionnaire;
+  final answers = <String, String>{};
+  Json? suggestion;
+  String? message;
+  bool busy = false;
+  String get endpoint => '/crops/${widget.cropId}/stage-questionnaire';
+
+  @override
+  void initState() {
+    super.initState();
+    questionnaire = context.read<AppState>().downloaded(
+      endpoint,
+      offlineDefault: const <String, dynamic>{},
+    );
+  }
+
+  Future<void> evaluate(Json definition) async {
+    if (busy) return;
+    setState(() {
+      busy = true;
+      message = null;
+      suggestion = null;
+    });
+    try {
+      final result = asJson(
+        await context.read<AppState>().api.post(endpoint, {
+          'version_id': definition['id'],
+          'answers': answers,
+        }),
+      );
+      if (!mounted) return;
+      setState(() {
+        if (result['stage'] == null) {
+          message = 'Las respuestas requieren confirmación del equipo técnico.';
+        } else {
+          suggestion = result;
+        }
+      });
+    } catch (error) {
+      if (mounted) setState(() => message = errorMessage(error));
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AgroPage(
+    title: 'Reconoce la etapa',
+    child: FutureBuilder(
+      future: questionnaire,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        if (snapshot.hasError) return ErrorPanel(errorMessage(snapshot.error!));
+        final definition = asJson(snapshot.data);
+        final questions = asList(definition['questions']);
+        if (questions.isEmpty) {
+          return const Center(
+            child: Padding(
+              padding: EdgeInsets.all(20),
+              child: Text(
+                'El equipo técnico todavía no ha publicado preguntas para confirmar la etapa. Puedes seleccionar la etapa que conoces o dejarla por confirmar.',
+              ),
+            ),
+          );
+        }
+        return ListView(
+          padding: const EdgeInsets.all(20),
+          children: [
+            for (final question in questions) ...[
+              Text(stringOf(question['prompt'])),
+              smallGap,
+              DropdownButtonFormField<String>(
+                initialValue: answers[question['id']],
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Tu respuesta'),
+                items: [
+                  for (final option in asList(question['options']))
+                    DropdownMenuItem(
+                      value: stringOf(option['id']),
+                      child: Text(stringOf(option['label'])),
+                    ),
+                ],
+                onChanged:
+                    busy
+                        ? null
+                        : (value) => setState(() {
+                          if (value != null) {
+                            answers[stringOf(question['id'])] = value;
+                          }
+                          suggestion = null;
+                          message = null;
+                        }),
+              ),
+              gap,
+            ],
+            PrimaryButton(
+              'Consultar etapa',
+              busy: busy,
+              onPressed:
+                  answers.length == questions.length
+                      ? () => evaluate(definition)
+                      : null,
+            ),
+            if (message != null) ...[gap, Text(message!)],
+            if (suggestion != null) ...[
+              gap,
+              Text('Etapa sugerida · ${stageLabels[suggestion!['stage']]}'),
+              TextButton(
+                onPressed: () => Navigator.pop(context, suggestion),
+                child: const Text('Usar esta etapa'),
+              ),
+            ],
+          ],
+        );
+      },
     ),
   );
 }
@@ -1567,6 +1890,13 @@ class _ActivityFormPageState extends State<ActivityFormPage> {
     });
     final state = context.read<AppState>();
     try {
+      final completedSteps =
+          widget.task == null
+              ? <String>[]
+              : state.prefs.getStringList(
+                    'agrocic.task_steps.${state.userId}.${widget.task!['id']}',
+                  ) ??
+                  [];
       final body = <String, dynamic>{
         'id': recordId,
         if (widget.task != null) 'task_id': widget.task!['id'],
@@ -1576,6 +1906,10 @@ class _ActivityFormPageState extends State<ActivityFormPage> {
         'status': status,
         'notes': notes.text.trim(),
         'details': {
+          if (completedSteps.isNotEmpty && status != 'skipped')
+            'completed_steps': completedSteps.map(int.parse).toList()..sort(),
+          if (widget.draft?['library_entry_id'] != null)
+            'library_entry_id': widget.draft!['library_entry_id'],
           if (category == 'fertilization') 'stage': stageAtEntry,
           if (category == 'fertilization' && planVersion != null)
             'plan_version_id': planVersion,

@@ -107,14 +107,28 @@ void main() {
     expect(find.bySemanticsLabel('Ilustración de prueba'), findsOneWidget);
     expect(find.text('Guía técnica · Versión 2'), findsOneWidget);
     expect(find.text('Motivo de prueba'), findsOneWidget);
-    expect(find.text('• Revisar el sector de prueba'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Paso 1').hitTestable(),
+      150,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.text('Paso 1'));
+    await tester.pumpAndSettle();
+    expect(find.text('Revisar el sector de prueba'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
     api.online = false;
     await tester.pumpWidget(screen(const TaskDetailPage(task: _task)));
     await tester.pumpAndSettle();
     expect(find.bySemanticsLabel('Ilustración de prueba'), findsOneWidget);
-    expect(find.text('• Revisar el sector de prueba'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Paso 1').hitTestable(),
+      150,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.text('Paso 1'));
+    await tester.pumpAndSettle();
+    expect(find.text('Revisar el sector de prueba'), findsOneWidget);
     expect(
       find.text('Conéctate para descargar la guía completa.'),
       findsNothing,
@@ -129,10 +143,17 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.bySemanticsLabel('Ilustración de prueba'), findsNothing);
     expect(find.text('Motivo de prueba'), findsOneWidget);
-    expect(find.text('• Revisar el sector de prueba'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Paso 1').hitTestable(),
+      150,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.text('Paso 1'));
+    await tester.pumpAndSettle();
+    expect(find.text('Revisar el sector de prueba'), findsOneWidget);
     await tester.drag(find.byType(Scrollable).first, const Offset(0, -250));
     await tester.pumpAndSettle();
-    expect(find.text('Completar'), findsOneWidget);
+    expect(find.text('Registrar resultado'), findsOneWidget);
   });
 
   testWidgets(
@@ -203,7 +224,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.drag(find.byType(Scrollable).first, const Offset(0, -350));
     await tester.pumpAndSettle();
-    expect(find.text('Hoy no tienes labores programadas'), findsOneWidget);
+    expect(find.text('Hoy no tienes labores disponibles.'), findsOneWidget);
   });
 
   testWidgets(

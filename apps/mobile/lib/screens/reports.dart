@@ -51,6 +51,10 @@ class ReportAssistantPage extends StatelessWidget {
               Text(stringOf(result['signal'])),
             gap,
             Surface(child: Text(stringOf(result['question']))),
+            if (result['review_requested'] == true)
+              const Text(
+                'La observación quedó en la lista de revisión agronómica.',
+              ),
             const SectionTitle('Qué falta confirmar'),
             const Text(
               'La causa requiere verificación en la parcela o revisión del agrónomo.',
@@ -88,11 +92,41 @@ List<String> reportAnswers(Json report) {
     'some': 'Varias plantas',
     'many': 'Muchas plantas',
   };
+  const vigor = {'low': 'Bajo', 'medium': 'Medio', 'high': 'Alto'};
+  const foliage = {
+    'yellowish': 'Amarillentas',
+    'light_green': 'Verdes claras',
+    'dark_green': 'Verdes oscuras',
+  };
+  const health = {'poor': 'Mala', 'fair': 'Regular', 'good': 'Buena'};
+  const incidents = {
+    'waterlogging': 'Suelo encharcado',
+    'standing_water': 'Acumulación de agua',
+    'physical_damage': 'Daños físicos',
+    'frost': 'Helada',
+    'strong_wind': 'Viento fuerte',
+    'other': 'Otra incidencia',
+  };
   return [
     if (details['no_new_changes_observed'] == true) 'Visita sin novedades',
     if (labels[details['symptom']] case final option?) 'Observación · $option',
     if (labels[details['soil_condition']] case final option?) 'Suelo · $option',
     if (labels[details['extent']] case final option?) 'Plantas · $option',
+    if (details['rain'] == 'no') 'Lluvia · No',
+    if (details['rain'] == 'yes')
+      'Lluvia · ${details['rain_duration_minutes'] != null
+          ? '${details['rain_duration_minutes']} min'
+          : details['rain_duration_over_minutes'] != null
+          ? 'Más de ${details['rain_duration_over_minutes']} min'
+          : 'Sí'}',
+    if (vigor[details['vigor']] case final value?) 'Vigor · $value',
+    if (foliage[details['leaf_color']] case final value?) 'Hojas · $value',
+    if (health[details['apparent_health']] case final value?)
+      'Sanidad aparente · $value',
+    if (incidents[details['incident_type']] case final value?)
+      'Incidencia · $value',
+    if (details['incident_description'] case final String description)
+      description,
     if (details['sector'] case final String sector) 'Sector o planta · $sector',
     if (details['parent_report_id'] != null)
       'Seguimiento · ${reportLocations[details['location_match']] ?? 'Por confirmar'}',
@@ -106,11 +140,13 @@ class ReportFormPage extends StatefulWidget {
     this.initialTitle,
     this.openCamera = false,
     this.parentReport,
+    this.libraryEntryId,
   });
   final String kind;
   final String? initialTitle;
   final bool openCamera;
   final Json? parentReport;
+  final String? libraryEntryId;
   @override
   State<ReportFormPage> createState() => _ReportFormPageState();
 }
@@ -120,10 +156,18 @@ class _ReportFormPageState extends State<ReportFormPage> {
   late final TextEditingController title;
   final notes = TextEditingController();
   final sector = TextEditingController();
+  final rainMinutes = TextEditingController();
+  final incidentDescription = TextEditingController();
   String locationMatch = 'unknown';
   late String kind;
   late final Json crop;
   String soil = 'unknown';
+  String? rain;
+  String duration = '60';
+  String? vigor;
+  String? leafColor;
+  String? apparentHealth;
+  String? incident;
   String symptom = 'unknown';
   String extent = 'unknown';
   String severity = 'unknown';
@@ -162,6 +206,8 @@ class _ReportFormPageState extends State<ReportFormPage> {
     title.dispose();
     notes.dispose();
     sector.dispose();
+    rainMinutes.dispose();
+    incidentDescription.dispose();
     super.dispose();
   }
 
@@ -199,6 +245,19 @@ class _ReportFormPageState extends State<ReportFormPage> {
 
   Future<void> review() async {
     if (reviewing || !form.currentState!.validate()) return;
+    final previous = DateTime.tryParse(
+      stringOf(widget.parentReport?['observed_at']),
+    );
+    if (observed.isAfter(DateTime.now().add(const Duration(minutes: 5))) ||
+        (previous != null && observed.isBefore(previous))) {
+      showMessage(
+        context,
+        previous == null
+            ? 'Indica cuándo observaste la parcela.'
+            : 'La fecha y hora del seguimiento deben ser posteriores al reporte anterior.',
+      );
+      return;
+    }
     final body = <String, dynamic>{
       'id': const Uuid().v4(),
       'kind': kind,
@@ -209,6 +268,22 @@ class _ReportFormPageState extends State<ReportFormPage> {
       'photo_paths': <String>[],
       'details': <String, dynamic>{
         if (kind == 'plot') 'soil_condition': soil,
+        if (kind == 'plot' && rain != null) 'rain': rain,
+        if (kind == 'plot' && rain == 'yes' && duration == 'more')
+          'rain_duration_over_minutes': 120,
+        if (kind == 'plot' && rain == 'yes' && duration != 'more')
+          'rain_duration_minutes': int.parse(
+            duration == 'custom' ? rainMinutes.text.trim() : duration,
+          ),
+        if (kind == 'crop' && vigor != null) 'vigor': vigor,
+        if (kind == 'crop' && leafColor != null) 'leaf_color': leafColor,
+        if (kind == 'crop' && apparentHealth != null)
+          'apparent_health': apparentHealth,
+        if (kind == 'incident' && incident != null) 'incident_type': incident,
+        if (kind == 'incident' && incident == 'other')
+          'incident_description': incidentDescription.text.trim(),
+        if (widget.libraryEntryId != null)
+          'library_entry_id': widget.libraryEntryId,
         if (kind == 'crop' || kind == 'incident') 'symptom': symptom,
         if (kind == 'crop' || kind == 'incident') 'extent': extent,
         if (kind == 'visit') 'no_new_changes_observed': true,
@@ -239,6 +314,24 @@ class _ReportFormPageState extends State<ReportFormPage> {
         ),
       );
     }
+  }
+
+  Widget observationChoice(
+    String caption,
+    String? value,
+    Map<String, String> choices,
+    ValueChanged<String?> change,
+  ) {
+    return DropdownButtonFormField<String>(
+      isExpanded: true,
+      initialValue: value ?? '',
+      decoration: InputDecoration(labelText: caption),
+      items: [
+        for (final option in {'': 'Sin registrar', ...choices}.entries)
+          DropdownMenuItem(value: option.key, child: Text(option.value)),
+      ],
+      onChanged: (next) => setState(() => change(next == '' ? null : next)),
+    );
   }
 
   @override
@@ -421,6 +514,93 @@ class _ReportFormPageState extends State<ReportFormPage> {
                       .toList(),
             ),
             gap,
+            observationChoice('¿Llovió en tu parcela?', rain, {
+              'yes': 'Sí',
+              'no': 'No',
+            }, (value) => rain = value),
+            gap,
+            if (rain == 'yes') ...[
+              DropdownButtonFormField<String>(
+                initialValue: duration,
+                decoration: const InputDecoration(
+                  labelText: '¿Cuánto duró la lluvia?',
+                ),
+                items: [
+                  for (final item
+                      in const {
+                        '60': 'Una hora',
+                        '120': 'Dos horas',
+                        'more': 'Más de dos horas',
+                        'custom': 'Indicar la duración',
+                      }.entries)
+                    DropdownMenuItem(value: item.key, child: Text(item.value)),
+                ],
+                onChanged: (value) => setState(() => duration = value ?? '60'),
+              ),
+              gap,
+              if (duration == 'custom') ...[
+                TextFormField(
+                  controller: rainMinutes,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'Duración en minutos',
+                  ),
+                  validator: (value) {
+                    final minutes = int.tryParse(value?.trim() ?? '');
+                    return minutes != null && minutes >= 1 && minutes <= 1440
+                        ? null
+                        : 'Indica entre 1 y 1440 minutos.';
+                  },
+                ),
+                gap,
+              ],
+            ],
+          ],
+          if (kind == 'crop') ...[
+            observationChoice('Vigor de las plantas', vigor, {
+              'low': 'Bajo',
+              'medium': 'Medio',
+              'high': 'Alto',
+            }, (value) => vigor = value),
+            gap,
+            observationChoice('Color de las hojas', leafColor, {
+              'yellowish': 'Amarillentas',
+              'light_green': 'Verdes claras',
+              'dark_green': 'Verdes oscuras',
+            }, (value) => leafColor = value),
+            gap,
+            observationChoice('Sanidad aparente', apparentHealth, {
+              'poor': 'Mala',
+              'fair': 'Regular',
+              'good': 'Buena',
+            }, (value) => apparentHealth = value),
+            gap,
+          ],
+          if (kind == 'incident') ...[
+            observationChoice('¿Qué ocurrió?', incident, {
+              'waterlogging': 'Suelo encharcado',
+              'standing_water': 'Acumulación de agua',
+              'physical_damage': 'Daños físicos',
+              'frost': 'Helada',
+              'strong_wind': 'Viento fuerte',
+              'other': 'Otro problema',
+            }, (value) => incident = value),
+            gap,
+            if (incident == 'other') ...[
+              TextFormField(
+                controller: incidentDescription,
+                maxLength: 300,
+                decoration: const InputDecoration(
+                  labelText: 'Describe la incidencia',
+                ),
+                validator:
+                    (value) =>
+                        value == null || value.trim().isEmpty
+                            ? 'Cuéntanos qué ocurrió.'
+                            : null,
+              ),
+              gap,
+            ],
           ],
           if (kind == 'crop' || kind == 'incident') ...[
             DropdownButtonFormField<String>(
@@ -490,10 +670,46 @@ class _ReportFormPageState extends State<ReportFormPage> {
                 firstDate: DateTime(2000),
                 lastDate: DateTime.now(),
               );
-              if (value != null && mounted) setState(() => observed = value);
+              if (value != null && mounted) {
+                setState(
+                  () =>
+                      observed = DateTime(
+                        value.year,
+                        value.month,
+                        value.day,
+                        observed.hour,
+                        observed.minute,
+                        observed.second,
+                      ),
+                );
+              }
             },
             icon: const Icon(Icons.calendar_today_outlined),
             label: Text(dateLabel(observed.toIso8601String())),
+          ),
+          OutlinedButton.icon(
+            onPressed: () async {
+              final value = await showTimePicker(
+                context: context,
+                initialTime: TimeOfDay.fromDateTime(observed),
+              );
+              if (value != null && mounted) {
+                setState(
+                  () =>
+                      observed = DateTime(
+                        observed.year,
+                        observed.month,
+                        observed.day,
+                        value.hour,
+                        value.minute,
+                      ),
+                );
+              }
+            },
+            icon: const Icon(Icons.schedule),
+            label: Text(
+              'Hora · ${TimeOfDay.fromDateTime(observed).format(context)}',
+            ),
           ),
         ],
       ),
@@ -725,6 +941,37 @@ class _ReportsPageState extends State<ReportsPage> {
   String filter = 'all';
   String query = '';
   DateTime? day;
+  String? loadedCrop;
+  List<Json> older = [];
+  bool exhausted = false;
+  bool loadingOlder = false;
+  Future<void> loadOlder(AppState state, String cropId, String before) async {
+    if (loadingOlder) return;
+    final sessionEpoch = state.api.sessionEpoch;
+    setState(() => loadingOlder = true);
+    try {
+      final rows = asList(
+        await state.downloaded('/crops/$cropId/reports?before=$before'),
+      );
+      if (!mounted ||
+          state.selectedCropId != cropId ||
+          state.api.sessionEpoch != sessionEpoch) {
+        return;
+      }
+      setState(() {
+        older = [if (loadedCrop == cropId) ...older, ...rows];
+        loadedCrop = cropId;
+        exhausted = rows.length < 500;
+      });
+    } catch (_) {
+      if (mounted) {
+        showMessage(context, 'Conéctate para cargar más observaciones.');
+      }
+    } finally {
+      if (mounted) setState(() => loadingOlder = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = context.read<AppState>();
@@ -741,7 +988,15 @@ class _ReportsPageState extends State<ReportsPage> {
         key: ValueKey((cropId, context.watch<AppState>().recordsRevision)),
         load: () => state.downloaded('/crops/$cropId/reports'),
         builder: (data, reload) {
-          final all = asList(data);
+          final latest = asList(data);
+          final all =
+              <String, Json>{
+                for (final item in latest) stringOf(item['id']): item,
+                if (loadedCrop == cropId)
+                  for (final item in older)
+                    if (!latest.any((row) => row['id'] == item['id']))
+                      stringOf(item['id']): item,
+              }.values.toList();
           final dayKey = day?.toIso8601String().substring(0, 10);
           final dated = all.where(
             (report) =>
@@ -886,6 +1141,22 @@ class _ReportsPageState extends State<ReportsPage> {
                 ),
                 gap,
               ],
+              if (latest.length >= 500 && !(exhausted && loadedCrop == cropId))
+                OutlinedButton(
+                  onPressed:
+                      loadingOlder
+                          ? null
+                          : () => loadOlder(
+                            state,
+                            cropId,
+                            stringOf(all.last['id']),
+                          ),
+                  child: Text(
+                    loadingOlder
+                        ? 'Cargando…'
+                        : 'Cargar observaciones anteriores',
+                  ),
+                ),
             ],
           );
         },

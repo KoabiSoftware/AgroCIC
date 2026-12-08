@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 
@@ -16,7 +17,8 @@ import '../core/models.dart';
 import '../core/theme.dart';
 import '../widgets/realtime_body.dart';
 import '../widgets/ui.dart';
-import 'work.dart' show openDocumentUrl, validAmount;
+import 'reports.dart' show ReportFormPage;
+import 'work.dart' show ActivityFormPage, openDocumentUrl, validAmount;
 
 enum ParcelService {
   soil('Análisis de suelo', 'soil-analyses'),
@@ -28,6 +30,79 @@ enum ParcelService {
   const ParcelService(this.title, this.path);
   final String title;
   final String path;
+}
+
+class GuideGallery extends StatefulWidget {
+  const GuideGallery({super.key, required this.entry});
+  final Json entry;
+
+  @override
+  State<GuideGallery> createState() => _GuideGalleryState();
+}
+
+class _GuideGalleryState extends State<GuideGallery> {
+  int index = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final entry = widget.entry;
+    Widget remote(String url) => Image.network(
+      url,
+      height: 180,
+      fit: BoxFit.contain,
+      errorBuilder: (_, _, _) => const Text('No se pudo abrir la ilustración.'),
+    );
+    final images = <Widget>[
+      if (entry['image_bytes'] case final String bytes)
+        Image.memory(base64Decode(bytes), height: 180, fit: BoxFit.contain)
+      else if (entry['image_url'] case final String url)
+        remote(url)
+      else if (entry['image'] case final String asset)
+        Image.asset(
+          'assets/images/$asset',
+          height: 180,
+          fit: BoxFit.contain,
+          errorBuilder: (_, _, _) => const SizedBox.shrink(),
+        ),
+      if (entry['gallery_bytes'] case final List gallery)
+        for (final bytes in gallery.whereType<String>())
+          Image.memory(base64Decode(bytes), height: 180, fit: BoxFit.contain)
+      else if (entry['gallery_urls'] case final List gallery)
+        for (final url in gallery.whereType<String>()) remote(url),
+    ];
+    if (images.isEmpty) return const SizedBox.shrink();
+    final current = index % images.length;
+    return Column(
+      children: [
+        Semantics(
+          label: 'Ilustración ${current + 1} de ${entry['title']}',
+          child: images[current],
+        ),
+        if (images.length > 1)
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              IconButton(
+                tooltip: 'Anterior',
+                onPressed:
+                    () => setState(
+                      () =>
+                          index = (current + images.length - 1) % images.length,
+                    ),
+                icon: const Icon(Icons.chevron_left),
+              ),
+              Text('${current + 1} de ${images.length}'),
+              IconButton(
+                tooltip: 'Siguiente',
+                onPressed:
+                    () => setState(() => index = (current + 1) % images.length),
+                icon: const Icon(Icons.chevron_right),
+              ),
+            ],
+          ),
+      ],
+    );
+  }
 }
 
 bool _needsFertilizationMode(Json result) => asList(
@@ -54,8 +129,9 @@ String soilCalculationHint(Json result) {
 }
 
 class ParcelServicePage extends StatefulWidget {
-  const ParcelServicePage(this.service, {super.key});
+  const ParcelServicePage(this.service, {super.key, this.category});
   final ParcelService service;
+  final String? category;
 
   @override
   State<ParcelServicePage> createState() => _ParcelServicePageState();
@@ -72,6 +148,10 @@ class _ParcelServicePageState extends State<ParcelServicePage>
   final search = TextEditingController();
   bool busy = false;
   bool showDownloaded = false;
+  bool showFavorites = false;
+  late String? libraryCategory = widget.category;
+  final guideEngagement = <String, Json>{};
+  final pendingGuides = <String>{};
   String? sampleRequest;
   String? failure;
   RealtimeChannel? soilChannel;
@@ -322,8 +402,34 @@ class _ParcelServicePageState extends State<ParcelServicePage>
         ),
       );
       var size = 0;
+      Future<String> readImage(String url) async {
+        if (!activeSession) throw StateError('La sesión cambió.');
+        final image = await client.get<List<int>>(
+          url,
+          options: Options(responseType: ResponseType.bytes),
+        );
+        if (image.data == null || image.data!.isEmpty) {
+          throw StateError('No se pudo descargar una ilustración.');
+        }
+        final bytes = base64Encode(image.data!);
+        size += bytes.length;
+        if (size > sizeLimit) {
+          throw StateError(
+            'Las ilustraciones superan el espacio de guardado local.',
+          );
+        }
+        return bytes;
+      }
+
       try {
         for (final entry in entries) {
+          final gallery = entry.remove('gallery_urls');
+          if (gallery is List) {
+            entry['gallery_bytes'] = [
+              for (final url in gallery.whereType<String>())
+                await readImage(url),
+            ];
+          }
           final url = entry.remove('image_url');
           if (url is! String || url.isEmpty) {
             if (entry['image_path'] != null && entry['image'] == null) {
@@ -333,22 +439,7 @@ class _ParcelServicePageState extends State<ParcelServicePage>
             }
             continue;
           }
-          if (!activeSession) throw StateError('La sesión cambió.');
-          final image = await client.get<List<int>>(
-            url,
-            options: Options(responseType: ResponseType.bytes),
-          );
-          if (image.data == null || image.data!.isEmpty) {
-            throw StateError('No se pudo descargar una ilustración.');
-          }
-          final bytes = base64Encode(image.data!);
-          size += bytes.length;
-          if (size > sizeLimit) {
-            throw StateError(
-              'Las ilustraciones superan el espacio de guardado local.',
-            );
-          }
-          entry['image_bytes'] = bytes;
+          entry['image_bytes'] = await readImage(url);
         }
       } finally {
         client.close();
@@ -1063,6 +1154,105 @@ class _ParcelServicePageState extends State<ParcelServicePage>
     ];
   }
 
+  Future<void> saveGuide(Json entry, Json payload) async {
+    final id = stringOf(entry['id']);
+    if (!activeSession || pendingGuides.contains(id)) return;
+    setState(() => pendingGuides.add(id));
+    try {
+      final saved = asJson(
+        await app.api.patch('/library/$id/engagement', payload),
+      );
+      if (!mounted || !activeSession) return;
+      setState(() => guideEngagement[id] = saved);
+      if (payload.containsKey('helpful')) {
+        showMessage(context, 'Gracias por tu opinión.');
+      }
+    } catch (_) {
+      if (mounted && activeSession) {
+        showMessage(
+          context,
+          'No se pudo guardar. Vuelve a intentarlo cuando tengas conexión.',
+        );
+      }
+    } finally {
+      if (mounted && activeSession) setState(() => pendingGuides.remove(id));
+    }
+  }
+
+  Future<void> rateGuide(Json entry) async {
+    var reason = '';
+    var comment = '';
+    final feedback = await showDialog<String>(
+      context: context,
+      builder:
+          (dialog) => StatefulBuilder(
+            builder:
+                (dialog, update) => AlertDialog(
+                  title: const Text('¿En qué podemos mejorar?'),
+                  content: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        DropdownButtonFormField<String>(
+                          initialValue: reason,
+                          isExpanded: true,
+                          decoration: const InputDecoration(
+                            labelText: 'Motivo (opcional)',
+                          ),
+                          items: [
+                            for (final item in [
+                              '',
+                              'No encontré lo que buscaba',
+                              'El texto no es claro',
+                              'Faltan imágenes',
+                              'Otro motivo',
+                            ])
+                              DropdownMenuItem(
+                                value: item,
+                                child: Text(
+                                  item.isEmpty ? 'Seleccionar' : item,
+                                ),
+                              ),
+                          ],
+                          onChanged:
+                              (value) => update(() => reason = value ?? ''),
+                        ),
+                        TextField(
+                          maxLength: 900,
+                          maxLines: 3,
+                          decoration: const InputDecoration(
+                            labelText: 'Tu comentario (opcional)',
+                          ),
+                          onChanged: (value) => comment = value,
+                        ),
+                      ],
+                    ),
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(dialog),
+                      child: const Text('Cancelar'),
+                    ),
+                    FilledButton(
+                      onPressed:
+                          () => Navigator.pop(
+                            dialog,
+                            [
+                              reason,
+                              comment.trim(),
+                            ].where((value) => value.isNotEmpty).join('\n'),
+                          ),
+                      child: const Text('Enviar opinión'),
+                    ),
+                  ],
+                ),
+          ),
+    );
+    if (feedback != null && mounted) {
+      await saveGuide(entry, {'helpful': false, 'feedback': feedback});
+    }
+  }
+
   List<Widget> library(Json snapshot) {
     final saved = activeSession ? app.prefs.getString(cacheKey) : null;
     var visible = snapshot;
@@ -1074,15 +1264,28 @@ class _ParcelServicePageState extends State<ParcelServicePage>
       }
     }
     final filter = search.text.trim().toLowerCase();
+    final selected = app.crops.where((item) => item['id'] == crop).firstOrNull;
     final entries =
-        asList(visible['response'])
-            .where(
-              (entry) =>
-                  '${entry['title']} ${entry['symptoms']} ${entry['body']}'
-                      .toLowerCase()
-                      .contains(filter),
-            )
-            .toList();
+        asList(visible['response']).where((entry) {
+          final category = entry['category'];
+          final stages = entry['stages'];
+          final engagement =
+              guideEngagement[entry['id']] ?? asJson(entry['engagement']);
+          return (selected == null ||
+                  ((entry['crop_type_id'] == null ||
+                          entry['crop_type_id'] == selected['crop_type_id']) &&
+                      (stages is! List ||
+                          stages.isEmpty ||
+                          stages.contains(selected['stage'])))) &&
+              (libraryCategory == null ||
+                  (libraryCategory == 'pests'
+                      ? ['pest', 'disease'].contains(category)
+                      : category == libraryCategory)) &&
+              (!showFavorites || engagement['favorite'] == true) &&
+              '${entry['title']} ${entry['symptoms']} ${entry['body']}'
+                  .toLowerCase()
+                  .contains(filter);
+        }).toList();
     return [
       Wrap(
         spacing: 8,
@@ -1097,6 +1300,30 @@ class _ParcelServicePageState extends State<ParcelServicePage>
             selected: showDownloaded,
             onSelected: (_) => setState(() => showDownloaded = true),
           ),
+          FilterChip(
+            label: const Text('Favoritas'),
+            selected: showFavorites,
+            onSelected: (value) => setState(() => showFavorites = value),
+          ),
+        ],
+      ),
+      Wrap(
+        spacing: 8,
+        children: [
+          for (final category
+              in const {
+                'pests': 'Plagas y enfermedades',
+                'deficiency': 'Deficiencias de nutrientes',
+                'work': 'Labores del cultivo',
+              }.entries)
+            ChoiceChip(
+              label: Text(category.value),
+              selected: libraryCategory == category.key,
+              onSelected:
+                  (selected) => setState(
+                    () => libraryCategory = selected ? category.key : null,
+                  ),
+            ),
         ],
       ),
       const SectionTitle('Tus guías'),
@@ -1105,6 +1332,7 @@ class _ParcelServicePageState extends State<ParcelServicePage>
         onChanged: (_) => setState(() {}),
         decoration: const InputDecoration(
           labelText: 'Buscar guías',
+          hintText: 'Ej. suelo, café o cosecha',
           prefixIcon: Icon(Icons.search),
         ),
       ),
@@ -1112,7 +1340,7 @@ class _ParcelServicePageState extends State<ParcelServicePage>
         Text(
           showDownloaded && saved == null
               ? 'Todavía no guardaste guías en este teléfono.'
-              : 'No se encontraron guías revisadas.',
+              : 'No hay guías publicadas que coincidan con este filtro.',
         ),
       for (final entry in entries)
         ExpansionTile(
@@ -1123,35 +1351,116 @@ class _ParcelServicePageState extends State<ParcelServicePage>
           title: Text(stringOf(entry['title'])),
           subtitle:
               visible['downloaded_at'] == null
-                  ? null
+                  ? Text(
+                    [
+                      stringOf(entry['classification']),
+                      if (entry['stages'] case final List stages)
+                        ...stages.map(
+                          (stage) => stageLabels[stage] ?? stage.toString(),
+                        ),
+                    ].where((part) => part.isNotEmpty).join(' · '),
+                  )
                   : const Text('Disponible sin conexión'),
           children: [
-            if (entry['image_bytes'] is String)
-              Image.memory(
-                base64Decode(entry['image_bytes'] as String),
-                height: 180,
-                semanticLabel: 'Ilustración de ${entry['title']}',
-              ),
-            if (entry['image_url'] is String)
-              Image.network(
-                entry['image_url'] as String,
-                height: 180,
-                semanticLabel: 'Ilustración de ${entry['title']}',
-                errorBuilder:
-                    (_, _, _) => const Text('No se pudo abrir la ilustración.'),
-              ),
-            if (entry['image_url'] == null &&
-                entry['image_bytes'] == null &&
-                entry['image'] != null)
-              Image.asset(
-                'assets/images/${entry['image']}',
-                height: 180,
-                semanticLabel: 'Ilustración de ${entry['title']}',
-                errorBuilder: (_, _, _) => const SizedBox.shrink(),
-              ),
+            GuideGallery(entry: entry),
             Text(stringOf(entry['symptoms'])),
             Text(stringOf(entry['body'])),
             Text('Fuente: ${entry['source']}'),
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                TextButton(
+                  onPressed:
+                      pendingGuides.contains(entry['id'])
+                          ? null
+                          : () => saveGuide(entry, {
+                            'favorite':
+                                (guideEngagement[entry['id']] ??
+                                    asJson(entry['engagement']))['favorite'] !=
+                                true,
+                          }),
+                  child: Text(
+                    (guideEngagement[entry['id']] ??
+                                asJson(entry['engagement']))['favorite'] ==
+                            true
+                        ? 'Quitar de favoritas'
+                        : 'Guardar en favoritas',
+                  ),
+                ),
+                TextButton(
+                  onPressed:
+                      () => SharePlus.instance.share(
+                        ShareParams(
+                          text:
+                              '${entry['title']}\n${entry['symptoms'].toString().isEmpty ? entry['body'] : entry['symptoms']}\n${entry['source']}',
+                        ),
+                      ),
+                  child: const Text('Compartir'),
+                ),
+                if (selected != null && entry['category'] != 'work')
+                  TextButton(
+                    onPressed:
+                        () => pushPage(
+                          context,
+                          ReportFormPage(
+                            kind:
+                                entry['category'] == 'deficiency'
+                                    ? 'crop'
+                                    : 'incident',
+                            initialTitle:
+                                stringOf(
+                                  entry['title'],
+                                ).characters.take(160).toString(),
+                            libraryEntryId: stringOf(entry['id']),
+                          ),
+                        ),
+                    child: const Text('Ocurre en mi parcela'),
+                  ),
+                if (selected != null && entry['category'] != 'deficiency')
+                  TextButton(
+                    onPressed:
+                        () => pushPage(
+                          context,
+                          ActivityFormPage(
+                            draft: {
+                              'crop_id': crop,
+                              'title':
+                                  stringOf(
+                                    entry['title'],
+                                  ).characters.take(160).toString(),
+                              'library_entry_id': entry['id'],
+                              'category': 'maintenance',
+                            },
+                          ),
+                        ),
+                    child: Text(
+                      entry['category'] == 'work'
+                          ? 'Registrar labor realizada'
+                          : 'Registrar control realizado',
+                    ),
+                  ),
+              ],
+            ),
+            const Text('¿Te ayudó esta ficha?'),
+            Wrap(
+              children: [
+                TextButton(
+                  onPressed:
+                      pendingGuides.contains(entry['id'])
+                          ? null
+                          : () => saveGuide(entry, {'helpful': true}),
+                  child: const Text('Sí'),
+                ),
+                TextButton(
+                  onPressed:
+                      pendingGuides.contains(entry['id'])
+                          ? null
+                          : () => rateGuide(entry),
+                  child: const Text('No'),
+                ),
+              ],
+            ),
           ],
         ),
     ];

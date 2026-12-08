@@ -7,6 +7,7 @@ import { Loading, useResource } from "./workspace-ui";
 import { createUuid } from "@/lib/uuid";
 import { useSoilRevision } from "./soil-live";
 import { SoilIssues } from "./soil-issues";
+import { label, type Crop } from "@/lib/types";
 
 type Row = Record<string, any>;
 
@@ -75,7 +76,7 @@ export function ParcelServices({ cropId, professional, onOpenPlan }: { cropId: s
     });
   }
 
-  return <section className="card coffee-services">
+  return <section className="card coffee-services" id="servicios">
     <h2>Servicios de la parcela</h2>
     <nav aria-label="Servicios de la parcela">
       {Object.entries({ calculations: "Abonamiento", soil: "Suelo", messages: "Soporte", proposals: "Revisiones", production: "Producción y gastos", activities: "Aplicaciones", plans: "Planes históricos" }).map(([id, label]) =>
@@ -392,23 +393,101 @@ export function PlanCorrections({ cropId, planId, onChange }: { cropId: string; 
   </section>;
 }
 
-export function FarmerLibrary() {
+const guideCategories = [
+  ["pests","Plagas y enfermedades"], ["deficiency","Deficiencias de nutrientes"], ["work","Labores del cultivo"],
+];
+
+export function FarmerLibrary({crop,onReport,onActivity}: {crop?:Crop;onReport?:(entry:Row)=>void;onActivity?:(entry:Row)=>void}) {
   const [query,setQuery] = useState("");
+  const [category,setCategory] = useState("");
+  const [favorites,setFavorites] = useState(false);
+  const [reactions,setReactions] = useState<Record<string,Row>>({});
   const library = useResource<Row[]>(`/library?q=${encodeURIComponent(query)}`);
-  return <section className="card coffee-services">
-    <h2>Biblioteca técnica</h2>
+  const entries = library.data?.filter(entry =>
+    (!crop || ((!entry.crop_type_id || entry.crop_type_id === crop.crop_type_id) && (!entry.stages?.length || entry.stages.includes(crop.stage)))) &&
+    (!category || (category === "pests" ? ["pest","disease"].includes(entry.category) : category === entry.category)) &&
+    (!favorites || (reactions[entry.id] ?? entry.engagement)?.favorite));
+  return <section className="card coffee-services" id="biblioteca">
+    <h2>{crop ? "Descubre y reporta" : "Biblioteca técnica"}</h2>
+    {crop && <div className="tabs" aria-label="Categorías de guías">
+      {guideCategories.map(([value,name])=><button key={value} type="button" aria-pressed={category === value} className={category === value ? "active" : ""}
+        onClick={()=>setCategory(category === value ? "" : value)}>{name}</button>)}
+      <button type="button" aria-pressed={favorites} className={favorites ? "active" : ""} onClick={()=>setFavorites(!favorites)}>Favoritas</button>
+    </div>}
     <form onSubmit={event => setQuery(String(values(event).get("query") ?? "").trim())}>
       <label>Buscar guías<input name="query" type="search" placeholder="Ej. suelo, café o cosecha" /></label>
       <button type="submit">Buscar</button>
     </form>
     {library.loading && <Loading />}
     {library.error && <p role="alert">{library.error}</p>}
-    {library.data?.length === 0 && <p>{query ? "No hay guías publicadas que coincidan con tu búsqueda." : "Las guías aparecerán aquí cuando el equipo las revise y publique."}</p>}
-    {library.data?.map(entry => <details key={entry.id}><summary>{entry.title}</summary>
-      {(entry.image_url || entry.image) && <img src={entry.image_url || `/images/${entry.image}`} alt={`Ilustración de ${entry.title}`} />}
-      <p>{entry.symptoms}</p><p>{entry.body}</p><small>{entry.source}</small>
-    </details>)}
+    {entries?.length === 0 && <p>{favorites ? "No hay favoritas en esta vista." : query || category ? "No hay guías publicadas que coincidan con este filtro." : "Las guías aparecerán aquí cuando el equipo las revise y publique."}</p>}
+    {entries?.filter((_,index)=>!crop || query || category || favorites || index<3).map(entry => <GuideCard key={entry.id} entry={entry}
+      engagement={reactions[entry.id] ?? entry.engagement} onReaction={saved=>setReactions(previous=>({...previous,[entry.id]:saved}))} onReport={onReport} onActivity={onActivity} />)}
   </section>;
+}
+
+function GuideCard({entry,engagement,onReaction,onReport,onActivity}: {entry:Row;engagement?:Row;onReaction:(saved:Row)=>void;onReport?:(entry:Row)=>void;onActivity?:(entry:Row)=>void}) {
+  const {patch} = useApi();
+  const [image,setImage] = useState(0);
+  const [negative,setNegative] = useState(false);
+  const [busy,setBusy] = useState(false);
+  const [message,setMessage] = useState("");
+  const images:string[] = [entry.image_url || (entry.image ? `/images/${entry.image}` : null),...(entry.gallery_urls || [])].filter(Boolean);
+  const galleryIndex = Math.min(image, images.length-1);
+  async function save(fields:Row) {
+    if (busy) return;
+    setBusy(true);
+    try {
+      onReaction(await patch<Row>(`/library/${entry.id}/engagement`,fields));
+      if (fields.helpful != null) {setNegative(false);setMessage("Gracias por tu opinión.");}
+    } catch {setMessage("No se pudo guardar. Vuelve a intentarlo cuando tengas conexión.");}
+    finally {setBusy(false);}
+  }
+  async function share() {
+    const text = `${entry.title}\n${entry.symptoms || entry.body}\n${entry.source}`;
+    try {
+      if (navigator.share) await navigator.share({title:entry.title,text});
+      else {await navigator.clipboard.writeText(text);setMessage("Texto copiado para compartir.");}
+    } catch (error) {
+      if (!(error instanceof DOMException && error.name === "AbortError")) setMessage("No se pudo compartir la ficha.");
+    }
+  }
+  return <details className="field-guide"><summary>{entry.title}</summary>
+    <p className="muted">{[entry.classification || ({pest:"Plaga",disease:"Enfermedad",deficiency:"Deficiencia",work:"Labor"} as Row)[entry.category],...(entry.stages || []).map(label)].filter(Boolean).join(" · ")}</p>
+    {images.length > 0 && <figure>
+      <img src={images[galleryIndex]} alt={`Ilustración ${galleryIndex+1} de ${entry.title}`} />
+      {images.length > 1 && <figcaption className="form-actions">
+        <button type="button" onClick={()=>setImage((galleryIndex+images.length-1)%images.length)}>Anterior</button>
+        <span>{galleryIndex+1} de {images.length}</span>
+        <button type="button" onClick={()=>setImage((galleryIndex+1)%images.length)}>Siguiente</button>
+      </figcaption>}
+    </figure>}
+    {entry.symptoms && <><h3>Síntomas</h3><p>{entry.symptoms}</p></>}
+    <p className="field-guide-body">{entry.body}</p><small>{entry.source}</small>
+    <div className="form-actions">
+      <button type="button" disabled={busy} aria-pressed={!!engagement?.favorite} onClick={()=>save({favorite:!engagement?.favorite})}>{engagement?.favorite ? "Quitar de favoritas" : "Guardar en favoritas"}</button>
+      <button type="button" onClick={share}>Compartir</button>
+      {onReport && entry.category !== "work" && <button type="button" onClick={()=>onReport(entry)}>Ocurre en mi parcela</button>}
+      {onActivity && entry.category !== "deficiency" && <button type="button" onClick={()=>onActivity(entry)}>{entry.category === "work" ? "Registrar labor realizada" : "Registrar control realizado"}</button>}
+    </div>
+    <p>¿Te ayudó esta ficha?</p>
+    <div className="form-actions">
+      <button type="button" disabled={busy} aria-pressed={engagement?.helpful === true} onClick={()=>save({helpful:true})}>Sí</button>
+      <button type="button" disabled={busy} aria-pressed={engagement?.helpful === false} onClick={()=>setNegative(!negative)}>No</button>
+    </div>
+    {negative && <form onSubmit={event => {
+      const data=values(event);
+      void save({helpful:false,feedback:[data.get("reason"),String(data.get("feedback") || "").trim()].filter(Boolean).join("\n")});
+    }}>
+      <h3>¿En qué podemos mejorar?</h3>
+      <label>Motivo (opcional)<select name="reason"><option value="">Seleccionar</option>
+        {["No encontré lo que buscaba","El texto no es claro","Faltan imágenes","Otro motivo"].map(reason=><option key={reason}>{reason}</option>)}
+      </select></label>
+      <label>Tu comentario (opcional)<textarea name="feedback" maxLength={900} defaultValue={engagement?.feedback} /></label>
+      <button disabled={busy}>Enviar opinión</button>
+    </form>}
+    {message && <p role="status">{message}</p>}
+  </details>;
 }
 
 function CalculationAmounts({ result }: { result: Record<string, { value: number; unit: string }> }) {

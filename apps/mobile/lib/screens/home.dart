@@ -563,7 +563,7 @@ class _HomeTabState extends State<HomeTab> {
             children: [
               Expanded(
                 child: HomeActionCard(
-                  title: 'Mi parcela',
+                  title: 'Estado de mi parcela',
                   image: 'field-aerial.webp',
                   onTap:
                       () =>
@@ -573,7 +573,7 @@ class _HomeTabState extends State<HomeTab> {
               const SizedBox(width: 12),
               Expanded(
                 child: HomeActionCard(
-                  title: 'Mi cultivo',
+                  title: 'Estado de mi cultivo',
                   image: cropImage(crop),
                   onTap:
                       () =>
@@ -588,7 +588,7 @@ class _HomeTabState extends State<HomeTab> {
             children: [
               Expanded(
                 child: HomeActionCard(
-                  title: 'Reportar problema',
+                  title: 'Reportar incidencias',
                   subtitle: 'Foto y observación',
                   icon: Icons.warning_amber_outlined,
                   orange: true,
@@ -602,7 +602,7 @@ class _HomeTabState extends State<HomeTab> {
               const SizedBox(width: 12),
               Expanded(
                 child: HomeActionCard(
-                  title: 'Sin novedades',
+                  title: 'Nada relevante',
                   subtitle:
                       savingVisit ? 'Guardando visita…' : 'Registrar mi visita',
                   icon: Icons.task_alt,
@@ -615,28 +615,28 @@ class _HomeTabState extends State<HomeTab> {
           ActionRow(
             icon: Icons.pest_control_outlined,
             title: 'Plagas y enfermedades',
-            subtitle: 'Reporta señales en hojas y frutos',
+            subtitle: 'Consulta síntomas y registra lo que observes',
             orange: true,
             onTap:
                 () => pushPage(
                   context,
-                  const ReportFormPage(
-                    kind: 'incident',
-                    initialTitle: 'Señales de plaga o enfermedad',
+                  const ParcelServicePage(
+                    ParcelService.library,
+                    category: 'pests',
                   ),
                 ),
           ),
           gap,
           ActionRow(
             icon: Icons.eco_outlined,
-            title: 'Cambios en tu cultivo',
-            subtitle: 'Hojas, vigor y posibles carencias',
+            title: 'Deficiencias de nutrientes',
+            subtitle: 'Reconoce posibles señales en tus plantas',
             onTap:
                 () => pushPage(
                   context,
-                  const ReportFormPage(
-                    kind: 'crop',
-                    initialTitle: 'Cambios en hojas o vigor',
+                  const ParcelServicePage(
+                    ParcelService.library,
+                    category: 'deficiency',
                   ),
                 ),
           ),
@@ -644,8 +644,15 @@ class _HomeTabState extends State<HomeTab> {
           ActionRow(
             icon: Icons.agriculture_outlined,
             title: 'Labores del cultivo',
-            subtitle: 'Registra lo que realizaste',
-            onTap: () => pushPage(context, const ActivityFormPage()),
+            subtitle: 'Consulta las guías y registra lo que realizaste',
+            onTap:
+                () => pushPage(
+                  context,
+                  const ParcelServicePage(
+                    ParcelService.library,
+                    category: 'work',
+                  ),
+                ),
           ),
           if (tasks.isNotEmpty) ...[
             const SectionTitle('Próximas tareas'),

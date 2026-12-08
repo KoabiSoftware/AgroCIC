@@ -451,6 +451,7 @@ class AppState extends ChangeNotifier {
                   key == 'agrocic.cache.$id' ||
                   key == 'agrocic.active_crop.$id' ||
                   key.startsWith('agrocic.summary.$id.') ||
+                  key.startsWith('agrocic.task_steps.$id.') ||
                   key.startsWith('agrocic.download.$id.'),
             )
             .toList()) {

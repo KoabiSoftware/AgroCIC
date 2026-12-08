@@ -639,6 +639,10 @@ test('PostgreSQL migrations, tenant isolation, permissions and atomic workflows'
  await runSql('202612060006_account_dashboard_and_free_plan.sql');
  await runSql('202612060007_timed_account_plans.sql');
  await runSql('202612080001_review_workflows.sql');
+ await runSql('202612080002_farmer_guides.sql');
+ await runSql('202612080003_fertilization_setup.sql');
+ await runSql('202612060001_approved_plan_tasks.sql');
+ await runSql('202612080004_observation_agenda.sql');
  await t.test('Pending calculation retries return one record and cannot cross parcels',async()=>{
   const request=()=>asUser(fieldOwner,()=>db.query<any>('select * from request_agronomic_calculation($1)',[fieldCrop]));
   const first=(await request()).rows[0];
@@ -690,6 +694,64 @@ test('PostgreSQL migrations, tenant isolation, permissions and atomic workflows'
   await assert.rejects(call(first.id,first.revision,'archive',null,'Decisión anterior'),{code:'22023'});
   await call(updated.id,updated.revision,'archive',null,'Oferta retirada del catálogo');
   assert.deepEqual(await published(),[]);
+ });
+ await t.test('Guide feedback keeps the favorite, stays private and requires a published guide',async()=>{
+  const entry=await scalar("insert into library_entries(title,category,body,source,published,reviewed_at) values('Guía de prueba','work','Contenido de prueba','QA',true,now()) returning id");
+  const save='select * from save_library_engagement($1,$2,$3,$4)';
+  await asUser(F1,()=>db.query(save,[entry.id,true,null,null]));
+  await asUser(F1,()=>db.query(save,[entry.id,null,false,'Faltan imágenes']));
+  assert.deepEqual((await asUser(F1,()=>db.query('select favorite,helpful,feedback from library_engagement'))).rows,[{favorite:true,helpful:false,feedback:'Faltan imágenes'}]);
+  assert.equal((await asUser(F2,()=>db.query('select * from library_engagement'))).rows.length,0);
+  assert.equal((await asUser(ADMIN,()=>db.query('select * from library_engagement where entry_id=$1',[entry.id]))).rows.length,1);
+  await db.query('update library_entries set published=false where id=$1',[entry.id]);
+  await rejectsAs(F1,save,[entry.id,true,null,null],'42501');
+ });
+ await t.test('Fertilization setup updates one parcel draft atomically and accepts an idempotent retry',async()=>{
+  const actor='a0000000-0000-4000-a000-000000000081';
+  await db.query('insert into auth.users(id) values($1)',[actor]);
+  const parcel=(await asUser(actor,()=>db.query<any>("insert into crops(name,owner_id,crop_type_id) values ('Cafetal de prueba',$1,$2) returning id",[actor,coffee]))).rows[0];
+  const write='select * from save_fertilization_setup($1,$2,$3,$4)';
+  const planId='f0000000-0000-4000-a000-000000000081';
+  const plan={notes:'Ficha inicial',details:{fertilization_mode:'chemical',plants_per_ha:3500}};
+  const profile={stage:'growing',area_ha:1.5,variety:'Variedad de prueba'};
+  const run=()=>asUser(actor,()=>db.query<any>(write,[parcel.id,planId,plan,profile]));
+  const first=(await run()).rows[0];
+  const again=(await run()).rows[0];
+  assert.deepEqual(first,again);
+  assert.equal(first.id,planId);
+  assert.deepEqual(first.details,{stage:'growing',area_ha:1.5,variety:'Variedad de prueba',fertilization_mode:'chemical',plants_per_ha:3500});
+  assert.equal((await scalar('select count(*)::int n from plan_versions where plan_id=$1',[planId])).n,1);
+  await rejectsAs(F2,write,[parcel.id,planId,plan,profile],'42501');
+  await rejectsAs(actor,write,[parcel.id,planId,{...plan,soil_analysis_path:'foreign.pdf'},{area_ha:2}]);
+  assert.equal((await scalar('select area_ha::float8 area from crops where id=$1',[parcel.id])).area,1.5);
+ });
+ await t.test('Only a published condition matching the recorded plot observation schedules its task once',async()=>{
+  await asUser(fieldOwner,()=>db.query("update crops set stage='nursery' where id=$1",[fieldCrop]));
+  const rule=(await asUser(AGR,()=>db.query<any>(`insert into field_rules(rule_key,version,stage,event,offset_days,title,category,explanation,steps,observation_conditions,materials)
+    values('qa-rain-observation',1,'nursery','observation',2,'Revisar observación','observation','Regla de prueba','{"Revisar registro"}','{"rain":"yes","soil_condition":"waterlogged"}','{}') returning id`))).rows[0];
+  await asUser(AGR,()=>db.query('select approve_field_rule($1)',[rule.id]));
+  const observe=(id:string,condition:string)=>asUser(fieldOwner,()=>db.query('select create_report($1,$2)',[fieldCrop,{id,kind:'plot',title:'Lluvia de prueba',details:{rain:'yes',soil_condition:condition,rain_duration_minutes:60}}]));
+  const evaluate=()=>asUser(fieldOwner,()=>db.query('select evaluate_field_agenda($1)',[fieldCrop]));
+  const count=async()=>(await scalar('select count(*)::int n from tasks where crop_id=$1 and field_rule_id=$2',[fieldCrop,rule.id])).n;
+  await rejectsAs(fieldOwner,'select create_report($1,$2)',[fieldCrop,{kind:'plot',title:'Registro incompleto',details:{rain:'yes'}}],'23514');
+  await observe('c0000000-0000-4000-a000-000000000081','dry');
+  await evaluate();
+  assert.equal(await count(),0);
+  await observe('c0000000-0000-4000-a000-000000000082','waterlogged');
+  await evaluate();await evaluate();
+  assert.equal(await count(),1);
+  const reminders=await asUser(fieldOwner,()=>db.query('select title from actionable_task_reminders(now())'));
+  assert.ok(reminders.rows.some((row:any)=>row.title==='Revisar observación'));
+ });
+ await t.test('A stage questionnaire stays private before the principal agronomist publishes it',async()=>{
+  const definition={questions:[{id:'fixture',prompt:'Pregunta de prueba',options:[{id:'yes',label:'Sí'},{id:'no',label:'No'}]}],
+    rules:[{stage:'nursery',when:{fixture:'yes'}}]};
+  const form=(await asUser(AGR,()=>db.query<any>('insert into stage_questionnaire_versions(version,definition) values($1,$2) returning id',['qa-flujo',definition]))).rows[0];
+  assert.equal((await asUser(F1,()=>db.query('select id from stage_questionnaire_versions where id=$1',[form.id]))).rows.length,0);
+  await rejectsAs(F1,'select approve_stage_questionnaire($1,$2)',[form.id,definition],'42501');
+  await asUser(AGR,()=>db.query('select approve_stage_questionnaire($1,$2)',[form.id,definition]));
+  const published=(await asUser(F1,()=>db.query('select status,approved_by from stage_questionnaire_versions where id=$1',[form.id]))).rows[0];
+  assert.deepEqual(published,{status:'approved',approved_by:AGR});
  });
  }finally{await db.close();}
 });
