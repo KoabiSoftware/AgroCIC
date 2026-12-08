@@ -46,6 +46,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   ];
 
   int tab = 0;
+  bool sidebarExpanded = true;
   @override
   void initState() {
     super.initState();
@@ -184,9 +185,9 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     );
     return Scaffold(
       appBar: AppBar(
-        title: const Text(
-          'AgroCIC',
-          style: TextStyle(fontWeight: FontWeight.w800),
+        title: Text(
+          showSidebar ? destinations[tab].label : 'AgroCIC',
+          style: const TextStyle(fontWeight: FontWeight.w800),
         ),
         actions: [
           Padding(
@@ -226,6 +227,53 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
             onPressed: () => pushPage(context, const NotificationsPage()),
             icon: const Icon(Icons.notifications_none),
           ),
+          PopupMenuButton<String>(
+            tooltip: 'Mi cuenta',
+            onSelected: (action) {
+              if (action == 'profile') {
+                setState(() => tab = 3);
+              } else {
+                signOutFromWorkspace(context);
+              }
+            },
+            itemBuilder:
+                (context) => const [
+                  PopupMenuItem(value: 'profile', child: Text('Ver perfil')),
+                  PopupMenuItem(value: 'logout', child: Text('Cerrar sesión')),
+                ],
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const ProfileAvatar(size: 32),
+                  if (showSidebar) ...[
+                    const SizedBox(width: 8),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 150),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            stringOf(state.profile['full_name'], 'Mi cuenta'),
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                          const Text(
+                            'Agricultor',
+                            style: TextStyle(fontSize: 12),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                  ],
+                  const Icon(Icons.expand_more, size: 16),
+                ],
+              ),
+            ),
+          ),
           const SizedBox(width: 6),
         ],
       ),
@@ -240,8 +288,46 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(18),
                         child: NavigationRail(
-                          extended: true,
-                          minExtendedWidth: 184,
+                          extended: sidebarExpanded,
+                          minExtendedWidth: 188,
+                          leading: Padding(
+                            padding: const EdgeInsets.all(8),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (sidebarExpanded) ...[
+                                  Image.asset(
+                                    'assets/images/logo-mark.webp',
+                                    width: 30,
+                                    height: 30,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  const Text(
+                                    'AgroCIC',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                ],
+                                IconButton(
+                                  tooltip:
+                                      sidebarExpanded
+                                          ? 'Colapsar barra lateral'
+                                          : 'Expandir barra lateral',
+                                  onPressed:
+                                      () => setState(
+                                        () =>
+                                            sidebarExpanded = !sidebarExpanded,
+                                      ),
+                                  icon: Icon(
+                                    sidebarExpanded
+                                        ? Icons.keyboard_double_arrow_left
+                                        : Icons.keyboard_double_arrow_right,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
                           scrollable: true,
                           backgroundColor: context.agroColors.surface,
                           indicatorColor: context.agroColors.softGreen,
@@ -461,6 +547,10 @@ class _HomeTabState extends State<HomeTab> {
     final parcelDetails = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        ParcelWeatherCard(
+          key: ValueKey((crop['id'], crop['latitude'], crop['longitude'])),
+          crop: crop,
+        ),
         SectionTitle(
           'Ficha del cultivo',
           trailing: TextButton(
@@ -679,12 +769,6 @@ class _HomeTabState extends State<HomeTab> {
                             context,
                             const ParcelServicePage(ParcelService.support),
                           ),
-                    ),
-                    smallGap,
-                    ActionRow(
-                      icon: Icons.cloud_outlined,
-                      title: 'Clima de tu parcela',
-                      onTap: () => pushPage(context, const WeatherPage()),
                     ),
                     smallGap,
                     ActionRow(
@@ -930,89 +1014,114 @@ class HomeActionCard extends StatelessWidget {
   }
 }
 
-class WeatherPage extends StatelessWidget {
-  const WeatherPage({super.key});
+class ParcelWeatherCard extends StatefulWidget {
+  const ParcelWeatherCard({super.key, required this.crop});
+  final Json crop;
+
   @override
-  Widget build(BuildContext context) {
-    final state = context.read<AppState>();
-    final crop = state.crop!;
-    if (crop['latitude'] == null || crop['longitude'] == null) {
-      return AgroPage(
-        title: 'El clima de tu parcela',
-        child: ListView(
-          padding: const EdgeInsets.all(20),
+  State<ParcelWeatherCard> createState() => _ParcelWeatherCardState();
+}
+
+class _ParcelWeatherCardState extends State<ParcelWeatherCard> {
+  Future<dynamic>? weather;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.crop['latitude'] != null && widget.crop['longitude'] != null) {
+      weather = load();
+    }
+  }
+
+  Future<dynamic> load() =>
+      context.read<AppState>().api.get('/crops/${widget.crop['id']}/weather');
+
+  @override
+  Widget build(BuildContext context) => Surface(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
           children: [
-            EmptyState(
-              title: 'Añade una ubicación',
-              message:
-                  'Necesitamos un punto aproximado para consultar las condiciones del entorno.',
-              icon: Icons.location_on_outlined,
-              action: PrimaryButton(
-                'Completar ubicación',
-                onPressed: () => pushPage(context, const CropDetailsPage()),
+            Icon(Icons.cloud_outlined, color: context.agroColors.accent),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Clima de la parcela',
+                style: Theme.of(context).textTheme.titleMedium,
               ),
             ),
           ],
         ),
-      );
-    }
-    return AgroPage(
-      title: 'El clima de tu parcela',
-      child: RemoteBody(
-        load: () => state.api.get('/crops/${crop['id']}/weather'),
-        builder: (data, reload) {
-          final weather = asJson(data);
-          final current = asJson(weather['current']);
-          final units = asJson(weather['current_units']);
-          return ListView(
-            padding: const EdgeInsets.all(20),
-            children: [
-              const CropContext(),
-              const SizedBox(height: 24),
-              Surface(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Icon(
-                      Icons.cloud_outlined,
+        gap,
+        if (weather == null) ...[
+          const Text(
+            'Añade la ubicación para consultar el clima de tu parcela.',
+          ),
+          smallGap,
+          OutlinedButton(
+            onPressed: () => pushPage(context, const CropDetailsPage()),
+            child: const Text('Completar ubicación'),
+          ),
+        ] else
+          FutureBuilder<dynamic>(
+            future: weather,
+            builder: (context, snapshot) {
+              if (snapshot.connectionState == ConnectionState.waiting) {
+                return const LinearProgressIndicator(
+                  semanticsLabel: 'Consultando el clima',
+                );
+              }
+              final data = asJson(snapshot.data);
+              final current = asJson(data['current']);
+              final units = asJson(data['units']);
+              if (snapshot.hasError || current.isEmpty) {
+                return ErrorPanel(
+                  'El clima no está disponible en este momento.',
+                  onRetry: () => setState(() => weather = load()),
+                );
+              }
+              String reading(String key, String unit) =>
+                  current[key] == null
+                      ? '—'
+                      : '${current[key]} ${units[key] ?? unit}';
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    reading('temperature_2m', '°C'),
+                    style: Theme.of(context).textTheme.headlineMedium?.copyWith(
                       color: context.agroColors.accent,
-                      size: 52,
                     ),
-                    gap,
-                    Text(
-                      current['temperature_2m'] == null
-                          ? 'Datos actuales no disponibles'
-                          : '${current['temperature_2m']} ${units['temperature_2m'] ?? '°C'}',
-                      style: Theme.of(context).textTheme.headlineLarge,
-                    ),
-                    smallGap,
-                    Text(
-                      'Actualizado: ${current['time'] ?? weather['fetched_at'] ?? 'Sin fecha'}',
-                      style: TextStyle(color: context.agroColors.muted),
-                    ),
-                    gap,
-                    if (current['relative_humidity_2m'] != null)
-                      Text('Humedad: ${current['relative_humidity_2m']} %'),
-                    if (current['precipitation'] != null)
-                      Text(
-                        'Precipitación: ${current['precipitation']} ${units['precipitation'] ?? 'mm'}',
-                      ),
-                    if (current['wind_speed_10m'] != null)
-                      Text(
-                        'Viento: ${current['wind_speed_10m']} ${units['wind_speed_10m'] ?? 'km/h'}',
-                      ),
-                  ],
-                ),
-              ),
-              gap,
-              Text(
-                'Fuente: Open-Meteo. Las condiciones corresponden a la ubicación aproximada y pueden diferir de lo que observas en tu parcela. No modifican automáticamente tus dosis.',
-                style: TextStyle(color: context.agroColors.muted),
-              ),
-            ],
-          );
-        },
-      ),
-    );
-  }
+                  ),
+                  const Text('Temperatura actual'),
+                  gap,
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final metric in [
+                        ('Lluvia', 'precipitation', 'mm'),
+                        ('Viento', 'wind_speed_10m', 'km/h'),
+                        ('Humedad', 'relative_humidity_2m', '%'),
+                      ])
+                        Chip(
+                          label: Text(
+                            '${metric.$1} · ${reading(metric.$2, metric.$3)}',
+                          ),
+                        ),
+                    ],
+                  ),
+                  smallGap,
+                  Text(
+                    'Datos de referencia de Open-Meteo.',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ],
+              );
+            },
+          ),
+      ],
+    ),
+  );
 }

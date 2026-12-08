@@ -1,6 +1,6 @@
 "use client";
 import { ChevronDown, LogOut, PanelLeftClose, PanelLeftOpen, UserRound } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { label } from "@/lib/types";
 import { useAuth } from "./auth-provider";
@@ -23,16 +23,28 @@ export function PersonAvatar({source}:{source?:string|null}) {
   return <span className="account-avatar">{source&&source!==failed ? <img key={source} src={source} loading="eager" alt="" onError={()=>setFailed(source)} /> : null}<UserRound size={18} aria-hidden /></span>;
 }
 
-export function AccountMenu({logout,from="field"}:{logout:()=>void;from?:"field"|"manage"}) {
+export function AccountMenu({logout,from="field",onProfile}:{logout:()=>void;from?:"field"|"manage";onProfile?:()=>void}) {
   const {profile}=useAuth();
+  const menu=useRef<HTMLDetailsElement>(null);
+  useEffect(()=>{
+    const closeOutside=(event:PointerEvent)=>{
+      if(menu.current?.open && !menu.current.contains(event.target as Node)) menu.current.open=false;
+    };
+    document.addEventListener("pointerdown",closeOutside);
+    return ()=>document.removeEventListener("pointerdown",closeOutside);
+  },[]);
   if(!profile)return null;
   const name = profile.full_name?.trim();
   const isRoleName = /^(admin(istrador)?|agr[oó]nomo|agricultor)$/i.test(name ?? "");
-  return <details className="global-account">
-    <summary className="account-trigger"><AccountAvatar /><span><strong>{name && !isRoleName ? name : "Mi cuenta"}</strong><small>{label(profile.role)}</small></span><ChevronDown size={16} /></summary>
+  const close=()=>{if(menu.current)menu.current.open=false;};
+  return <details className="global-account" ref={menu} onKeyDown={event=>{
+    if(event.key==="Escape" && menu.current?.open){close();menu.current.querySelector("summary")?.focus();}
+  }}>
+    <summary className="account-trigger" aria-label={`Mi cuenta, ${label(profile.role)}`}><AccountAvatar /><span><strong>{name && !isRoleName ? name : "Mi cuenta"}</strong><small>{label(profile.role)}</small></span><ChevronDown size={16} /></summary>
     <div className="account-menu-options">
-      <Link href={`/cuenta?desde=${from}`}><UserRound size={16} /> Ver perfil</Link>
-      <button type="button" onClick={logout}><LogOut size={16} /> Cerrar sesión</button>
+      {onProfile ? <button type="button" onClick={()=>{close();onProfile();}}><UserRound size={16} /> Ver perfil</button> :
+        <Link href={`/cuenta?desde=${from}`} onClick={close}><UserRound size={16} /> Ver perfil</Link>}
+      <button type="button" onClick={()=>{close();logout();}}><LogOut size={16} /> Cerrar sesión</button>
     </div>
   </details>;
 }

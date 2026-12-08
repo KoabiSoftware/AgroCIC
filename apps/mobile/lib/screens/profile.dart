@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -15,14 +16,50 @@ import 'crops.dart';
 import 'learning.dart';
 import 'parcel_services.dart';
 import 'reports.dart';
+import 'work.dart';
+
+class ProfileAvatar extends StatelessWidget {
+  const ProfileAvatar({super.key, required this.size});
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final profile = context.watch<AppState>().profile;
+    final avatarUrl = profile['avatar_url'];
+    final fallback = Icon(Icons.person_outline, size: size * .52);
+    return Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: context.agroColors.elevated,
+        shape: BoxShape.circle,
+      ),
+      child: switch (avatarUrl) {
+        final String url when url.isNotEmpty => Image.network(
+          url,
+          width: size,
+          height: size,
+          fit: BoxFit.cover,
+          errorBuilder: (_, __, ___) => fallback,
+        ),
+        _
+            when !profile.containsKey('avatar_url') &&
+                profile['avatar_path'] is String =>
+          SignedPhoto(profile['avatar_path'] as String, height: size),
+        _ => fallback,
+      },
+    );
+  }
+}
 
 class ProfileTab extends StatelessWidget {
   const ProfileTab({super.key});
   @override
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
-    final name = stringOf(state.profile['full_name'], 'Agricultor');
-    final avatarUrl = state.profile['avatar_url'];
+    final name = stringOf(state.profile['full_name'], 'Mi cuenta');
     final lastActivity = asList(state.summary['activities']).firstOrNull;
     final lastReport = asList(state.summary['reports']).firstOrNull;
     final recordDates =
@@ -36,7 +73,7 @@ class ProfileTab extends StatelessWidget {
         lastRecord == null
             ? null
             : DateTime.now().difference(lastRecord).inDays.clamp(0, 99999);
-    const avatarFallback = Icon(Icons.person_outline, size: 32);
+
     return RefreshIndicator(
       onRefresh: state.refresh,
       child: ListView(
@@ -44,120 +81,79 @@ class ProfileTab extends StatelessWidget {
         children: [
           Text('Tu perfil', style: Theme.of(context).textTheme.headlineMedium),
           smallGap,
-          ResponsiveSections(
-            first: [
-              Row(
-                children: [
-                  Container(
-                    width: 68,
-                    height: 68,
-                    clipBehavior: Clip.antiAlias,
-                    decoration: BoxDecoration(
-                      color: context.agroColors.accent,
-                      shape: BoxShape.circle,
-                    ),
-                    alignment: Alignment.center,
-                    child:
-                        avatarUrl is String
-                            ? Image.network(
-                              avatarUrl,
-                              width: 68,
-                              height: 68,
-                              fit: BoxFit.cover,
-                              errorBuilder: (_, __, ___) => avatarFallback,
-                            )
-                            : !state.profile.containsKey('avatar_url') &&
-                                state.profile['avatar_path'] is String
-                            ? SignedPhoto(
-                              state.profile['avatar_path'] as String,
-                              key: ValueKey(state.profile['avatar_path']),
-                              height: 68,
-                            )
-                            : avatarFallback,
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          name,
-                          style: Theme.of(context).textTheme.titleLarge,
-                        ),
-                        const SizedBox(height: 4),
-                        Text(switch (state.profile['role']) {
-                          'admin' => 'Administrador',
-                          'agronomist' => 'Agrónomo',
-                          _ => 'Agricultor',
-                        }, style: TextStyle(color: context.agroColors.muted)),
-                      ],
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: () => pushPage(context, const EditProfilePage()),
-                    child: const Text('Editar', style: TextStyle(fontSize: 12)),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 22),
-              Surface(
-                child: Row(
+          const Text('Edita tus datos y administra tu cuenta.'),
+          gap,
+          Surface(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
                   children: [
+                    const ProfileAvatar(size: 60),
+                    const SizedBox(width: 12),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            '${state.crops.length} cultivos',
+                            name,
                             style: Theme.of(context).textTheme.titleLarge,
                           ),
-                          smallGap,
-                          Text(
-                            'Cada uno con su propia historia.',
-                            style: TextStyle(
-                              color: context.agroColors.muted,
-                              fontSize: 12,
-                            ),
-                          ),
+                          Text(switch (state.profile['role']) {
+                            'admin' => 'Administrador',
+                            'agronomist' => 'Agrónomo',
+                            _ => 'Agricultor',
+                          }),
                         ],
                       ),
                     ),
-                    const SizedBox(width: 12),
-                    for (final crop in state.crops.take(3))
-                      Padding(
-                        padding: const EdgeInsets.only(left: 5),
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(10),
-                          child: Image.asset(
-                            'assets/images/${cropImage(crop)}',
-                            width: 38,
-                            height: 52,
-                            fit: BoxFit.cover,
-                          ),
-                        ),
-                      ),
                   ],
                 ),
-              ),
-              const SizedBox(height: 24),
-              ActionRow(
-                icon: Icons.edit_outlined,
-                title: 'Editar mi perfil',
-                subtitle: 'Nombre, foto y contacto',
-                onTap: () => pushPage(context, const EditProfilePage()),
-              ),
-              gap,
+                smallGap,
+                TextButton(
+                  onPressed: () => pushPage(context, const EditProfilePage()),
+                  child: const Text('Editar perfil'),
+                ),
+              ],
+            ),
+          ),
+          gap,
+          ResponsiveSections(
+            first: [
               ActionRow(
                 icon: Icons.grass_outlined,
                 title: 'Mis parcelas',
-                subtitle: 'Cambia o añade un cultivo',
                 onTap: () => pushPage(context, const CropListPage()),
               ),
+              smallGap,
+              ActionRow(
+                icon: Icons.school_outlined,
+                title: 'Capacitaciones',
+                onTap: () => pushPage(context, const CoursesPage()),
+              ),
+            ],
+            second: [
+              smallGap,
+              ActionRow(
+                icon: Icons.history,
+                title: 'Historial de labores',
+                onTap: () => pushPage(context, const ActivityHistoryPage()),
+              ),
+              smallGap,
+              ActionRow(
+                icon: Icons.assignment_outlined,
+                title: 'Historial de reportes',
+                onTap: () => pushPage(context, const ReportsPage()),
+              ),
+            ],
+          ),
+          ResponsiveSections(
+            first: [
               if (state.crop case final crop?) ...[
-                const SectionTitle('Seguimiento de mi parcela'),
+                const SectionTitle('Mi parcela'),
                 Surface(
                   child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       if (state.crops.length > 1)
                         DropdownButtonFormField<String>(
@@ -183,89 +179,106 @@ class ProfileTab extends StatelessWidget {
                           stringOf(crop['name']),
                           style: Theme.of(context).textTheme.titleMedium,
                         ),
-                      smallGap,
-                      Text(
-                        'Etapa · ${stageLabels[crop['stage']] ?? 'Por confirmar'}',
+                      gap,
+                      for (final fact in [
+                        (
+                          'Cultivo',
+                          stringOf(
+                            asJson(crop['crop_type'])['name'],
+                            'Por confirmar',
+                          ),
+                        ),
+                        (
+                          'Etapa',
+                          stageLabels[crop['stage']] ?? 'Por confirmar',
+                        ),
+                        (
+                          'Última labor',
+                          lastActivity == null
+                              ? 'Sin labores registradas'
+                              : dateLabel(lastActivity['performed_at']),
+                        ),
+                        (
+                          'Último registro',
+                          switch (days) {
+                            null => 'Sin registros',
+                            0 => 'Hoy',
+                            1 => 'Hace 1 día',
+                            _ => 'Hace $days días',
+                          },
+                        ),
+                      ])
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Text('${fact.$1} · ${fact.$2}'),
+                        ),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          OutlinedButton(
+                            onPressed:
+                                () => pushPage(
+                                  context,
+                                  const ParcelServicePage(
+                                    ParcelService.support,
+                                  ),
+                                ),
+                            child: const Text('Soporte de la parcela'),
+                          ),
+                          OutlinedButton(
+                            onPressed:
+                                () => pushPage(
+                                  context,
+                                  const ParcelServicePage(
+                                    ParcelService.library,
+                                  ),
+                                ),
+                            child: const Text('Biblioteca'),
+                          ),
+                        ],
                       ),
-                      Text(
-                        lastActivity == null
-                            ? 'Aún no hay labores registradas.'
-                            : 'Última labor · ${dateLabel(lastActivity['performed_at'])}',
-                      ),
-                      Text(switch (days) {
-                        null => 'Aún no hay registros.',
-                        0 => 'Último registro · Hoy',
-                        1 => 'Último registro · Hace 1 día',
-                        _ => 'Último registro · Hace $days días',
-                      }),
                     ],
                   ),
                 ),
               ],
-              const SectionTitle('Mi cuenta'),
+              const SectionTitle('Modalidad de cuenta'),
               ActionRow(
                 icon: Icons.badge_outlined,
-                title: 'Modalidad de cuenta',
-                subtitle:
+                title:
                     state.profile['modality'] == 'premium'
                         ? 'Premium'
-                        : 'Gratuita',
+                        : 'Gratuito',
+                subtitle: 'Consulta los beneficios de tu plan',
                 onTap: () => pushPage(context, const ModalityPage()),
               ),
-              const SectionTitle('Aprender'),
-              ActionRow(
-                icon: Icons.school_outlined,
-                title: 'Capacitaciones',
-                subtitle: 'Conocimientos útiles para tu campo',
-                orange: true,
-                onTap: () => pushPage(context, const CoursesPage()),
-              ),
-              ActionRow(
-                icon: Icons.download_outlined,
-                title: 'Biblioteca y guías descargadas',
-                onTap:
-                    () => pushPage(
-                      context,
-                      const ParcelServicePage(ParcelService.library),
-                    ),
-              ),
-              if (state.crop != null)
-                ActionRow(
-                  icon: Icons.chat_outlined,
-                  title: 'Soporte de la parcela',
-                  onTap:
-                      () => pushPage(
-                        context,
-                        const ParcelServicePage(ParcelService.support),
-                      ),
-                ),
             ],
             second: [
-              const SectionTitle('Preferencias'),
-              ActionRow(
-                icon: Icons.notifications_none,
-                title: 'Notificaciones',
-                subtitle: 'Respuestas y novedades de tus registros',
-                onTap: () => pushPage(context, const NotificationsPage()),
-              ),
-              gap,
+              const SectionTitle('Preferencias y seguridad'),
               ActionRow(
                 icon: Icons.settings_outlined,
                 title: 'Configuración',
-                subtitle: 'Preferencias, sincronización y acceso',
+                subtitle: 'Apariencia, notificaciones y acceso',
                 onTap: () => pushPage(context, const SettingsPage()),
               ),
-              gap,
+              smallGap,
               ActionRow(
-                icon: Icons.help_outline,
-                title: 'Ayuda para empezar',
-                onTap: () => pushPage(context, const HelpPage()),
+                icon: Icons.sync_outlined,
+                title: 'Sin conexión',
+                subtitle: 'Consulta tus registros pendientes de sincronizar',
+                onTap: () => pushPage(context, const SyncPage()),
               ),
-              gap,
+              smallGap,
               ActionRow(
                 icon: Icons.privacy_tip_outlined,
                 title: 'Tu información y privacidad',
                 onTap: () => pushPage(context, const PrivacyPage()),
+              ),
+              smallGap,
+              ActionRow(
+                icon: Icons.help_outline,
+                title: 'Ayuda para empezar',
+                onTap: () => pushPage(context, const HelpPage()),
               ),
             ],
           ),
@@ -510,6 +523,32 @@ class _EditProfilePageState extends State<EditProfilePage> {
   );
 }
 
+Future<void> signOutFromWorkspace(BuildContext context) async {
+  final state = context.read<AppState>();
+  if (state.queue.busy) {
+    showMessage(context, 'Espera a que termine la sincronización.');
+    return;
+  }
+  final yes = await confirmAction(
+    context,
+    title: 'Cerrar sesión',
+    message:
+        state.queue.count > 0
+            ? 'Tienes ${state.queue.count} registro(s) sin sincronizar. Permanecerán pendientes en este dispositivo hasta que vuelvas a abrir esta cuenta.'
+            : 'Podrás volver a entrar con tu correo y contraseña.',
+    confirm: 'Cerrar sesión',
+  );
+  if (!yes || !context.mounted) return;
+  try {
+    await state.signOut();
+    if (context.mounted) {
+      Navigator.of(context).popUntil((route) => route.isFirst);
+    }
+  } catch (failure) {
+    if (context.mounted) showMessage(context, errorMessage(failure));
+  }
+}
+
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
   @override
@@ -518,6 +557,8 @@ class SettingsPage extends StatefulWidget {
 
 class _SettingsPageState extends State<SettingsPage> {
   bool saving = false;
+  final packageInfo = PackageInfo.fromPlatform();
+
   Future<void> preference(String key, bool value) async {
     setState(() => saving = true);
     final state = context.read<AppState>();
@@ -533,30 +574,6 @@ class _SettingsPageState extends State<SettingsPage> {
       if (mounted) showMessage(context, errorMessage(failure));
     } finally {
       if (mounted) setState(() => saving = false);
-    }
-  }
-
-  Future<void> signOut() async {
-    final state = context.read<AppState>();
-    if (state.queue.busy) {
-      showMessage(context, 'Espera a que termine la sincronización.');
-      return;
-    }
-    final yes = await confirmAction(
-      context,
-      title: 'Cerrar sesión',
-      message:
-          state.queue.count > 0
-              ? 'Tienes ${state.queue.count} registro(s) sin sincronizar. Permanecerán pendientes en este dispositivo hasta que vuelvas a abrir esta cuenta.'
-              : 'Podrás volver a entrar con tu correo y contraseña.',
-      confirm: 'Cerrar sesión',
-    );
-    if (!yes) return;
-    try {
-      await state.signOut();
-      if (mounted) Navigator.of(context).popUntil((route) => route.isFirst);
-    } catch (failure) {
-      if (mounted) showMessage(context, errorMessage(failure));
     }
   }
 
@@ -679,7 +696,7 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
           gap,
           OutlinedButton.icon(
-            onPressed: signOut,
+            onPressed: () => signOutFromWorkspace(context),
             icon: const Icon(Icons.logout),
             label: const Text('Cerrar sesión'),
           ),
@@ -692,10 +709,19 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
           ),
           const SizedBox(height: 20),
-          Text(
-            'AgroCIC · 1.0.0',
-            textAlign: TextAlign.center,
-            style: TextStyle(color: context.agroColors.muted, fontSize: 12),
+          FutureBuilder<PackageInfo>(
+            future: packageInfo,
+            builder:
+                (context, snapshot) => Text(
+                  snapshot.hasData
+                      ? 'AgroCIC · ${snapshot.data!.version}'
+                      : 'AgroCIC',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: context.agroColors.muted,
+                    fontSize: 12,
+                  ),
+                ),
           ),
         ],
       ),

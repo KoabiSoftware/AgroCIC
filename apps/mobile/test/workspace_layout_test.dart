@@ -26,6 +26,14 @@ class CatalogApi extends Api {
       {'id': 'type-maiz', 'name': 'Maíz', 'slug': 'maiz'},
       {'id': 'type-other', 'name': 'Otro cultivo', 'slug': 'otro'},
     ],
+    '/crops/crop-0/weather' => {
+      'current': {
+        'temperature_2m': 25,
+        'relative_humidity_2m': 78,
+        'precipitation': 0,
+        'wind_speed_10m': 11,
+      },
+    },
     '/library' => [
       {
         'id': 'guide-early',
@@ -100,6 +108,7 @@ void main() {
               'location_label': 'San Martín, Perú',
               'area_ha': 1.2,
               'stage': 'growing',
+              if (i == 0) ...{'latitude': -8.1, 'longitude': -79.0},
               'crop_type': {'name': 'Cacao', 'slug': 'cacao'},
             },
         ];
@@ -167,12 +176,43 @@ void main() {
                 find.byType(NavigationBar),
                 width < 1024 ? findsOneWidget : findsNothing,
               );
+              if (width >= 1024) {
+                await tester.tap(find.byTooltip('Colapsar barra lateral'));
+                await tester.pumpAndSettle();
+                expect(
+                  tester
+                      .widget<NavigationRail>(find.byType(NavigationRail))
+                      .extended,
+                  isFalse,
+                );
+                await tester.tap(find.byTooltip('Expandir barra lateral'));
+                await tester.pumpAndSettle();
+                expect(
+                  tester
+                      .widget<NavigationRail>(find.byType(NavigationRail))
+                      .extended,
+                  isTrue,
+                );
+                await tester.scrollUntilVisible(
+                  find.text('Clima de la parcela'),
+                  250,
+                  scrollable:
+                      find
+                          .descendant(
+                            of: find.byType(HomeTab),
+                            matching: find.byType(Scrollable),
+                          )
+                          .first,
+                );
+                expect(find.text('25 °C'), findsOneWidget);
+              }
             }
             final failure = tester.takeException();
             expect(
               failure,
               isNull,
-              reason: '${screen.runtimeType}, width=$width, scale=$scale',
+              reason:
+                  '${screen is Scaffold ? screen.body.runtimeType : screen.runtimeType}, width=$width, scale=$scale',
             );
             final scroll = find.byType(Scrollable).first;
             if (screen is ParcelServicePage &&

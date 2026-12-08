@@ -177,6 +177,17 @@ class WorkTab extends StatelessWidget {
           'draft',
           'changes_requested',
         ].contains(currentPlan?['status']);
+        Future<void> editPlan() async {
+          await pushPage(
+            context,
+            PlanFormPage(
+              plan: canEdit ? currentPlan : null,
+              template: canEdit ? null : currentPlan,
+            ),
+          );
+          if (context.mounted) reload();
+        }
+
         final pending =
             tasks
                 .where(
@@ -197,100 +208,131 @@ class WorkTab extends StatelessWidget {
             Text('Aplicar', style: Theme.of(context).textTheme.headlineMedium),
             smallGap,
             Text(
-              'Consulta tu plan y las labores previstas para tu parcela.',
+              'Consulta tu plan y las labores de tu parcela.',
               style: TextStyle(color: context.agroColors.muted),
             ),
             gap,
+            const CropContext(),
+            smallGap,
+            Surface(
+              padding: EdgeInsets.zero,
+              child: Column(
+                children: [
+                  if (state.crop case final parcel?)
+                    ExpansionTile(
+                      title: const Text('Datos y fechas de mi parcela'),
+                      children: [
+                        if (parcel['photo_path'] case final String path)
+                          SignedPhoto(path, height: 150)
+                        else
+                          Image.asset(
+                            'assets/images/${cropImage(parcel)}',
+                            height: 150,
+                            fit: BoxFit.cover,
+                          ),
+                        ListTile(
+                          title: Text(
+                            'Etapa · ${stageLabels[parcel['stage']] ?? 'Por confirmar'}',
+                          ),
+                          subtitle: Text(
+                            [
+                              'Extensión · ${parcel['area_ha'] == null ? 'Por completar' : "${parcel['area_ha']} ha"}',
+                              'Densidad · ${planDetails['plants_per_ha'] == null ? 'Por completar' : '${planDetails['plants_per_ha']} plantas/ha'}',
+                              'Trasplante · ${dateLabel(planDetails['transplanted_on'])}',
+                              'Modalidad · ${switch (planDetails['fertilization_mode']) {
+                                'organic' => 'Orgánica',
+                                'chemical' => 'Química',
+                                _ => 'Por definir',
+                              }}',
+                              'Última prefloración · ${dateLabel(planDetails['last_preflowering_on'])}',
+                            ].join('\n'),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: editPlan,
+                          child: const Text('Editar datos y fechas'),
+                        ),
+                      ],
+                    ),
+                ],
+              ),
+            ),
             ResponsiveSections(
               first: [
-                const CropContext(),
-                gap,
+                const SectionTitle('Plan de fertilización'),
+                if (plans.isNotEmpty) ...[
+                  for (final plan in plans.take(3)) ...[
+                    ActionRow(
+                      icon: Icons.assignment_outlined,
+                      title:
+                          plan == currentPlan ? 'Ver mi plan' : 'Plan anterior',
+                      subtitle:
+                          '${statusLabels[plan['status']] ?? 'Borrador'} · ${dateLabel(plan['created_at'])}',
+                      onTap: () async {
+                        await pushPage(
+                          context,
+                          PlanDetailPage(
+                            id: plan['id'] as String,
+                            cropId: cropId,
+                          ),
+                        );
+                        reload();
+                      },
+                    ),
+                    gap,
+                  ],
+                ],
                 PrimaryButton(
                   currentPlan == null
                       ? 'Crear mi plan de fertilización'
-                      : 'Personalizar mi plan de fertilización',
+                      : 'Personalizar mi plan',
                   icon: Icons.eco_outlined,
-                  onPressed: () async {
+                  onPressed: editPlan,
+                ),
+                gap,
+                ActionRow(
+                  icon: Icons.eco_outlined,
+                  title: 'Plan de abonamiento',
+                  subtitle: soilCalculationHint(calculation),
+                  onTap: () async {
                     await pushPage(
                       context,
-                      PlanFormPage(
-                        plan: canEdit ? currentPlan : null,
-                        template: canEdit ? null : currentPlan,
-                      ),
+                      const ParcelServicePage(ParcelService.calculation),
                     );
                     if (context.mounted) reload();
                   },
                 ),
-                if (state.crop case final parcel?)
-                  ExpansionTile(
-                    title: Text('Mi parcela — ${parcel['name']}'),
-                    children: [
-                      if (parcel['photo_path'] case final String path)
-                        SignedPhoto(path, height: 150)
-                      else
-                        Image.asset(
-                          'assets/images/${cropImage(parcel)}',
-                          height: 150,
-                          fit: BoxFit.cover,
-                        ),
-                      ListTile(
-                        title: Text(
-                          'Etapa · ${stageLabels[parcel['stage']] ?? 'Por confirmar'}',
-                        ),
-                        subtitle: Text(
-                          [
-                            'Extensión · ${parcel['area_ha'] ?? 'Por completar'} ha',
-                            'Densidad · ${planDetails['plants_per_ha'] == null ? 'Por completar' : '${planDetails['plants_per_ha']} plantas/ha'}',
-                            'Trasplante · ${dateLabel(planDetails['transplanted_on'])}',
-                            'Modalidad · ${switch (planDetails['fertilization_mode']) {
-                              'organic' => 'Orgánica',
-                              'chemical' => 'Química',
-                              _ => 'Por definir',
-                            }}',
-                            'Última prefloración · ${dateLabel(planDetails['last_preflowering_on'])}',
-                          ].join('\n'),
-                        ),
-                      ),
-                    ],
-                  ),
                 smallGap,
-                ActionRow(
-                  icon: Icons.question_answer_outlined,
-                  title: 'Consultar mi agenda o preparar una aplicación',
-                  onTap: () => pushPage(context, const FieldAssistantPage()),
-                ),
-                ActionRow(
-                  icon: Icons.notifications_outlined,
-                  title: 'Avisos de labores',
-                  onTap:
-                      () => pushPage(context, const TaskReminderSettingsPage()),
+                PrimaryButton(
+                  'Registrar aplicación',
+                  icon: Icons.science_outlined,
+                  onPressed: () async {
+                    await pushPage(
+                      context,
+                      const ActivityFormPage(initialCategory: 'fertilization'),
+                    );
+                    reload();
+                  },
                 ),
               ],
               second: [
-                Surface(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 6,
-                    vertical: 4,
-                  ),
-                  child: Row(
-                    children: [
-                      const Expanded(
-                        child: Center(child: StatusPill('Agenda')),
-                      ),
-                      Expanded(
-                        child: TextButton(
-                          onPressed:
-                              () => pushPage(
-                                context,
-                                const ActivityHistoryPage(),
-                              ),
-                          child: const Text('Realizado'),
-                        ),
-                      ),
-                    ],
-                  ),
+                const SectionTitle('Agenda de la parcela'),
+                ActionRow(
+                  icon: Icons.add_task,
+                  title: 'Registrar labor',
+                  subtitle: 'Completa, parcial o no realizada',
+                  onTap: () async {
+                    await pushPage(context, const ActivityFormPage());
+                    reload();
+                  },
                 ),
-                const SectionTitle('Tus pendientes'),
+                smallGap,
+                ActionRow(
+                  icon: Icons.history,
+                  title: 'Ver labores realizadas',
+                  onTap: () => pushPage(context, const ActivityHistoryPage()),
+                ),
+                gap,
                 for (final message in agenda['missing'] as List? ?? [])
                   Text(message.toString()),
                 if ((agenda['review_count'] as num? ?? 0) > 0)
@@ -398,68 +440,18 @@ class WorkTab extends StatelessWidget {
                   icon: const Icon(Icons.add),
                   label: const Text('Nueva tarea'),
                 ),
-                ActionRow(
-                  icon: Icons.eco_outlined,
-                  title: 'Plan de abonamiento',
-                  subtitle: soilCalculationHint(calculation),
-                  onTap: () async {
-                    await pushPage(
-                      context,
-                      const ParcelServicePage(ParcelService.calculation),
-                    );
-                    if (context.mounted) reload();
-                  },
-                ),
-                smallGap,
-                PrimaryButton(
-                  'Registrar aplicación',
-                  icon: Icons.science_outlined,
-                  onPressed: () async {
-                    await pushPage(
-                      context,
-                      const ActivityFormPage(initialCategory: 'fertilization'),
-                    );
-                    reload();
-                  },
-                ),
-                const SectionTitle('Fertilización'),
-                if (plans.isNotEmpty) ...[
-                  for (final plan in plans.take(3)) ...[
-                    ActionRow(
-                      icon: Icons.assignment_outlined,
-                      title: 'Plan de fertilización',
-                      subtitle:
-                          '${statusLabels[plan['status']] ?? 'Borrador'} · ${dateLabel(plan['created_at'])}',
-                      onTap: () async {
-                        await pushPage(
-                          context,
-                          PlanDetailPage(
-                            id: plan['id'] as String,
-                            cropId: cropId,
-                          ),
-                        );
-                        reload();
-                      },
-                    ),
-                    gap,
-                  ],
-                ],
-                const SectionTitle('Lo que realizaste'),
-                ActionRow(
-                  icon: Icons.add_task,
-                  title: 'Registrar una labor',
-                  subtitle: 'Completa, parcial o no realizada',
-                  onTap: () async {
-                    await pushPage(context, const ActivityFormPage());
-                    reload();
-                  },
-                ),
                 gap,
                 ActionRow(
-                  icon: Icons.history,
-                  title: 'Historial de labores',
-                  subtitle: 'Consulta y exporta tus registros',
-                  onTap: () => pushPage(context, const ActivityHistoryPage()),
+                  icon: Icons.question_answer_outlined,
+                  title: 'Consultar mi agenda',
+                  onTap: () => pushPage(context, const FieldAssistantPage()),
+                ),
+                smallGap,
+                ActionRow(
+                  icon: Icons.notifications_outlined,
+                  title: 'Avisos de labores',
+                  onTap:
+                      () => pushPage(context, const TaskReminderSettingsPage()),
                 ),
               ],
             ),

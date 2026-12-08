@@ -22,14 +22,14 @@
 }
 
 [data-appearance="dark"] {
-  --app-bg: #101210;
-  --app-surface: #1a1e1b;
-  --app-raised: #252c26;
-  --app-input: #202622;
-  --app-border: #46544a;
-  --app-control-border: #76897a;
-  --app-text: #ebf3eb;
-  --app-muted: #b3c1b5;
+  --app-bg: #000;
+  --app-surface: #141414;
+  --app-raised: #222;
+  --app-input: #1b1b1b;
+  --app-border: #383838;
+  --app-control-border: #808080;
+  --app-text: #f2f2f2;
+  --app-muted: #bdbdbd;
   --app-accent: #7dda8c;
   --app-on-accent: #101d12;
   --app-green-soft: #1c3923;

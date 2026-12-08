@@ -21,6 +21,9 @@ import {
   Bell,
   Settings2,
   CloudSun,
+  Droplets,
+  CloudRain,
+  Wind,
   ShieldCheck,
   FileText,
   Archive,
@@ -40,7 +43,7 @@ import { useAuth, useApi } from "./auth-provider";
 import { SetupNotice } from "./auth-form";
 import { ExpandableDescription, LearningCover, useLearningRevision } from "./learning-media";
 import { TrainingVideo } from "./training-video";
-import { AccountAvatar, AccountMenu, SidebarHeader, useSidebar } from "./account-menu";
+import { AccountAvatar, AccountMenu, SidebarHeader, SidebarToggle, useSidebar } from "./account-menu";
 import { AccountPlans, ParcelLimitNotice, type ParcelLimitCode } from "./account-plans";
 import { ParcelLocation } from "./parcel-location";
 import { ApiRequestError } from "@/lib/scoped-request";
@@ -94,7 +97,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
     router = useRouter();
   const sidebar=useSidebar();
   const cameraInput = useRef<HTMLInputElement>(null);
-  const [localView, setLocalView] = useState(initialSection === "profile" || fieldSections.some(item=>item.id===initialSection)?initialSection!:"home"),
+  const [localView, setLocalView] = useState(initialSection === "profile" || initialSection === "notifications" || fieldSections.some(item=>item.id===initialSection)?initialSection!:"home"),
     [revision, setRevision] = useState(0),
     [selectedId, setSelectedId] = useState(""),
     [modal, setModal] = useState<ModalState | null>(null),
@@ -557,8 +560,8 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
   const content = (
     <>
       {useFarmerBar && <nav className="farmer-navigation" aria-label="Módulos del agricultor">
-        <div className="farmer-navigation-brand"><Brand dark linked={false} /></div>
-        {farmerDestinations.map(item=><button type="button" key={item.id} aria-current={item.views.includes(view)?"page":undefined}
+        <div className="farmer-navigation-brand"><Brand dark linked={false} /><SidebarToggle open={sidebar.open} toggle={sidebar.toggle} /></div>
+        {farmerDestinations.map(item=><button type="button" key={item.id} aria-current={item.views.includes(view)?"page":undefined} aria-label={item.title} title={item.title}
           onFocus={()=>warmField(item.id)} onPointerEnter={()=>warmField(item.id)} onClick={()=>goToFarmerView(item.id)}>
           <span><item.icon size={21} aria-hidden="true"/></span><strong>{item.title}</strong>
         </button>)}
@@ -608,7 +611,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
                 <span className="notification-dot" />
               )}
             </button>}
-            {!useFarmerBar && <AccountMenu logout={logout} from={embedded?.module??"field"}/>}
+            <AccountMenu logout={logout} from={embedded?.module??"field"} onProfile={useFarmerBar ? ()=>goToFarmerView("profile") : undefined}/>
           </div>
         </header>
         <div className="workspace-body">
@@ -726,6 +729,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
                         onActivity={entry => open("activity",{title:String(entry.title).slice(0,160),library_entry_id:entry.id,category:"maintenance"})} />
                     </div>
                     <div className="field-home-column">
+                      <Weather key={selected.id} crop={selected} revision={revision} onEditLocation={()=>open("crop",selected)} />
                       <section className="card field-ficha">
                         <div className="card-header">
                           <h2 className="farmer-section-title">Ficha del cultivo</h2>
@@ -795,13 +799,6 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
                           </Empty>
                         )}
                       </section>
-                      <button
-                        className="button button-outline"
-                        onClick={() => open("weather")}
-                      >
-                        <CloudSun size={17} />
-                        Clima de la parcela
-                      </button>
                     </div>
                   </div>
                   {useFarmerBar ? <details className="card field-plan-summary">
@@ -984,142 +981,91 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
           )}
           {view === "tasks" && (
             <>
-              <Heading
-                title="Aplicar"
-                subtitle={useFarmerBar ? "Consulta tu plan y las labores previstas para tu parcela." : cropLabel}
-                action={selected && plans.data &&
-                  <button
-                    className="button button-green"
-                    onClick={() => open("plan",editablePlan)}
-                  >
-                    <Sprout size={16} />
-                    {latestPlan ? "Personalizar mi plan de fertilización" : "Crear mi plan de fertilización"}
-                  </button>
-                }
-              />
-              {crops.loading?<Loading />:crops.data&&<NoCrop selected={selected} />}
+              <Heading title="Aplicar" subtitle="Consulta tu plan y las labores de tu parcela." />
+              {crops.loading ? <Loading /> : crops.data && <NoCrop selected={selected} />}
               {selected && (
                 <>
-                  <details className="card field-plan-summary">
-                    <summary>Mi parcela — {selected.name}</summary>
-                    <img src={cropImage(selected)} alt={selected.crop_type?.name || "Cultivo"}/>
-                    <dl>
-                      <div><dt>Etapa</dt><dd>{label(selected.stage)}</dd></div>
-                      <div><dt>Superficie</dt><dd>{selected.area_ha ? `${selected.area_ha} ha` : "Por completar"}</dd></div>
-                      <div><dt>Trasplante</dt><dd>{date(latestPlan?.details?.transplanted_on) || "Por completar"}</dd></div>
-                      <div><dt>Densidad</dt><dd>{latestPlan?.details?.plants_per_ha ? `${latestPlan.details.plants_per_ha} plantas/ha` : "Por completar"}</dd></div>
-                      <div><dt>Modalidad</dt><dd>{({chemical:"Química",organic:"Orgánica"} as Row)[latestPlan?.details?.fertilization_mode] || "Por completar"}</dd></div>
-                      <div><dt>Última prefloración</dt><dd>{date(latestPlan?.details?.last_preflowering_on) || "Por completar"}</dd></div>
-                    </dl>
-                    <button className="button button-outline" onClick={()=>open("plan",editablePlan)}>Editar datos y fechas</button>
-                  </details>
-                  <details className="card field-plan-summary" open={pending.length === 0}>
-                    <summary>Plan de abonamiento</summary>
-                    <ParcelServices key={`${selected.id}:${revision}`} cropId={selected.id} professional={false} onOpenPlan={()=>open("plan",editablePlan)} />
-                  </details>
-                  <div className="two-column">
-                    <section className="card">
-                      <div className="card-header">
-                        <h2>Agenda de la parcela</h2>
-                        <button onClick={() => open("activity")}>
-                          Registrar labor <Plus size={14} />
+                  <section className="card field-apply-parcel">
+                    <div className="field-apply-parcel-header">
+                      <img src={cropImage(selected)} alt="" />
+                      <div>
+                        <p>{selected.crop_type?.name || "Cultivo"} · {label(selected.stage)}</p>
+                        <h2>{selected.name}</h2>
+                        {selected.location_label && <small><MapPin size={14} aria-hidden="true"/> {selected.location_label}</small>}
+                      </div>
+                    </div>
+                    <details className="field-apply-parcel-details">
+                      <summary>Datos y fechas de mi parcela</summary>
+                      <dl>
+                        <div><dt>Superficie</dt><dd>{selected.area_ha ? `${selected.area_ha} ha` : "Por completar"}</dd></div>
+                        <div><dt>Trasplante</dt><dd>{latestPlan?.details?.transplanted_on ? date(latestPlan.details.transplanted_on) : "Por completar"}</dd></div>
+                        <div><dt>Densidad</dt><dd>{latestPlan?.details?.plants_per_ha ? `${latestPlan.details.plants_per_ha} plantas/ha` : "Por completar"}</dd></div>
+                        <div><dt>Modalidad</dt><dd>{({chemical:"Química",organic:"Orgánica"} as Row)[latestPlan?.details?.fertilization_mode] || "Por completar"}</dd></div>
+                        <div><dt>Última prefloración</dt><dd>{latestPlan?.details?.last_preflowering_on ? date(latestPlan.details.last_preflowering_on) : "Por completar"}</dd></div>
+                      </dl>
+                      <button type="button" className="button button-outline" onClick={()=>open("plan",editablePlan)}>Editar datos y fechas</button>
+                    </details>
+                  </section>
+                  <div className="field-apply-grid">
+                    <section className="card field-apply-plan">
+                      <div className="field-card-title"><Leaf size={23} aria-hidden="true"/><h2>Plan de fertilización</h2></div>
+                      {plans.error && <ErrorNotice message={plans.error} onRetry={reload} />}
+                      {plans.loading ? <Loading /> : plans.data && <>
+                        {latestPlan ? <div className="field-plan-current">
+                          <Badge value={latestPlan.status}/>
+                          <button className="button button-outline" type="button" onClick={()=>open("plan-detail",latestPlan)}>Ver mi plan</button>
+                        </div> : <p>Completa los datos de tu cultivo para empezar.</p>}
+                        <button type="button" className="button button-green" onClick={()=>open("plan",editablePlan)}>
+                          <Sprout size={17} aria-hidden="true"/> {latestPlan ? "Personalizar mi plan" : "Crear mi plan de fertilización"}
                         </button>
-                      </div>
-                      {useFarmerBar && <div className="farmer-agenda-links"><strong>Agenda</strong><button type="button" className="button button-outline" onClick={()=>goToFarmerView("history")}>Realizado</button></div>}
-                      <button className="button button-outline" type="button" onClick={() => open('field-assistant')}>Consultar mi agenda</button>
-                      {!fullTasks.loading && fullTasks.data && !pending.some(task=>task.due_at && limaDay(task.due_at)===limaDay() && !task.blocked_reason) && <p>Hoy no tienes labores disponibles.</p>}
-                      {fullTasks.data?.missing?.map((message:string)=><p key={message}>{message}</p>)}
-                      {!!fullTasks.data?.review_count && <p>Hay labores que requieren revisión individual del agrónomo.</p>}
-                      {fullTasks.loading ? (
-                        <Loading />
-                      ) : pending.length ? (
-                        <div className="list-stack">
-                          {pending.map((t) => (
-                            <div className="list-row" key={t.id}>
-                              <span className="list-icon">
-                                <CalendarDays size={19} />
-                              </span>
-                              <div className="list-copy">
-                                <strong>{t.title}</strong>
-                                <small>
-                                  {date(t.due_at)} · {label(t.category)}
-                                </small>
-                                {t.blocked_reason && <p>{t.blocked_reason}</p>}
-                                {t.rule?.explanation && <p>{t.rule.explanation}</p>}
-                                <span
-                                  style={{ display: "block", marginTop: 7 }}
-                                >
-                                  <Badge value={t.status} />
-                                </span>
-                              </div>
-                              <button className="button button-outline" onClick={()=>open("task-guide",t)}>{t.blocked_reason ? "Ver detalle" : "Comenzar"}</button>
-                            </div>
-                          ))}
-                        </div>
-                      ) : fullTasks.data&&(
-                        <Empty
-                          title="No tienes próximas labores programadas."
-                          description="Aquí aparecerán las labores que correspondan a tu parcela."
-                        />
-                      )}
-                      <button type="button" className="button button-outline" onClick={()=>open("task")}>Añadir tarea propia</button>
+                        {latestPlan && <button className="button button-outline" type="button" onClick={()=>open("activity",{category:"fertilization"})}>Registrar aplicación</button>}
+                        {plans.data.length > 1 && <details>
+                          <summary>Planes anteriores</summary>
+                          <div className="list-stack">
+                            {plans.data.filter(plan=>plan.id!==latestPlan?.id).map(plan=><button type="button" className="list-row" key={plan.id} onClick={()=>open("plan-detail",plan)}>
+                              <span className="list-copy"><strong>{plan.details?.goal || plan.details?.objective || "Plan de fertilización"}</strong><small>{date(plan.created_at)}</small></span>
+                              <Badge value={plan.status}/><ChevronRight size={16} aria-hidden="true"/>
+                            </button>)}
+                          </div>
+                        </details>}
+                      </>}
+                      <details>
+                        <summary>Plan de abonamiento</summary>
+                        <ParcelServices key={`${selected.id}:${revision}`} cropId={selected.id} professional={false} initialTab="calculations" onOpenPlan={()=>open("plan",editablePlan)} />
+                      </details>
                     </section>
-                    <section className="card">
-                      <div className="card-header">
-                        <h2>Planes de fertilización</h2>
-                        {latestPlan && <button onClick={() => open("activity",{category:"fertilization"})}>Registrar aplicación</button>}
+                    <section className="card field-apply-agenda">
+                      <div className="field-card-title"><CalendarDays size={23} aria-hidden="true"/><h2>Agenda de la parcela</h2></div>
+                      <div className="field-apply-actions">
+                        <button type="button" className="button button-outline" onClick={()=>open("activity")}><Plus size={16} aria-hidden="true"/> Registrar labor</button>
+                        <button type="button" className="button button-outline" onClick={()=>goToFarmerView("history")}><History size={16} aria-hidden="true"/> Ver labores realizadas</button>
                       </div>
-                      {plans.error && <ErrorNotice message={plans.error} />}
-                      {plans.loading ? (
-                        <Loading />
-                      ) : plans.data?.length ? (
-                        <div className="list-stack">
-                          {plans.data.map((p) => (
-                            <div className="list-row" key={p.id}>
-                              <span className="list-icon">
-                                <Leaf size={20} />
-                              </span>
+                      {fullTasks.loading ? <Loading /> : fullTasks.data && <>
+                        {pending.length ? <>
+                          {!pending.some(task=>task.due_at && limaDay(task.due_at)===limaDay() && !task.blocked_reason) && <p>Hoy no tienes labores disponibles.</p>}
+                          <ul className="list-stack field-apply-tasks">
+                            {pending.map(task=><li key={task.id} className="list-row">
+                              <span className="list-icon"><CalendarDays size={19} aria-hidden="true"/></span>
                               <div className="list-copy">
-                                <strong>
-                                  {p.details?.goal ||
-                                    p.details?.objective ||
-                                    "Plan de fertilización"}
-                                </strong>
-                                <small>{date(p.created_at)}</small>
-                                <span
-                                  style={{ display: "block", marginTop: 7 }}
-                                >
-                                  <Badge value={p.status} />
-                                </span>
+                                <strong>{task.title}</strong>
+                                <small>{date(task.due_at)} · {label(task.category)}</small>
+                                {task.blocked_reason && <p>{task.blocked_reason}</p>}
+                                {task.rule?.explanation && <p>{task.rule.explanation}</p>}
+                                <Badge value={task.status}/>
                               </div>
-                              <button
-                                className="icon-button"
-                                aria-label="Ver plan"
-                                onClick={() => open("plan-detail", p)}
-                              >
-                                <ChevronRight size={16} />
-                              </button>
-                            </div>
-                          ))}
-                        </div>
-                      ) : plans.data&&(
-                        <Empty
-                          title="Dale contexto a tu plan."
-                          description="Empieza con los datos de tu cultivo para ver si se puede generar un plan."
-                        >
-                          <button
-                            className="button button-outline"
-                            onClick={() => open("plan")}
-                          >
-                            Crear mi plan de fertilización
-                          </button>
-                        </Empty>
-                      )}
-                      <p className="notice-small">
-                        Las aplicaciones y dosis dependen del contexto del
-                        cultivo y de un plan revisado. Una tarea pendiente no
-                        indica una aplicación realizada.
-                      </p>
+                              <button type="button" className="button button-outline" onClick={()=>open("task-guide",task)}>{task.blocked_reason ? "Ver detalle" : "Comenzar"}</button>
+                            </li>)}
+                          </ul>
+                        </> : <Empty title="Sin labores programadas" description="Cuando haya labores para tu parcela, aparecerán aquí." />}
+                        {((fullTasks.data.missing?.length ?? 0) > 0 || fullTasks.data.review_count > 0) && <ul className="field-agenda-notes">
+                          {fullTasks.data.missing?.map((message:string)=><li key={message}>{message}</li>)}
+                          {fullTasks.data.review_count > 0 && <li>Hay labores que requieren revisión del agrónomo.</li>}
+                        </ul>}
+                      </>}
+                      <div className="field-apply-actions">
+                        <button type="button" className="button button-outline" onClick={()=>open("field-assistant")}>Consultar mi agenda</button>
+                        <button type="button" className="button button-outline" onClick={()=>open("task")}>Añadir tarea propia</button>
+                      </div>
                     </section>
                   </div>
                 </>
@@ -1320,12 +1266,8 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
             <div className="account-page-content">
               <Heading
                 title={useFarmerBar ? "Tu perfil" : "Mi cuenta"}
-                subtitle="Tus datos, tus preferencias y tu espacio."
-                eyebrow="AGROCIC"
-                action={<div className="profile-actions">
-                  {auth.profile.role!=="farmer"&&<button type="button" className="button button-outline" onClick={()=>open("professional-access")}><ShieldCheck size={17}/> Acceso profesional</button>}
-                  <button type="button" className="button button-danger" onClick={()=>open("delete-account")}><Trash2 size={17}/> Eliminar mi cuenta</button>
-                </div>}
+                subtitle="Edita tus datos y administra tu cuenta."
+                action={auth.profile.role!=="farmer" && <button type="button" className="button button-outline" onClick={()=>open("professional-access")}><ShieldCheck size={17}/> Acceso profesional</button>}
               />
               {useFarmerBar && <div className="farmer-profile-links" aria-label="Accesos de perfil">
                 {[
@@ -1335,12 +1277,13 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
                   {id:"reports",label:"Historial de reportes",icon:ClipboardList},
                 ].map(item=><button type="button" className="card" key={item.id} onClick={()=>goToFarmerView(item.id)}><item.icon size={20}/>{item.label}<ChevronRight size={17}/></button>)}
               </div>}
-              <div className="account-form-grid">
+              <div className="account-form-grid field-profile-grid">
                 <section className="card account-personal">
+                  <div className="field-card-title"><UserRound size={21} aria-hidden="true"/><h2>Datos personales</h2></div>
                   <div className="profile-header">
                     <AccountAvatar />
                     <div>
-                      <h2>{userName}</h2>
+                      <h3>{userName}</h3>
                       <p>{auth.session.user.email}</p>
                       <span className="badge">{label(auth.profile.role)}</span>
                     </div>
@@ -1382,144 +1325,114 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
                     </button>
                   </form>
                 </section>
-                <div className="account-settings-stack">
-                  {selected && <section className="card field-plan-summary">
-                    <h2>Seguimiento de mi parcela</h2>
-                    <label className="field">Parcela activa<select value={selected.id} onChange={event=>{
-                      sessionStorage.setItem(`agrocic.active_crop.${auth.session?.user.id}`,event.target.value);
-                      setSelectedId(event.target.value);
-                    }}>
-                      {crops.data?.map(crop=><option key={crop.id} value={crop.id}>{crop.name}</option>)}
-                    </select></label>
-                    <dl>
-                      <div><dt>Cultivo</dt><dd>{selected.crop_type?.name || "Por confirmar"}</dd></div>
-                      <div><dt>Etapa</dt><dd>{label(selected.stage)}</dd></div>
-                      <div><dt>Última labor</dt><dd>{lastActivity ? date(lastActivity.performed_at) : "Sin labores registradas"}</dd></div>
-                      <div><dt>Último registro</dt><dd>{daysSinceRecord === null ? "Sin registros" : daysSinceRecord === 0 ? "Hoy" : daysSinceRecord === 1 ? "Hace 1 día" : `Hace ${daysSinceRecord} días`}</dd></div>
-                    </dl>
-                    {useFarmerBar?<div className="form-actions"><button type="button" className="button button-outline" onClick={()=>open("parcel-service",undefined,"messages")}>Soporte de la parcela</button><button type="button" className="button button-outline" onClick={()=>{goToFarmerView("home");requestAnimationFrame(()=>document.getElementById("biblioteca")?.scrollIntoView());}}>Biblioteca</button></div>:<div className="form-actions"><a href="/app?section=tasks">Aplicar</a><a href="/app?section=learning">Capacitaciones</a></div>}
-                  </section>}
-                  {useFarmerBar && <section className="card farmer-offline-settings">
-                    <h2>Sin conexión</h2>
-                    <p>Guarda los datos de tu parcela en este dispositivo. Las observaciones y labores se envían cuando recuperas la conexión.</p>
-                    <div className="form-actions">
-                      <button type="button" className="button button-outline" disabled={busy||!selected} onClick={()=>void downloadFieldData()}><Download size={17}/> Guardar datos de la parcela</button>
-                      {pendingRecords.length>0&&<button type="button" className="button button-outline" disabled={syncing} onClick={()=>void syncField()}><RefreshCw size={17}/> Sincronizar pendientes</button>}
-                    </div>
-                    {syncError&&<ErrorNotice message={syncError}/>}
-                    {pendingRecords.length>0&&<ul className="list-stack">{pendingRecords.map(record=><li key={record.id} className="list-row"><span className="list-copy">{record.body.title}</span><strong>Pendiente</strong></li>)}</ul>}
-                  </section>}
-                  <section className="card">
-                    <div className="card-header">
-                      <h2>Preferencias</h2>
-                      <Settings2 size={18} />
-                    </div>
-                    <form
-                      className="form-stack"
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        const d = new FormData(e.currentTarget);
-                        void action(
-                          async () => {
-                            await patch("/me", {
-                              notification_preferences: {
-                                tasks: d.has("tasks"),
-                                reviews: d.has("reviews"),
-                                learning: d.has("learning"),
-                              },
-                            });
-                            await auth.refreshProfile();
-                          },
-                          "Preferencias guardadas.",
-                          false,
-                        );
-                      }}
-                    >
-                      {[
-                        ["tasks", "Recordatorios de tareas"],
-                        ["reviews", "Actualizaciones de reportes"],
-                        ["learning", "Nuevas capacitaciones"],
-                      ].map(([key, title]) => (
-                        <label className="check-label" key={key}>
-                          <input
-                            type="checkbox"
-                            name={key}
-                            defaultChecked={
-                              auth.profile?.notification_preferences?.[key] !==
-                              false
-                            }
-                          />
-                          {title}
-                        </label>
-                      ))}
-                      <button className="button button-outline" disabled={busy}>
-                        Guardar preferencias
-                      </button>
-                    </form>
-                    <p className="notice-small">
-                      Las actualizaciones están disponibles dentro de AgroCIC.
-                      La entrega por otros canales depende de los servicios
-                      habilitados.
-                    </p>
-                  </section>
-                  <section className="card">
-                    <div className="card-header">
-                      <h2>Acceso y seguridad</h2>
-                      <ShieldCheck size={18} />
-                    </div>
-                    <details>
-                      <summary>Cambiar correo de acceso</summary>
-                      <form className="form-stack" onSubmit={event=>{
-                        event.preventDefault();
-                        const email=String(new FormData(event.currentTarget).get("email")||"").trim();
-                        void action(async()=>{
-                          const {error}=await supabase().auth.updateUser({email},{emailRedirectTo:window.location.origin+"/auth/callback"});
-                          if(error) throw error;
-                        },"Revisa los mensajes de confirmación para cambiar tu correo.",false);
-                      }}>
-                        <Input label="Nuevo correo" name="email" type="email" required/>
-                        <button className="button button-outline" disabled={busy}>Solicitar cambio</button>
-                      </form>
-                    </details>
-                    <p><a href="/privacidad">Privacidad</a></p>
-                    <button
-                      className="button button-outline"
-                      style={{ width: "100%" }}
-                      onClick={() =>
-                        action(
-                          async () => {
-                            const { error } =
-                              await supabase().auth.resetPasswordForEmail(
-                                auth.session!.user.email!,
-                                {
-                                  redirectTo:
-                                    window.location.origin +
-                                    "/auth/restablecer",
-                                },
-                              );
-                            if (error) throw error;
-                          },
-                          "Revisa tu correo para cambiar tu contraseña.",
-                          false,
-                        )
-                      }
-                    >
-                      Cambiar contraseña
+                {selected && <section className="card field-profile-parcel">
+                  <div className="field-card-title"><Sprout size={21} aria-hidden="true"/><h2>Mi parcela</h2></div>
+                  <label className="field">Parcela activa<select value={selected.id} onChange={event=>{
+                    sessionStorage.setItem(`agrocic.active_crop.${auth.session?.user.id}`,event.target.value);
+                    setSelectedId(event.target.value);
+                  }}>
+                    {crops.data?.map(crop=><option key={crop.id} value={crop.id}>{crop.name}</option>)}
+                  </select></label>
+                  <dl>
+                    <div><dt>Cultivo</dt><dd>{selected.crop_type?.name || "Por confirmar"}</dd></div>
+                    <div><dt>Etapa</dt><dd>{label(selected.stage)}</dd></div>
+                    <div><dt>Última labor</dt><dd>{lastActivity ? date(lastActivity.performed_at) : "Sin labores registradas"}</dd></div>
+                    <div><dt>Último registro</dt><dd>{daysSinceRecord === null ? "Sin registros" : daysSinceRecord === 0 ? "Hoy" : daysSinceRecord === 1 ? "Hace 1 día" : `Hace ${daysSinceRecord} días`}</dd></div>
+                  </dl>
+                  {useFarmerBar?<div className="form-actions field-profile-actions"><button type="button" className="button button-outline" onClick={()=>open("parcel-service",undefined,"messages")}>Soporte de la parcela</button><button type="button" className="button button-outline" onClick={()=>{goToFarmerView("home");requestAnimationFrame(()=>document.getElementById("biblioteca")?.scrollIntoView());}}>Biblioteca</button></div>:<div className="form-actions field-profile-actions"><a href="/app?section=tasks">Aplicar</a><a href="/app?section=learning">Capacitaciones</a></div>}
+                </section>}
+                {useFarmerBar && <section className="card farmer-offline-settings">
+                  <div className="field-card-title"><Download size={21} aria-hidden="true"/><h2>Sin conexión</h2></div>
+                  <p>Guarda los datos de tu parcela en este dispositivo. Las observaciones y labores se envían cuando recuperas la conexión.</p>
+                  <div className="form-actions field-profile-actions">
+                    <button type="button" className="button button-outline" disabled={busy||!selected} onClick={()=>void downloadFieldData()}><Download size={17}/> Guardar datos de la parcela</button>
+                    {pendingRecords.length>0&&<button type="button" className="button button-outline" disabled={syncing} onClick={()=>void syncField()}><RefreshCw size={17}/> Sincronizar pendientes</button>}
+                  </div>
+                  {syncError&&<ErrorNotice message={syncError}/>}
+                  {pendingRecords.length>0&&<ul className="list-stack">{pendingRecords.map(record=><li key={record.id} className="list-row"><span className="list-copy">{record.body.title}</span><strong>Pendiente</strong></li>)}</ul>}
+                </section>}
+                <section className="card">
+                  <div className="field-card-title"><Settings2 size={21} aria-hidden="true"/><h2>Preferencias</h2></div>
+                  <form
+                    className="form-stack"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      const d = new FormData(e.currentTarget);
+                      void action(
+                        async () => {
+                          await patch("/me", {
+                            notification_preferences: {
+                              tasks: d.has("tasks"),
+                              reviews: d.has("reviews"),
+                              learning: d.has("learning"),
+                            },
+                          });
+                          await auth.refreshProfile();
+                        },
+                        "Preferencias guardadas.",
+                        false,
+                      );
+                    }}
+                  >
+                    {[
+                      ["tasks", "Recordatorios de tareas"],
+                      ["reviews", "Actualizaciones de reportes"],
+                      ["learning", "Nuevas capacitaciones"],
+                    ].map(([key, title]) => (
+                      <label className="check-label" key={key}>
+                        <input
+                          type="checkbox"
+                          name={key}
+                          defaultChecked={
+                            auth.profile?.notification_preferences?.[key] !==
+                            false
+                          }
+                        />
+                        {title}
+                      </label>
+                    ))}
+                    <button className="button button-outline" disabled={busy}>
+                      Guardar preferencias
                     </button>
-                    <button
-                      className="button button-outline"
-                      style={{ width: "100%", marginTop: 12 }}
-                      onClick={logout}
-                    >
-                      <LogOut size={16} />
-                      Cerrar sesión
-                    </button>
-                  </section>
-                </div>
+                  </form>
+                  <p className="notice-small">
+                    Las actualizaciones están disponibles dentro de AgroCIC.
+                    La entrega por otros canales depende de los servicios
+                    habilitados.
+                  </p>
+                </section>
                 <section className="card account-plan-section" id="planes">
-                  <h2>Modalidad de cuenta</h2>
+                  <div className="field-card-title"><Leaf size={21} aria-hidden="true"/><h2>Modalidad de cuenta</h2></div>
                   {crops.data&&<p>{crops.data.length === 1 ? "1 cultivo activo" : `${crops.data.length} cultivos activos`}.</p>}
                   <AccountPlans current={auth.profile.modality === "premium" ? "premium" : "free"} onSelectFree={()=>open("free-plan")} />
+                </section>
+                <section className="card field-profile-security">
+                  <div className="field-card-title"><ShieldCheck size={21} aria-hidden="true"/><h2>Acceso y seguridad</h2></div>
+                  <details>
+                    <summary>Cambiar correo de acceso</summary>
+                    <form className="form-stack" onSubmit={event=>{
+                      event.preventDefault();
+                      const email=String(new FormData(event.currentTarget).get("email")||"").trim();
+                      void action(async()=>{
+                        const {error}=await supabase().auth.updateUser({email},{emailRedirectTo:window.location.origin+"/auth/callback"});
+                        if(error) throw error;
+                      },"Revisa los mensajes de confirmación para cambiar tu correo.",false);
+                    }}>
+                      <Input label="Nuevo correo" name="email" type="email" required/>
+                      <button className="button button-outline" disabled={busy}>Solicitar cambio</button>
+                    </form>
+                  </details>
+                  <div className="field-profile-security-actions">
+                    <a className="button button-outline" href="/privacidad">Privacidad</a>
+                    <button type="button" className="button button-outline" onClick={()=>action(async()=>{
+                      const {error}=await supabase().auth.resetPasswordForEmail(auth.session!.user.email!,{
+                        redirectTo:window.location.origin+"/auth/restablecer",
+                      });
+                      if(error) throw error;
+                    },"Revisa tu correo para cambiar tu contraseña.",false)}>Cambiar contraseña</button>
+                    <button type="button" className="button button-outline" onClick={logout}><LogOut size={16}/> Cerrar sesión</button>
+                    <button type="button" className="button button-danger" onClick={()=>open("delete-account")}><Trash2 size={17}/> Eliminar mi cuenta</button>
+                  </div>
                 </section>
               </div>
             </div>
@@ -1963,14 +1876,6 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
               </div>
             </form>
           )}
-          {modal.type === "weather" && selected && (
-            <Weather
-              cropId={selected.id}
-              hasLocation={
-                selected.latitude != null && selected.longitude != null
-              }
-            />
-          )}
           {modal.type === "course" && modal.row && (
             <CourseDetail courseId={modal.row.id} onComplete={() => reload()} />
           )}
@@ -1990,7 +1895,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
     </>
   );
   return (
-    <div className={embedded ? "workspace-main farmer-workspace" : `workspace farmer-workspace ${useFarmerBar ? "farmer-app-layout" : sidebar.className}`}>
+    <div className={embedded ? "workspace-main farmer-workspace" : `workspace farmer-workspace ${useFarmerBar ? "farmer-app-layout" : ""} ${sidebar.className}`}>
       {content}
     </div>
   );
@@ -1999,20 +1904,14 @@ function Heading({
   title,
   subtitle,
   action,
-  eyebrow="AGROCIC · MI CAMPO",
 }: {
   title: string;
   subtitle: string;
   action?: React.ReactNode;
-  eyebrow?:string;
 }) {
   return (
     <div className="page-heading">
       <div>
-        <div className="kicker">
-          <span />
-          {eyebrow}
-        </div>
         <h1>{title}</h1>
         <p>{subtitle}</p>
       </div>
@@ -2048,7 +1947,6 @@ function modalTitle(m: ModalState) {
         "delete-account": "Eliminar cuenta",
         "professional-access": "Acceso profesional",
         "free-plan": "Cambiar al plan Gratuito",
-        weather: "Clima de la parcela",
         course: "Tu capacitación",
       } as Record<string, string>
     )[m.type] || "AgroCIC"
@@ -2458,52 +2356,31 @@ function SignedDocument({ path }: { path: string }) {
     <ErrorNotice message={result.error} />
   ) : null;
 }
-function Weather({
-  cropId,
-  hasLocation,
-}: {
-  cropId: string;
-  hasLocation: boolean;
-}) {
-  const weather = useResource<Row>(
-    hasLocation ? `/crops/${cropId}/weather` : null,
-  );
-  if (!hasLocation)
-    return (
-      <Empty
-        title="Añade las coordenadas de tu parcela."
-        description="Completa su latitud y longitud en los datos del cultivo para consultar el clima de ese lugar."
-      />
-    );
-  if (weather.error) return <ErrorNotice message={weather.error} />;
-  if (weather.loading) return <Loading />;
-  const w = weather.data,
-    current = w?.current || w?.weather?.current || w;
-  return (
-    <>
-      <div className="weather-box">
-        <CloudSun size={39} color="#009f08" />
-        <div>
-          <strong>
-            {current?.temperature_2m ?? current?.temperature ?? "—"} °C
-          </strong>
-          <p>Temperatura en la ubicación de la parcela</p>
-        </div>
-      </div>
-      <p className="detail-notes">
-        Precipitación: {current?.precipitation ?? "—"} mm
-        <br />
-        Viento: {current?.wind_speed_10m ?? current?.wind_speed ?? "—"} km/h
-        <br />
-        Humedad: {current?.relative_humidity_2m ?? current?.humidity ?? "—"} %
-      </p>
-      <p className="notice-small">
-        Fuente: Open-Meteo. Información meteorológica de referencia; no modifica
-        automáticamente las dosis ni confirma las condiciones exactas de tu
-        suelo.
-      </p>
-    </>
-  );
+function Weather({crop,revision,onEditLocation}:{crop:Crop;revision:number;onEditLocation:()=>void}) {
+  const hasLocation=crop.latitude!=null && crop.longitude!=null;
+  const [attempt,setAttempt]=useState(0);
+  const weather=useResource<Row>(hasLocation ? `/crops/${crop.id}/weather` : null,revision+attempt,false);
+  const current=weather.data?.current;
+  const units=weather.data?.units;
+  const reading=(key:string,unit:string)=>current?.[key]==null ? "—" : `${current[key]} ${units?.[key] ?? unit}`;
+
+  return <section className="card field-weather" aria-label="Clima de la parcela">
+    <div className="field-card-title"><CloudSun size={24} aria-hidden="true"/><h2>Clima de la parcela</h2></div>
+    {!hasLocation ? <>
+      <p>Añade la ubicación para consultar el clima de tu parcela.</p>
+      <button className="button button-outline" type="button" onClick={onEditLocation}>Completar ubicación</button>
+    </> : weather.error ? <ErrorNotice message="El clima no está disponible en este momento." onRetry={()=>setAttempt(value=>value+1)} />
+      : weather.loading ? <p role="status">Consultando el clima…</p>
+      : current ? <>
+        <div className="field-weather-temperature"><strong>{reading("temperature_2m","°C")}</strong><span>Temperatura actual</span></div>
+        <dl className="field-weather-readings">
+          <div><dt><CloudRain size={16} aria-hidden="true"/> Lluvia</dt><dd>{reading("precipitation","mm")}</dd></div>
+          <div><dt><Wind size={16} aria-hidden="true"/> Viento</dt><dd>{reading("wind_speed_10m","km/h")}</dd></div>
+          <div><dt><Droplets size={16} aria-hidden="true"/> Humedad</dt><dd>{reading("relative_humidity_2m","%")}</dd></div>
+        </dl>
+        <p className="notice-small">Datos de referencia de Open-Meteo.</p>
+      </> : <p>El clima no está disponible en este momento.</p>}
+  </section>;
 }
 function CourseDetail({courseId,onComplete}:{courseId:string;onComplete:()=>void}) {
   const revision=useLearningRevision(true);
