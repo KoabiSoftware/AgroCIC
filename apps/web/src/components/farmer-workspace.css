@@ -201,6 +201,8 @@
 .farmer-navigation button:hover { background: var(--app-raised); }
 .farmer-navigation button[aria-current="page"] { color: var(--app-accent); }
 .farmer-navigation button[aria-current="page"] span { background: var(--app-green-soft); }
+.farmer-navigation-brand,
+.farmer-app-layout .farmer-desktop-section { display: none; }
 
 .farmer-parcels { display: flex; gap: 16px; overflow-x: auto; padding: 4px 4px 13px; margin-block: 4px .65rem; }
 .farmer-parcels button {
@@ -237,4 +239,53 @@
   .field-photo-upload { grid-column: 1/-1; justify-content: center; }
   .farmer-app-layout .workspace-topbar .brand { font-size: 1.1rem; }
   .farmer-app-layout .workspace-topbar .brand-mark { width: 29px; height: 29px; }
+}
+
+@media (min-width: 1024px) {
+  .workspace.farmer-app-layout {
+    --farmer-sidebar-width: clamp(176px, 17vw, 224px);
+    display: grid;
+    grid-template-columns: var(--farmer-sidebar-width) minmax(0, 1fr);
+    padding-inline-start: 12px;
+  }
+  .farmer-app-layout .workspace-main { width: 100%; min-width: 0; }
+  .farmer-app-layout .farmer-compact-brand { display: none; }
+  .farmer-app-layout .farmer-desktop-section { display: block; }
+  .farmer-navigation {
+    position: sticky;
+    inset: 12px auto auto;
+    transform: none;
+    align-self: start;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    width: 100%;
+    min-height: calc(100dvh - 24px);
+    margin-block: 12px;
+    padding: 12px;
+    border-radius: 18px;
+    box-shadow: none;
+  }
+  .farmer-navigation-brand { display: block; padding: 5px 5px 16px; }
+  .farmer-navigation-brand .brand { font-size: 1.25rem; gap: 8px; }
+  .farmer-navigation-brand .brand-mark { width: 35px; height: 35px; }
+  .farmer-navigation button {
+    grid-template-columns: 30px minmax(0, 1fr);
+    justify-items: start;
+    align-items: center;
+    gap: 8px;
+    min-height: 48px;
+    padding: 5px 9px;
+    border-radius: 10px;
+    text-align: left;
+  }
+  .farmer-navigation button span { width: 30px; }
+  .farmer-navigation button strong { font-size: .92rem; }
+  .farmer-navigation button[aria-current="page"] { background: var(--app-green-soft); }
+  .farmer-navigation button[aria-current="page"] span { background: transparent; }
+  .workspace.farmer-app-layout .workspace-body { padding-bottom: 24px; }
+  .workspace.farmer-app-layout:has(.field-camera) .workspace-body { padding-bottom: 86px; }
+  .workspace.farmer-app-layout .field-camera {
+    right: max(24px, calc((100vw - 1180px - var(--farmer-sidebar-width)) / 2 + 24px));
+    bottom: 18px;
+  }
 }

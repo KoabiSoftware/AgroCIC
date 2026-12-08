@@ -22,6 +22,29 @@ class AppShell extends StatefulWidget {
 }
 
 class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
+  static const destinations = [
+    NavigationDestination(
+      icon: Icon(Icons.home_outlined),
+      selectedIcon: Icon(Icons.home_rounded),
+      label: 'Inicio',
+    ),
+    NavigationDestination(
+      icon: Icon(Icons.event_note_outlined),
+      selectedIcon: Icon(Icons.event_note),
+      label: 'Aplicar',
+    ),
+    NavigationDestination(
+      icon: Icon(Icons.insights_outlined),
+      selectedIcon: Icon(Icons.insights),
+      label: 'Progreso',
+    ),
+    NavigationDestination(
+      icon: Icon(Icons.person_outline),
+      selectedIcon: Icon(Icons.person),
+      label: 'Perfil',
+    ),
+  ];
+
   int tab = 0;
   @override
   void initState() {
@@ -145,6 +168,20 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         ),
       );
     }
+    final showSidebar =
+        state.profile['role'] == 'farmer' &&
+        MediaQuery.sizeOf(context).width >= 1024;
+    final content = Center(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: tab == 0 ? 1120 : 1000),
+        child: switch (tab) {
+          1 => const WorkTab(),
+          2 => const ProgressTab(),
+          3 => const ProfileTab(),
+          _ => const HomeTab(),
+        },
+      ),
+    );
     return Scaffold(
       appBar: AppBar(
         title: const Text(
@@ -194,17 +231,38 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       ),
       body: SafeArea(
         bottom: false,
-        child: Center(
-          child: ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: tab == 0 ? 1120 : 1000),
-            child: switch (tab) {
-              1 => const WorkTab(),
-              2 => const ProgressTab(),
-              3 => const ProfileTab(),
-              _ => const HomeTab(),
-            },
-          ),
-        ),
+        child:
+            showSidebar
+                ? Row(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 4, 0, 12),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(18),
+                        child: NavigationRail(
+                          extended: true,
+                          minExtendedWidth: 184,
+                          scrollable: true,
+                          backgroundColor: context.agroColors.surface,
+                          indicatorColor: context.agroColors.softGreen,
+                          selectedIndex: tab,
+                          onDestinationSelected:
+                              (index) => setState(() => tab = index),
+                          destinations: [
+                            for (final destination in destinations)
+                              NavigationRailDestination(
+                                icon: destination.icon,
+                                selectedIcon: destination.selectedIcon,
+                                label: Text(destination.label),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    Expanded(child: content),
+                  ],
+                )
+                : content,
       ),
       floatingActionButton:
           tab == 0 && state.crop != null
@@ -220,47 +278,30 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                 child: const Icon(Icons.photo_camera_outlined, size: 28),
               )
               : null,
-      bottomNavigationBar: SafeArea(
-        minimum: const EdgeInsets.fromLTRB(14, 0, 14, 10),
-        child: Center(
-          heightFactor: 1,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 640),
-            child: Material(
-              borderRadius: BorderRadius.circular(26),
-              clipBehavior: Clip.antiAlias,
-              elevation: 3,
-              color: context.agroColors.surface,
-              child: NavigationBar(
-                selectedIndex: tab,
-                onDestinationSelected: (index) => setState(() => tab = index),
-                destinations: const [
-                  NavigationDestination(
-                    icon: Icon(Icons.home_outlined),
-                    selectedIcon: Icon(Icons.home_rounded),
-                    label: 'Inicio',
+      bottomNavigationBar:
+          showSidebar
+              ? null
+              : SafeArea(
+                minimum: const EdgeInsets.fromLTRB(14, 0, 14, 10),
+                child: Center(
+                  heightFactor: 1,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 640),
+                    child: Material(
+                      borderRadius: BorderRadius.circular(26),
+                      clipBehavior: Clip.antiAlias,
+                      elevation: 3,
+                      color: context.agroColors.surface,
+                      child: NavigationBar(
+                        selectedIndex: tab,
+                        onDestinationSelected:
+                            (index) => setState(() => tab = index),
+                        destinations: destinations,
+                      ),
+                    ),
                   ),
-                  NavigationDestination(
-                    icon: Icon(Icons.event_note_outlined),
-                    selectedIcon: Icon(Icons.event_note),
-                    label: 'Aplicar',
-                  ),
-                  NavigationDestination(
-                    icon: Icon(Icons.insights_outlined),
-                    selectedIcon: Icon(Icons.insights),
-                    label: 'Progreso',
-                  ),
-                  NavigationDestination(
-                    icon: Icon(Icons.person_outline),
-                    selectedIcon: Icon(Icons.person),
-                    label: 'Perfil',
-                  ),
-                ],
+                ),
               ),
-            ),
-          ),
-        ),
-      ),
     );
   }
 }

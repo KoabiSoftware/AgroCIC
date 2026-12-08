@@ -212,11 +212,6 @@
   object-position: 50% 55%;
   animation: landing-landscape-in 1.7s var(--motion-ease) both;
 }
-.landing .landscape-label {
-  top: 24%;
-  left: max(calc((100% - var(--landing-width)) / 2), 32px);
-  font-size: 10px;
-}
 .landing .hero-product {
   width: min(910px, calc(100% - 80px));
   margin: 0 auto;
@@ -585,7 +580,6 @@
   .landing .preview-sidebar > div { font-size: 9px; padding: 7px 5px; }
   .landing .preview-columns { gap: 9px; }
   .landing .preview-tasks > div { font-size: 8px; }
-  .landing .landscape-label { left: 24px; font-size: 9px; }
   .landing .section h2 { font-size: 29px; }
   .landing .feature-visual { height: 155px; }
   .landing .feature-text h3 { font-size: 17px; }
@@ -613,7 +607,6 @@
   .landing .hero-actions .button { min-height: 41px; padding: 10px 14px; font-size: 12px; }
   .landing .hero-actions .text-link { font-size: 11px; }
   .landing .hero-landscape { top: 265px; bottom: 120px; }
-  .landing .landscape-label { top: 23%; left: 18px; font-size: 8px; }
   .landing .hero-product { width: calc(100% - 28px); }
   .landing .product-preview { border-radius: 12px; }
   .landing .preview-sidebar { display: none; }

@@ -426,10 +426,6 @@ export default function Landing() {
             alt="Cultivos y montañas de la selva alta, entre nubes de la mañana"
             fetchPriority="high"
           />
-          <span className="landscape-label">
-            <span />
-            Servicio inicial para caficultores
-          </span>
         </div>
         <div className="hero-product">
           <DashboardPreview />

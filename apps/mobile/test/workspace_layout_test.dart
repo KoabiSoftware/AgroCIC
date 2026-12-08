@@ -158,6 +158,16 @@ void main() {
               ),
             );
             await tester.pumpAndSettle();
+            if (screen is AppShell) {
+              expect(
+                find.byType(NavigationRail),
+                width >= 1024 ? findsOneWidget : findsNothing,
+              );
+              expect(
+                find.byType(NavigationBar),
+                width < 1024 ? findsOneWidget : findsNothing,
+              );
+            }
             final failure = tester.takeException();
             expect(
               failure,

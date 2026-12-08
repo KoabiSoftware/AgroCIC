@@ -537,7 +537,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
     ));
   const farmerNavigation = auth.profile.role === "farmer";
   const useFarmerBar = !embedded && farmerNavigation;
-  const sectionTitle = fieldSections.find((item) => item.id === view)?.title || "Notificaciones";
+  const sectionTitle = view === "profile" ? "Perfil" : fieldSections.find((item) => item.id === view)?.title || "Notificaciones";
   function goToFarmerView(section: string) {
     if(accountPage && section !== "profile") { router.push(`/app?section=${section}`); return; }
     setView(section);
@@ -556,6 +556,13 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
   }
   const content = (
     <>
+      {useFarmerBar && <nav className="farmer-navigation" aria-label="Módulos del agricultor">
+        <div className="farmer-navigation-brand"><Brand dark linked={false} /></div>
+        {farmerDestinations.map(item=><button type="button" key={item.id} aria-current={item.views.includes(view)?"page":undefined}
+          onFocus={()=>warmField(item.id)} onPointerEnter={()=>warmField(item.id)} onClick={()=>goToFarmerView(item.id)}>
+          <span><item.icon size={21} aria-hidden="true"/></span><strong>{item.title}</strong>
+        </button>)}
+      </nav>}
       {!embedded && !useFarmerBar && <aside className="workspace-sidebar">
         <SidebarHeader open={sidebar.open} toggle={sidebar.toggle} />
         <WorkspaceModules active="field" field={sections} compact={!sidebar.open} onExpand={sidebar.expand}/>
@@ -563,7 +570,10 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
       <main className="workspace-main">
         <header className="workspace-topbar">
           <div>
-            {useFarmerBar ? <Brand dark linked={false} /> : <span className="breadcrumb">
+            {useFarmerBar ? <>
+              <div className="farmer-compact-brand"><Brand dark linked={false} /></div>
+              <span className="breadcrumb farmer-desktop-section">{sectionTitle}</span>
+            </> : <span className="breadcrumb">
               {accountPage ? "Mi cuenta" : farmerNavigation ? sectionTitle : `Mi campo / ${sectionTitle}`}
             </span>}
           </div>
@@ -1566,12 +1576,6 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
           )}
         </div>
       </main>
-      {useFarmerBar && <nav className="farmer-navigation" aria-label="Módulos del agricultor">
-        {farmerDestinations.map(item=><button type="button" key={item.id} aria-current={item.views.includes(view)?"page":undefined}
-          onFocus={()=>warmField(item.id)} onPointerEnter={()=>warmField(item.id)} onClick={()=>goToFarmerView(item.id)}>
-          <span><item.icon size={21} aria-hidden="true"/></span><strong>{item.title}</strong>
-        </button>)}
-      </nav>}
       {modal && (
         <Modal
           title={modalTitle(modal)}
