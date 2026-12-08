@@ -14,10 +14,7 @@
   "rewrites": [
     {
       "source": "/agrocic-api/:path*",
-      "destination": { "service": "api" },
-      "transforms": [
-        { "type": "request.path", "op": "set", "args": "/v1/:path*" }
-      ]
+      "destination": { "service": "api" }
     },
     {
       "source": "/v1/:path*",

@@ -5,7 +5,7 @@ import request from 'supertest';
 import { Test } from '@nestjs/testing';
 import { ValidationPipe } from '@nestjs/common';
 // Test the tsc-compiled classes: Nest's emitted decorator metadata is part of the contract.
-const {AppModule}=require('../dist/main');
+const {AppModule,configureApiRoutes}=require('../dist/main');
 const {SupabaseFactory}=require('../dist/security');
 const {csvCell,observationGuidance}=require('../dist/domain');
 const {CourseDto,UpdateCourseDto,LessonDto,UpdateLessonDto}=require('../dist/dto');
@@ -35,7 +35,7 @@ test('HTTP authentication, role guards and DTO validation',async(t)=>{
   })
  };
  const module=await Test.createTestingModule({imports:[AppModule]}).overrideProvider(SupabaseFactory).useValue(factory).compile();
- const app=module.createNestApplication({logger:false});app.setGlobalPrefix('v1');app.useGlobalPipes(new ValidationPipe({whitelist:true,forbidNonWhitelisted:true,transform:true}));await app.init();
+ const app=module.createNestApplication({logger:false});configureApiRoutes(app);app.useGlobalPipes(new ValidationPipe({whitelist:true,forbidNonWhitelisted:true,transform:true}));await app.init();
  const server=app.getHttpServer();
  const auth=(req:request.Test)=>req.set('Authorization','Bearer test-session');
  try{
@@ -43,6 +43,14 @@ test('HTTP authentication, role guards and DTO validation',async(t)=>{
   await request(server).get('/v1/health').expect(200);
   await request(server).get('/v1/crops').expect(401);
   await request(server).get('/v1/crops').set('Authorization','Bearer forged').expect(401);
+ });
+ await t.test('The Vercel browser prefix reaches the same authenticated API routes',async()=>{
+  await request(server).get('/agrocic-api/health').expect(200);
+  await request(server).get('/agrocic-api/me').expect(401);
+  const canonical=await auth(request(server).get('/v1/me')).expect(200);
+  await auth(request(server).get('/agrocic-api/me')).expect(200,canonical.body);
+  await auth(request(server).patch('/agrocic-api/me')).send({role:'admin'}).expect(400);
+  await request(server).get('/agrocic-api-other/me').expect(404);
  });
  await t.test('Maintenance blocks field operations without blocking profile bootstrap',async()=>{
   maintenance=true;
