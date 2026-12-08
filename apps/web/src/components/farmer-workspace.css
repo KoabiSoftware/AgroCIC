@@ -1,54 +1,43 @@
-/* Neutral canvas with green actions and highlights. */
-.farmer-workspace {
-  --dark: #080808;
-  --dark-card: #181818;
-  --dark-line: #383838;
-  --white: #f5f5f5;
-  --gray: #b0b0b0;
-  color-scheme: dark;
-  background: var(--dark);
-}
-.farmer-workspace .workspace-sidebar { background: #0e0e0e; }
-.farmer-workspace .workspace-topbar { background: #080808; }
+.farmer-workspace .workspace-sidebar { background: var(--app-bg); }
+.farmer-workspace .workspace-topbar { background: var(--app-bg); }
 .farmer-workspace .workspace-sidebar nav button,
-.farmer-workspace .workspace-sidebar nav > a { color: #b0b0b0; }
+.farmer-workspace .workspace-sidebar nav > a { color: var(--app-muted); }
 .farmer-workspace .workspace-sidebar nav button:hover,
-.farmer-workspace .workspace-sidebar nav > a:hover { background: #242424; }
-.farmer-workspace .workspace-sidebar nav .active { color: var(--brand-highlight); background: #009f0812; box-shadow: inset 3px 0 var(--brand-highlight); }
+.farmer-workspace .workspace-sidebar nav > a:hover { background: var(--app-raised); }
+.farmer-workspace .workspace-sidebar nav .active { color: var(--brand-highlight); background: var(--app-green-soft); box-shadow: inset 3px 0 var(--brand-highlight); }
 .farmer-workspace .workspace-sidebar nav [data-section="reports"]:not(.active) svg,
 .farmer-workspace .workspace-sidebar nav [data-section="tasks"]:not(.active) svg { color: var(--brand-action); }
 .farmer-workspace :is(.sidebar-title, .sidebar-user small, .breadcrumb, .sidebar-bottom > button,
   .page-heading .kicker, .empty-state, .card p.muted, .list-row small, .data-crop-content p,
   .notification-item p, .notification-item small, .profile-header p, .course-card p, .notice-small) { color: var(--gray); }
-.farmer-workspace .avatar { background: #262626; color: var(--brand-highlight); border: 1px solid #444; }
+.farmer-workspace .avatar { background: var(--app-raised); color: var(--brand-highlight); border: 1px solid var(--app-border); }
 .farmer-workspace :is(.crop-select, .icon-button, .list-row, .quick-action,
-  .modal, .file-input, .weather-box, .guidance-box, .review-card, .detail-photo) { background: #181818; border-color: #383838; }
-.farmer-workspace :is(.list-row:hover, .quick-action:hover, .icon-button:hover) { background: #252525; border-color: #666; }
-.farmer-workspace :is(.badge, .list-row > .list-icon, .tabs > button, .table-wrap th) { background: #272727; color: #ddd; border-color: #383838; }
-.farmer-workspace .badge-green { background: #009f0817; color: var(--brand-highlight); }
-.farmer-workspace .badge-orange { background: #ff7a0b1c; color: #ffac68; }
+  .modal, .file-input, .weather-box, .guidance-box, .review-card, .detail-photo) { background: var(--app-surface); border-color: var(--app-border); }
+.farmer-workspace :is(.list-row:hover, .quick-action:hover, .icon-button:hover) { background: var(--app-raised); border-color: var(--app-control-border); }
+.farmer-workspace :is(.badge, .list-row > .list-icon, .tabs > button, .table-wrap th) { background: var(--app-raised); color: var(--app-text); border-color: var(--app-border); }
+.farmer-workspace .badge-green { background: var(--app-green-soft); color: var(--brand-highlight); }
+.farmer-workspace .badge-orange { background: var(--app-orange-soft); color: var(--app-orange); }
 .farmer-workspace .badge-white { background: #fffffff0; color: #161616; }
-.farmer-workspace .tabs > button.active { background: var(--brand-highlight); color: #080808; border-color: var(--brand-highlight); }
-.farmer-workspace :is(.field input, .field textarea, .field select, .field option, .table-wrap select) { background: #101010; border-color: #444; color: #f5f5f5; }
-.farmer-workspace :is(.field, .check-label, .detail-notes, .lesson-content, .review-card p, .guidance-box p, .guidance-box li) { color: #dedede; }
+.farmer-workspace .tabs > button.active { background: var(--brand-highlight); color: var(--app-on-accent); border-color: var(--brand-highlight); }
+.farmer-workspace :is(.field input, .field textarea, .field select, .field option, .table-wrap select) { background: var(--app-surface); border-color: var(--app-border); color: var(--app-text); }
+.farmer-workspace :is(.field, .check-label, .detail-notes, .lesson-content, .review-card p, .guidance-box p, .guidance-box li) { color: var(--app-text); }
 .farmer-workspace :is(.field small, .modal-header p, .quick-action small, .weather-box p) { color: var(--gray); }
-.farmer-workspace .empty-state h3 { color: #f5f5f5; }
+.farmer-workspace .empty-state h3 { color: var(--app-text); }
 .farmer-workspace .empty-state > svg { color: var(--brand-highlight); }
 .farmer-workspace .crop-hero::after { background: linear-gradient(transparent, #000e); }
-.farmer-workspace .info-progress { background: #353535; }
-.farmer-workspace :is(.modal-divider, .notification-item) { border-color: #383838; }
-.farmer-workspace .modal-divider { background: #383838; }
+.farmer-workspace .info-progress { background: var(--app-raised); }
+.farmer-workspace :is(.modal-divider, .notification-item) { border-color: var(--app-border); }
+.farmer-workspace .modal-divider { background: var(--app-border); }
 .farmer-workspace .button-green,
 .farmer-workspace .modal-actions button[type="submit"] { background: var(--brand-action); color: white; border-color: transparent; }
 .farmer-workspace .button-green:hover,
 .farmer-workspace .modal-actions button[type="submit"]:hover { background: var(--brand-hover); }
-.farmer-workspace .button-outline { color: var(--brand-highlight); border-color: #737373; }
-.farmer-workspace .button-outline:hover { background: #272727; }
+.farmer-workspace .button-outline { color: var(--brand-highlight); border-color: var(--app-control-border); }
+.farmer-workspace .button-outline:hover { background: var(--app-raised); }
 .farmer-workspace .quick-action > svg { color: var(--brand-highlight); }
 .farmer-workspace .card-header > button { color: var(--brand-highlight); }
-.farmer-workspace .alert-info { background: #202020; border-color: #444; color: #ddd; }
-.farmer-workspace .alert-success { background: #102113; color: var(--brand-highlight); border-color: #2e5e35; }
-.farmer-mobile-navigation .farmer-menu-trigger { display: none; }
+.farmer-workspace .alert-info { background: var(--app-raised); border-color: var(--app-border); color: var(--app-text); }
+.farmer-workspace .alert-success { background: var(--app-green-soft); color: var(--brand-highlight); border-color: var(--app-green-border); }
 
 .setup-card .setup-sign-out {
   color: inherit;
@@ -129,15 +118,15 @@
   padding: clamp(6px, 1vw, 10px);
   border: 1px solid var(--dark-line);
   border-radius: 15px;
-  background: #202020;
+  background: var(--app-raised);
   min-width: 0;
 }
 .field-daily-action:hover { border-color: var(--brand-highlight); }
-.field-daily-visual { display: grid; place-items: center; width: 100%; aspect-ratio: 4 / 3; border-radius: 10px; overflow: hidden; background: #162a19; color: var(--brand-highlight); }
+.field-daily-visual { display: grid; place-items: center; width: 100%; aspect-ratio: 4 / 3; border-radius: 10px; overflow: hidden; background: var(--app-green-soft); color: var(--brand-highlight); }
 .field-daily-visual img { width: 100%; height: 100%; object-fit: cover; }
-.field-daily-label { align-content: center; flex: 1; padding: .4rem .35rem; min-height: 44px; border-radius: 8px; background: #263827; color: #f5fff4; font-size: .9rem; font-weight: 650; line-height: 1.3; }
-.field-daily-action[data-kind="incident"] .field-daily-label { background: #412b1c; color: #ffdcae; }
-.field-daily-action[data-kind="visit"] .field-daily-label { background: #303030; color: #efefef; }
+.field-daily-label { align-content: center; flex: 1; padding: .4rem .35rem; min-height: 44px; border-radius: 8px; background: var(--app-green-soft); color: var(--app-text); font-size: .9rem; font-weight: 650; line-height: 1.3; }
+.field-daily-action[data-kind="incident"] .field-daily-label { background: var(--app-orange-soft); color: var(--app-orange); }
+.field-daily-action[data-kind="visit"] .field-daily-label { background: var(--app-raised); color: var(--app-text); }
 .field-ficha dl { margin-block: 0 1rem; }
 .field-ficha dl div { display: grid; grid-template-columns: minmax(7rem, 40%) minmax(0,1fr); gap: .65rem; padding-block: .45rem; }
 .field-ficha dt { display: flex; align-items: center; gap: .4rem; color: var(--gray); }
@@ -147,21 +136,20 @@
 .field-history-link > :nth-child(2) { flex: 1; }
 .field-history-link strong, .field-history-link small { display: block; }
 .field-history-link small { color: var(--gray); margin-top: .2rem; }
-.field-history-link .list-icon { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; color: var(--brand-highlight); background: #162a19; }
-.farmer-workspace .field-camera { display: none; }
+.field-history-link .list-icon { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; color: var(--brand-highlight); background: var(--app-green-soft); }
 .field-discovery .farmer-section-title { margin: 0 0 .9rem; }
 .field-category-list { display: grid; gap: .65rem; }
 .farmer-workspace .field-category-list .field-category {
   display: grid; grid-template-columns: minmax(38px, auto) minmax(0,1fr) auto; align-items: center;
   gap: .7rem; width: 100%; min-height: 64px; text-align: left; padding: .65rem;
-  border: 1px solid var(--dark-line); border-radius: 13px; color: var(--white); background: #202020;
+  border: 1px solid var(--dark-line); border-radius: 13px; color: var(--white); background: var(--app-raised);
 }
 .farmer-workspace .field-category-list .field-category[aria-pressed="true"] { border-color: var(--brand-highlight); }
 .field-category strong, .field-category small { display: block; }
 .field-category strong { font-size: .97rem; }
 .field-category small { font-size: .85rem; color: var(--gray); margin-top: .2rem; }
-.field-guide-mark { display: inline-grid; place-items: center; width: 42px; height: 42px; border-radius: 11px; background: #162a19; color: var(--brand-highlight); }
-.field-guide-mark-incident { background: #412b1c; color: #ffd19b; }
+.field-guide-mark { display: inline-grid; place-items: center; width: 42px; height: 42px; border-radius: 11px; background: var(--app-green-soft); color: var(--brand-highlight); }
+.field-guide-mark-incident { background: var(--app-orange-soft); color: var(--app-orange); }
 .field-guide-groups { margin-top: 1rem; }
 .field-guide-group h3 { margin: 1rem 0 .55rem; padding-left: .65rem; border-left: 3px solid var(--brand-highlight); font-size: 1rem; }
 .farmer-workspace .field-guide-group .field-guide { margin-block: 0 .6rem; }
@@ -171,97 +159,82 @@
 .field-guide summary small { display: block; color: var(--gray); margin-top: .15rem; font-weight: 400; }
 .field-guide[open] summary > svg { transform: rotate(90deg); }
 
-@container (min-width: 520px) {
-  .field-daily-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-}
-@media (min-width: 1150px) {
+@media (min-width: 830px) {
   .field-home-grid { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); }
 }
-@media (max-width: 900px) {
-  .farmer-mobile-navigation:has(.field-camera) .workspace-body { padding-bottom: max(82px, calc(env(safe-area-inset-bottom) + 72px)); }
-  .farmer-workspace .field-camera {
-    display: grid; place-items: center; position: fixed; z-index: 6; right: clamp(12px, 4vw, 28px);
-    bottom: max(14px, calc(env(safe-area-inset-bottom) + 10px)); width: 50px; height: 50px;
-    padding: 0; border-radius: 15px; box-shadow: 0 4px 14px #0007;
-  }
+
+.workspace.farmer-app-layout { display: block; }
+.farmer-app-layout .workspace-main { max-width: 1180px; margin-inline: auto; }
+.farmer-app-layout .workspace-topbar {
+  position: relative; display: flex; justify-content: space-between; align-items: center;
+  margin-inline: clamp(10px, 2.4vw, 28px); padding: 8px clamp(8px, 1.4vw, 18px);
+  background: var(--app-surface); border: 1px solid var(--app-border); border-radius: 18px;
 }
+.farmer-app-layout .workspace-topbar > div { display: flex; align-items: center; gap: clamp(4px, 1vw, 10px); }
+.farmer-app-layout .workspace-topbar .brand { font-size: 1.24rem; gap: 6px; }
+.farmer-app-layout .workspace-topbar .brand-mark { width: 35px; height: 35px; }
+.farmer-app-layout .workspace-topbar .icon-button { min-width: 44px; min-height: 44px; }
+.farmer-points {
+  display: inline-flex; align-items: center; gap: 5px; min-height: 40px;
+  padding-inline: 9px; border-radius: 999px; background: var(--app-orange-soft);
+  color: var(--app-orange); font-size: .82rem; font-weight: 700; white-space: nowrap;
+}
+.workspace.farmer-app-layout .workspace-body {
+  padding: 17px clamp(12px, 3vw, 28px) calc(88px + env(safe-area-inset-bottom));
+}
+.workspace.farmer-app-layout:has(.field-camera) .workspace-body {
+  padding-bottom: calc(140px + env(safe-area-inset-bottom));
+}
+.farmer-navigation {
+  position: fixed; z-index: 12; left: 50%; transform: translateX(-50%);
+  bottom: max(10px, env(safe-area-inset-bottom)); width: min(calc(100% - 24px), 620px);
+  display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 4px; padding: 5px;
+  border: 1px solid var(--app-border); border-radius: 23px;
+  background: var(--app-surface); box-shadow: var(--app-shadow);
+}
+.farmer-navigation button {
+  display: grid; justify-items: center; align-content: center; gap: 2px;
+  border-radius: 15px; min-height: 57px; color: var(--app-muted);
+}
+.farmer-navigation button span { display: grid; place-items: center; width: 45px; height: 27px; border-radius: 999px; }
+.farmer-navigation button strong { font-size: .8rem; }
+.farmer-navigation button:hover { background: var(--app-raised); }
+.farmer-navigation button[aria-current="page"] { color: var(--app-accent); }
+.farmer-navigation button[aria-current="page"] span { background: var(--app-green-soft); }
+
+.farmer-parcels { display: flex; gap: 16px; overflow-x: auto; padding: 4px 4px 13px; margin-block: 4px .65rem; }
+.farmer-parcels button {
+  display: flex; flex-direction: column; align-items: center; gap: 7px; flex: 0 0 80px; min-width: 0; padding: 0;
+  color: var(--app-text); text-align: center; font-size: .85rem; font-weight: 600;
+}
+.farmer-parcels button > span:last-child { max-width: 80px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.farmer-parcels :is(.field-parcel-image, .farmer-add-parcel) {
+  width: 62px; height: 62px; padding: 3px; border-radius: 50%; border: 2px solid var(--app-border); background: var(--app-surface);
+}
+.farmer-parcels [aria-pressed="true"] .field-parcel-image { border-color: var(--app-accent); }
+.farmer-add-parcel { display: grid; place-items: center; color: var(--app-accent); }
+
+.farmer-workspace .field-camera { display: none; }
+.workspace.farmer-app-layout .field-camera {
+  display: grid; place-items: center; position: fixed; z-index: 11;
+  right: max(14px, calc((100vw - 1124px) / 2));
+  bottom: calc(max(10px, env(safe-area-inset-bottom)) + 78px);
+  width: 54px; height: 54px; padding: 0; border: 0; border-radius: 17px;
+  background: var(--app-orange); color: var(--app-on-accent); box-shadow: var(--app-shadow);
+}
+.report-camera-file { display: flex; gap: 8px; align-items: center; overflow-wrap: anywhere; color: var(--app-muted); }
+.farmer-profile-links { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(180px,100%),1fr)); gap: 10px; margin-block: 0 1rem; }
+.farmer-profile-links button.card { display: flex; align-items: center; gap: 9px; min-height: 52px; margin: 0; text-align: left; }
+.farmer-profile-links button svg { color: var(--app-accent); }
+.farmer-profile-links button svg:last-child { margin-inline-start: auto; }
+.farmer-agenda-links { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: .85rem; }
+.farmer-level { margin-block: 1rem; color: var(--app-muted); }
+.farmer-level strong { color: var(--app-accent); }
+.farmer-progression .farmer-profile-links { margin-top: 12px; }
+.farmer-offline-settings .form-actions { justify-content: flex-start; }
 @media (max-width: 480px) {
   .farmer-workspace .field-parcel-banner { grid-template-columns: 62px minmax(0, 1fr); }
   .field-photo-upload { grid-column: 1/-1; justify-content: center; }
-}
-
-@media (max-width: 900px) {
-  .workspace.farmer-mobile-navigation { grid-template-columns: minmax(0, 1fr); }
-  .workspace.farmer-mobile-navigation > .workspace-sidebar { display: none; }
-  .workspace.farmer-mobile-navigation .workspace-topbar {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto auto;
-    grid-template-areas: "menu section notifications account";
-    margin-inline: clamp(10px, 3vw, 24px);
-    padding: 6px 8px;
-  }
-  .farmer-mobile-navigation .workspace-topbar:has(.crop-select) {
-    grid-template-areas: "menu section notifications account" "crop crop crop crop";
-  }
-  .farmer-mobile-navigation .workspace-topbar > div { display: contents; }
-  .farmer-mobile-navigation .farmer-menu-trigger { grid-area: menu; display: grid; place-items: center; }
-  .farmer-mobile-navigation .workspace-topbar .breadcrumb { grid-area: section; display: block; font-size: .875rem; line-height: 1.3; }
-  .farmer-mobile-navigation [data-workspace-notifications] { grid-area: notifications; }
-  .farmer-mobile-navigation :is(.farmer-menu-trigger, [data-workspace-notifications], .account-trigger, .farmer-menu header button) { min-width: 44px; min-height: 44px; }
-  .farmer-mobile-navigation .global-account { grid-area: account; }
-  .farmer-mobile-navigation .account-trigger { justify-content: center; padding: 4px; }
-  .farmer-mobile-navigation .account-trigger > span:nth-child(2) {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-  .farmer-mobile-navigation .account-trigger > svg { display: none; }
-  .farmer-mobile-navigation .workspace-topbar .crop-select {
-    grid-area: crop;
-    min-height: 44px;
-    width: 100%;
-    max-width: none;
-    font-size: 1rem;
-  }
-  .workspace.farmer-mobile-navigation .workspace-body {
-    padding: 20px clamp(12px, 4vw, 28px) max(24px, env(safe-area-inset-bottom));
-  }
-  html:has(.farmer-menu[open]) { overflow: hidden; }
-  .farmer-menu {
-    position: fixed;
-    inset: 0 auto 0 0;
-    padding: 0;
-    margin: 0;
-    width: min(20rem, calc(100vw - 3rem));
-    max-width: none;
-    height: 100dvh;
-    max-height: none;
-    border: 0;
-    border-right: 1px solid var(--dark-line);
-    background: #151515;
-    color: #f5f5f5;
-    overscroll-behavior: contain;
-  }
-  .farmer-menu::backdrop { background: rgb(0 0 0 / 65%); }
-  .farmer-menu-content { padding: max(16px, env(safe-area-inset-top)) 12px max(16px, env(safe-area-inset-bottom)); }
-  .farmer-menu header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 4px 12px; }
-  .farmer-menu header .brand { font-size: 22px; gap: 8px; }
-  .farmer-menu header .brand-mark { width: 35px; height: 35px; }
-  .farmer-menu nav { display: grid; gap: 4px; }
-  .farmer-menu nav button {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    min-height: 48px;
-    padding: 10px 14px;
-    border-radius: 10px;
-    text-align: left;
-    font-size: 1rem;
-  }
-  .farmer-menu nav button svg { width: 20px; height: 20px; flex: none; }
-  .workspace.farmer-mobile-navigation .farmer-menu .sidebar-label { display: inline; }
-  .farmer-menu nav .active { color: var(--brand-highlight); background: #142416; box-shadow: inset 3px 0 var(--brand-highlight); }
-  .farmer-menu nav button:focus-visible { outline: 2px solid var(--brand-highlight); outline-offset: -2px; }
+  .farmer-app-layout .workspace-topbar .brand { font-size: 1.1rem; }
+  .farmer-app-layout .workspace-topbar .brand-mark { width: 29px; height: 29px; }
 }

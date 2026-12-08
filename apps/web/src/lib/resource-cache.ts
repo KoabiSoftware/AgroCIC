@@ -1,6 +1,7 @@
 import type { SessionScope } from "./session-scope";
 import type { ApiClient } from "./api";
 import { ApiRequestError } from "./scoped-request";
+import { offlineDownload, offlineFieldPath } from "./farmer-offline";
 
 type Entry={data?:unknown; readAt:number; pending?:Promise<unknown>};
 const scopes=new WeakMap<SessionScope,Map<string,Entry>>();
@@ -26,7 +27,16 @@ export function loadResource<T>(scope:SessionScope,client:Pick<ApiClient,"api">,
   entries.delete(key);
   entries.set(key,entry);
   if(entries.size>160)entries.delete(entries.keys().next().value!);
-  const pending=client.api<T>(path,{signal:AbortSignal.timeout(20_000)}).then(data=>{
+  const read=async()=>{
+    if(typeof navigator!=="undefined"&&!navigator.onLine&&scope.userId&&key.startsWith("farmer:")&&offlineFieldPath(path)){
+      if(scope.isCurrent()&&entry.data!==undefined)return entry.data as T;
+      const downloaded=await offlineDownload<T>(scope.userId,path).catch(()=>undefined);
+      if(scope.isCurrent()&&downloaded!==undefined)return downloaded;
+      throw new Error("Conéctate para consultar esta información.");
+    }
+    return client.api<T>(path,{signal:AbortSignal.timeout(20_000)});
+  };
+  const pending=read().then(data=>{
     if(scope.isCurrent()&&entries.get(key)===entry){entry.data=data;entry.readAt=Date.now();}
     return data;
   }).catch(error=>{

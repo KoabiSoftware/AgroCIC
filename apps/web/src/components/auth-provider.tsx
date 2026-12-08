@@ -14,6 +14,7 @@ import { configured, supabase } from "@/lib/supabase";
 import { createApiClient, ApiClient } from "@/lib/api";
 import { sessionBoundary, SessionScope } from "@/lib/session-scope";
 import type { Profile } from "@/lib/types";
+import { offlineDownload } from "@/lib/farmer-offline";
 
 type Context = {
   session: Session | null;
@@ -50,7 +51,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const refreshProfile = useCallback(async () => {
     if (!scope.userId || !scope.isCurrent()) return;
     try {
-      const value = await client.api<Profile>("/me");
+      const offline = !navigator.onLine ? await offlineDownload<Profile>(scope.userId,"/me").catch(()=>undefined) : undefined;
+      const value = offline?.role === "farmer" && offline.id === scope.userId ? offline : await client.api<Profile>("/me");
       if (mounted.current && scope.isCurrent() && value.id === scope.userId) {
         setProfile(value);
         setError("");
@@ -108,7 +110,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    if (scope.userId) void refreshProfile();
+    if (!scope.userId)return;
+    const reload=()=>{void refreshProfile();};
+    reload();
+    window.addEventListener("online",reload);
+    return ()=>window.removeEventListener("online",reload);
   }, [scope, refreshProfile]);
 
   const signOut = useCallback(async () => {

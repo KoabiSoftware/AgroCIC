@@ -30,10 +30,11 @@ import {
   Sprout,
   History,
   Trash2,
-  Menu,
-  X,
+  House,
+  UserRound,
 } from "lucide-react";
 import { Brand } from "./brand";
+import { AppearanceButton } from "./appearance";
 import { FarmerLibrary, ParcelServices } from "./parcel-services";
 import { useAuth, useApi } from "./auth-provider";
 import { SetupNotice } from "./auth-form";
@@ -44,6 +45,7 @@ import { AccountPlans, ParcelLimitNotice, type ParcelLimitCode } from "./account
 import { ParcelLocation } from "./parcel-location";
 import { ApiRequestError } from "@/lib/scoped-request";
 import { createUuid } from "@/lib/uuid";
+import { listPendingRecords, prepareOfflineShell, removePendingRecord, saveOfflineDownload, savePendingRecord, sendFieldRecord, type PendingFieldRecord } from "@/lib/farmer-offline";
 import { supabase } from "@/lib/supabase";
 import { Crop, CropType, Row, cropImage, date, label } from "@/lib/types";
 import {
@@ -72,7 +74,13 @@ export const fieldSections = [
   { id: "progress", title: "Progreso", icon: ChartNoAxesCombined },
   { id: "learning", title: "Aprender", icon: GraduationCap },
 ];
-type ModalState = { type: string; row?: Row; kind?: string; recordId?: string; photoIds?: string[] };
+const farmerDestinations = [
+  { id: "home", title: "Inicio", icon: House, views: ["home", "reports", "notifications"] },
+  { id: "tasks", title: "Aplicar", icon: CalendarDays, views: ["tasks"] },
+  { id: "progress", title: "Progreso", icon: ChartNoAxesCombined, views: ["progress", "history"] },
+  { id: "profile", title: "Perfil", icon: UserRound, views: ["profile", "crops", "learning"] },
+];
+type ModalState = { type: string; row?: Row; kind?: string; recordId?: string; photoIds?: string[]; cameraPhoto?: File };
 type WorkspaceProps = { initialSection?:string;accountPage?:boolean; embedded?: { view:string; onViewChange:(view:string)=>void; module:"field"|"manage" } };
 
 export default function Workspace(props: WorkspaceProps) {
@@ -80,19 +88,13 @@ export default function Workspace(props: WorkspaceProps) {
   return <WorkspaceSession key={scope.epoch} {...props} />;
 }
 function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProps) {
-  const { api, post, patch, upload, exportCsv } = useApi();
+  const client = useApi();
+  const { api, post, patch, upload, exportCsv } = client;
   const auth = useAuth(),
     router = useRouter();
   const sidebar=useSidebar();
-  const farmerMenu = useRef<HTMLDialogElement>(null);
-  const [farmerMenuOpen,setFarmerMenuOpen] = useState(false);
-  useEffect(()=>{
-    const mobile = window.matchMedia("(max-width: 900px)");
-    const closeOnDesktop = () => { if (!mobile.matches) farmerMenu.current?.close(); };
-    mobile.addEventListener("change",closeOnDesktop);
-    return () => mobile.removeEventListener("change",closeOnDesktop);
-  },[]);
-  const [localView, setLocalView] = useState(fieldSections.some(item=>item.id===initialSection)?initialSection!:"home"),
+  const cameraInput = useRef<HTMLInputElement>(null);
+  const [localView, setLocalView] = useState(initialSection === "profile" || fieldSections.some(item=>item.id===initialSection)?initialSection!:"home"),
     [revision, setRevision] = useState(0),
     [selectedId, setSelectedId] = useState(""),
     [modal, setModal] = useState<ModalState | null>(null),
@@ -110,6 +112,49 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
   const selected = crops.data?.find((c) => c.id === selectedId)??crops.data?.[0];
   const warm=useResourceWarmup();
   const activeCropId=selected?.id;
+  const [pendingRecords,setPendingRecords]=useState<PendingFieldRecord[]>([]);
+  const [syncing,setSyncing]=useState(false);
+  const [syncError,setSyncError]=useState("");
+  const syncLock=useRef(false);
+  const scope=auth.scope;
+  const farmerAccount=auth.profile?.role==="farmer";
+  const refreshPending=useCallback(async()=>{
+    if(!farmerAccount||!scope.userId||!scope.isCurrent())return [];
+    const records=(await listPendingRecords(scope.userId)).sort((a,b)=>a.createdAt-b.createdAt);
+    if(scope.isCurrent())setPendingRecords(records);
+    return records;
+  },[farmerAccount,scope]);
+  const syncField=useCallback(async()=>{
+    if(!farmerAccount||!scope.isCurrent()||syncLock.current)return;
+    syncLock.current=true;
+    setSyncing(true);
+    setSyncError("");
+    try {
+      const records=await refreshPending();
+      if(!navigator.onLine)return;
+      let sent=0;
+      for(const record of records){
+        if(!scope.isCurrent())return;
+        await sendFieldRecord(client,record);
+        await removePendingRecord(record);
+        sent++;
+      }
+      if(sent&&scope.isCurrent())setRevision(value=>value+1);
+    } catch(error) {
+      if(scope.isCurrent())setSyncError(error instanceof Error?error.message:"No se pudieron sincronizar los registros.");
+    } finally {
+      await refreshPending().catch(()=>{});
+      syncLock.current=false;
+      if(scope.isCurrent())setSyncing(false);
+    }
+  },[client,farmerAccount,refreshPending,scope]);
+  useEffect(()=>{
+    if(!farmerAccount)return;
+    const update=()=>{void syncField();};
+    update();
+    window.addEventListener("online",update);
+    return ()=>window.removeEventListener("online",update);
+  },[farmerAccount,syncField]);
   const [olderReports,setOlderReports]=useState<{cropId:string;rows:Row[];exhausted:boolean}>();
   const [loadingOlder,setLoadingOlder]=useState(false);
   useEffect(()=>{
@@ -147,7 +192,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
     selected ? `/crops/${selected.id}/plan-versions` : null, revision,
   );
   const progress = useResource<Row>(
-    auth.session && auth.profile && ["progress","learning"].includes(view) ? "/progress" : null,
+    auth.session && auth.profile && (auth.profile.role === "farmer" || ["progress","learning"].includes(view)) ? "/progress" : null,
     revision,
   );
   const learningRevision = useLearningRevision(!!auth.session && !!auth.profile && view === "learning" && modal?.type !== "course");
@@ -163,9 +208,9 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
   const reload = () => setRevision((v) => v + 1);
   const closeModal = useCallback(() => setModal(null), []);
   const closeParcelLimit = useCallback(() => setParcelLimit(null), []);
-  const open = (type: string, row?: Row, kind?: string) => {
+  const open = (type: string, row?: Row, kind?: string, cameraPhoto?: File) => {
     setFailure("");
-    setModal({ type, row, kind, recordId: ['activity','report','plan'].includes(type) ? createUuid() : undefined,
+    setModal({ type, row, kind, cameraPhoto, recordId: ['activity','report','plan'].includes(type) ? createUuid() : undefined,
       photoIds: type === 'report' ? Array.from({length:3}, createUuid) : undefined });
   };
   useEffect(() => {
@@ -323,14 +368,14 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
   }
   async function submitReport(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!selected || !modal?.recordId) return;
+    if (!selected || !modal?.recordId || !scope.userId) return;
     const d = new FormData(e.currentTarget);
     const observedAt=new Date(`${d.get("observed_at")}-05:00`);
     if (!Number.isFinite(observedAt.getTime()) || observedAt.getTime()>Date.now()+300000) {
       setFailure("Indica la fecha y hora en que observaste la parcela.");
       return;
     }
-    const files = (d.getAll("photo") as File[]).filter(file => file.size);
+    const files = [modal.cameraPhoto, ...d.getAll("photo") as File[]].filter((file): file is File => !!file?.size);
     if (files.length > 3 || files.some(file => file.size > 10 * 1024 * 1024)) {
       setFailure("Puedes adjuntar hasta tres fotos de 10 MB cada una.");
       return;
@@ -351,8 +396,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
       details.parent_report_id = modal.row.parent_report_id;
       details.location_match = d.get("location_match") || "unknown";
     }
-    await action(async () => {
-      await post(`/crops/${selected.id}/reports`, {
+    const record:PendingFieldRecord={id:modal.recordId,userId:scope.userId,cropId:selected.id,collection:"reports",createdAt:Date.now(),body:{
         id: modal.recordId,
         kind,
         title: String(d.get("title")).trim(),
@@ -361,13 +405,8 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
         observed_at: observedAt.toISOString(),
         details,
         photo_paths: [],
-      });
-      await Promise.all(files.map((file,i) => {
-        const body = new FormData();
-        body.append("file",file);
-        return api(`/reports/${modal.recordId}/photos/${modal.photoIds![i]}`,{method:"POST",body});
-      }));
-    }, "Observación guardada en el historial del cultivo.");
+      },photos:files.map((file,index)=>({file,id:modal.photoIds![index]}))};
+    await saveField(record,"Observación guardada en el historial del cultivo.");
   }
   async function submitTask(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -386,14 +425,12 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
   }
   async function submitActivity(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!selected) return;
+    if (!selected || !modal?.recordId || !scope.userId) return;
     const d = new FormData(e.currentTarget);
-    await action(
-      () =>
-        post(`/crops/${selected.id}/activities`, {
-          id: modal?.recordId,
+    const record:PendingFieldRecord={id:modal.recordId,userId:scope.userId,cropId:selected.id,collection:"activities",createdAt:Date.now(),body:{
+          id: modal.recordId,
           ...(modal?.row?.id ? { task_id: modal.row.id } : {}),
-          title: d.get("title"),
+          title: String(d.get("title")),
           category: modal?.row?.category ?? d.get("category"),
           status: d.get("status"),
           performed_at: new Date(`${d.get("performed_at")}T00:00:00`).toISOString(),
@@ -411,9 +448,36 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
             ...(d.get('hectares_treated') ? {hectares_treated:Number(d.get('hectares_treated'))} : {}),
             ...(String(d.get("expense") ?? "").length ? { expense: Number(d.get("expense")), currency: "PEN" } : {}),
           },
-        }),
-      "Labor registrada. La agenda refleja lo que realizaste.",
-    );
+        }};
+    await saveField(record,"Labor registrada. La agenda refleja lo que realizaste.");
+  }
+
+  async function saveField(record:PendingFieldRecord, message:string) {
+    let savedOffline=false;
+    await action(async()=>{
+      if(farmerAccount&&!navigator.onLine){
+        await savePendingRecord(record);
+        await refreshPending();
+        savedOffline=true;
+      } else await sendFieldRecord(client,record);
+    },()=>savedOffline ? "Guardado en este dispositivo. Se enviará al recuperar la conexión." : message);
+  }
+
+  async function downloadFieldData() {
+    if(!selected||!scope.userId||!auth.profile)return;
+    const userId=scope.userId;
+    const cropPath=`/crops/${selected.id}`;
+    const paths=["/crops?scope=own","/catalog/crop-types","/progress","/library?q=",...[
+      "summary","agenda","plans","plan-versions","reports","activities",
+    ].map(section=>`${cropPath}/${section}`)];
+    let canReopen=false;
+    await action(async()=>{
+      if(!navigator.onLine)throw new Error("Conéctate para descargar los datos de tu parcela.");
+      const data=await Promise.all(paths.map(path=>api(path)));
+      if(!scope.isCurrent())return;
+      await Promise.all([saveOfflineDownload(userId,"/me",auth.profile),...paths.map((path,index)=>saveOfflineDownload(userId,path,data[index]))]);
+      canReopen=await prepareOfflineShell().catch(()=>false);
+    },()=>canReopen?"Datos guardados para consultar sin conexión.":"Datos guardados. Mantén esta pestaña abierta para consultarlos sin conexión.",false);
   }
   async function submitPlan(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -460,10 +524,6 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
         onPointerEnter={()=>warmField(item.id)}
         onFocus={()=>warmField(item.id)}
         onClick={() => {
-          if (farmerMenu.current?.open) {
-            farmerMenu.current.close();
-            window.scrollTo(0,0);
-          }
           if(accountPage){router.push(`/app?section=${item.id}`);return;}
           setView(item.id);
           setNotice("");
@@ -476,8 +536,15 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
       </button>
     ));
   const farmerNavigation = auth.profile.role === "farmer";
-  const showFarmerMenu = !embedded && farmerNavigation;
+  const useFarmerBar = !embedded && farmerNavigation;
   const sectionTitle = fieldSections.find((item) => item.id === view)?.title || "Notificaciones";
+  function goToFarmerView(section: string) {
+    if(accountPage && section !== "profile") { router.push(`/app?section=${section}`); return; }
+    setView(section);
+    setNotice("");
+    setFailure("");
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }
   function warmField(section:string) {
     if(section==="learning")warm(["/learning/courses","/progress"]);
     if(section==="progress")warm(["/progress"]);
@@ -489,33 +556,20 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
   }
   const content = (
     <>
-      {!embedded && <aside className="workspace-sidebar">
+      {!embedded && !useFarmerBar && <aside className="workspace-sidebar">
         <SidebarHeader open={sidebar.open} toggle={sidebar.toggle} />
-        {showFarmerMenu
-          ? <nav aria-label="Módulos del agricultor">{sections}</nav>
-          : <WorkspaceModules active="field" field={sections} compact={!sidebar.open} onExpand={sidebar.expand}/>}
+        <WorkspaceModules active="field" field={sections} compact={!sidebar.open} onExpand={sidebar.expand}/>
       </aside>}
       <main className="workspace-main">
         <header className="workspace-topbar">
           <div>
-            {showFarmerMenu && <button
-              type="button"
-              className="icon-button farmer-menu-trigger"
-              aria-label="Abrir menú de módulos"
-              aria-haspopup="dialog"
-              aria-controls="farmer-mobile-menu"
-              aria-expanded={farmerMenuOpen}
-              onClick={()=>{
-                farmerMenu.current?.showModal();
-                setFarmerMenuOpen(true);
-              }}
-            ><Menu size={20} aria-hidden="true"/></button>}
-            <span className="breadcrumb">
+            {useFarmerBar ? <Brand dark linked={false} /> : <span className="breadcrumb">
               {accountPage ? "Mi cuenta" : farmerNavigation ? sectionTitle : `Mi campo / ${sectionTitle}`}
-            </span>
+            </span>}
           </div>
           <div>
-            {!accountPage && <>
+            {useFarmerBar && progress.data && <button type="button" className="farmer-points" onClick={()=>goToFarmerView("progress")} aria-label={`Ver progreso, ${progress.data.points ?? 0} puntos`}><Leaf size={17} /> {progress.data.points ?? 0} pts</button>}
+            {!accountPage && !useFarmerBar &&
             <select
               aria-label="Cambiar cultivo activo"
               className="crop-select"
@@ -530,20 +584,21 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
                   {c.crop_type?.name || "Cultivo"} · {c.name}
                 </option>
               ))}
-            </select>
+            </select>}
+            <AppearanceButton />
+            {(!accountPage || useFarmerBar) &&
             <button
               className="icon-button"
               data-workspace-notifications
               aria-label="Ver notificaciones"
-              onClick={() => setView("notifications")}
+              onClick={() => useFarmerBar ? goToFarmerView("notifications") : setView("notifications")}
             >
               <Bell size={18} />
               {notifications.data?.some((n) => !n.read_at) && (
                 <span className="notification-dot" />
               )}
-            </button>
-            </>}
-            <AccountMenu logout={logout} from={embedded?.module??"field"}/>
+            </button>}
+            {!useFarmerBar && <AccountMenu logout={logout} from={embedded?.module??"field"}/>}
           </div>
         </header>
         <div className="workspace-body">
@@ -565,6 +620,10 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
           {crops.error && crops.error !== auth.error && (
             <ErrorNotice message={crops.error} onRetry={reload} />
           )}
+          {useFarmerBar && pendingRecords.length>0 && <div className="alert alert-info" role="status">
+            <span>{pendingRecords.length===1?"Un registro pendiente de sincronizar":`${pendingRecords.length} registros pendientes de sincronizar`}</span>
+            <button type="button" className="button button-outline" disabled={syncing} onClick={()=>void syncField()}>{syncing?"Sincronizando…":"Sincronizar"}</button>
+          </div>}
           {(fullTasks.error || fullReports.error || fullActivities.error) && (
             <ErrorNotice
               message={
@@ -579,7 +638,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
                 <div>
                   <h1>{auth.profile.full_name?.trim() ? `Hola, ${auth.profile.full_name.trim()}.` : "Tu campo"}</h1>
                 </div>
-                {selected && <button
+                {selected && !useFarmerBar && <button
                   className="button button-green"
                   onClick={() => open("crop")}
                 >
@@ -605,6 +664,12 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
                 </div>
               ) : (
                 <>
+                  {useFarmerBar && <section className="farmer-parcels" aria-label="Mis parcelas">
+                    {crops.data?.map(crop=><button key={crop.id} type="button" aria-pressed={crop.id===selected.id} onClick={()=>setSelectedId(crop.id)}>
+                      <CropCover crop={crop}/><span>{crop.name}</span>
+                    </button>)}
+                    <button type="button" onClick={()=>open("crop")}><span className="farmer-add-parcel"><Plus size={23} /></span><span>Agregar</span></button>
+                  </section>}
                   {summary.error && (
                     <ErrorNotice message={summary.error} onRetry={reload} />
                   )}
@@ -729,10 +794,21 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
                       </button>
                     </div>
                   </div>
-                  <ParcelServices key={`services:${selected.id}`} cropId={selected.id} professional={embedded != null} onOpenPlan={() => setView("tasks")} />
-                  <button type="button" className="button button-green field-camera" aria-label="Reportar con foto" title="Reportar con foto" onClick={()=>open("report",undefined,"incident")}>
-                    <Camera size={23} aria-hidden="true"/>
-                  </button>
+                  {useFarmerBar ? <details className="card field-plan-summary">
+                    <summary>Servicios de la parcela</summary>
+                    <div className="farmer-profile-links">
+                      <button type="button" className="card" onClick={()=>open("parcel-service",undefined,"calculations")}><Leaf size={20}/> Plan de abonamiento</button>
+                      <button type="button" className="card" onClick={()=>open("parcel-service",undefined,"soil")}><Sprout size={20}/> Análisis de suelo</button>
+                      <button type="button" className="card" onClick={()=>open("parcel-service",undefined,"messages")}><FileText size={20}/> Soporte de la parcela</button>
+                      <button type="button" className="card" onClick={()=>open("activity")}><Plus size={20}/> Registrar labor</button>
+                    </div>
+                  </details> : <ParcelServices key={`services:${selected.id}`} cropId={selected.id} professional={embedded != null} onOpenPlan={() => setView("tasks")} />}
+                  <button type="button" className="button field-camera" aria-label="Reportar con foto" title="Reportar con foto" onClick={()=>cameraInput.current?.click()}><Camera size={24} aria-hidden="true"/></button>
+                  <input hidden ref={cameraInput} type="file" accept="image/*" capture="environment" onChange={event=>{
+                    const photo=event.currentTarget.files?.[0];
+                    event.currentTarget.value="";
+                    if(photo)open("report",undefined,"incident",photo);
+                  }}/>
                 </>
               )}
             </>
@@ -900,7 +976,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
             <>
               <Heading
                 title="Aplicar"
-                subtitle={cropLabel}
+                subtitle={useFarmerBar ? "Consulta tu plan y las labores previstas para tu parcela." : cropLabel}
                 action={selected && plans.data &&
                   <button
                     className="button button-green"
@@ -939,6 +1015,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
                           Registrar labor <Plus size={14} />
                         </button>
                       </div>
+                      {useFarmerBar && <div className="farmer-agenda-links"><strong>Agenda</strong><button type="button" className="button button-outline" onClick={()=>goToFarmerView("history")}>Realizado</button></div>}
                       <button className="button button-outline" type="button" onClick={() => open('field-assistant')}>Consultar mi agenda</button>
                       {!fullTasks.loading && fullTasks.data && !pending.some(task=>task.due_at && limaDay(task.due_at)===limaDay() && !task.blocked_reason) && <p>Hoy no tienes labores disponibles.</p>}
                       {fullTasks.data?.missing?.map((message:string)=><p key={message}>{message}</p>)}
@@ -1104,15 +1181,24 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
           {view === "progress" && (
             <>
               <Heading
-                title="Cada paso cuenta."
+                title="Tu progreso"
                 subtitle="Reconocimientos por conocer y registrar tu campo."
               />
+              {useFarmerBar && selected && <section className="card farmer-progression">
+                <h2>Actividad reciente</h2>
+                <div className="farmer-profile-links">
+                  <button type="button" className="card" onClick={()=>goToFarmerView("reports")}><ClipboardList size={20}/> Reportes recientes <strong>{summary.data?.reports?.length ?? "—"}</strong></button>
+                  <button type="button" className="card" onClick={()=>goToFarmerView("history")}><History size={20}/> Labores recientes <strong>{summary.data?.activities?.length ?? "—"}</strong></button>
+                  <button type="button" className="card" onClick={()=>open("parcel-service",undefined,"production")}><ChartNoAxesCombined size={20}/> Producción y gastos</button>
+                </div>
+              </section>}
               {progress.error && <ErrorNotice message={progress.error} />}
               {progress.loading ? (
                 <Loading />
               ) : (
                 progress.data && (
                   <>
+                    {progress.data.level && <p className="farmer-level"><strong>{progress.data.level.label}</strong>{progress.data.next_level && ` · ${Math.max(0,progress.data.next_level.minimum_points-progress.data.points)} puntos para ${progress.data.next_level.label}`}</p>}
                     <div className="stats">
                       <div className="stat">
                         <span>Puntos de aprendizaje</span>
@@ -1170,6 +1256,11 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
                         sin alcanzar un nivel.
                       </p>
                     </div>
+                    <div className="card">
+                      <h2>Logros obtenidos</h2>
+                      {progress.data.badges?.length ? <ul className="list-stack">{progress.data.badges.map((badge:Row)=><li className="list-row" key={badge.id}><CheckCircle2 size={20}/><strong>{badge.title}</strong></li>)}</ul> : <p>Tus reconocimientos aparecerán cuando completes tus desafíos.</p>}
+                      <button type="button" className="button button-outline" onClick={()=>useFarmerBar?goToFarmerView("learning"):setView("learning")}><GraduationCap size={17}/> Ver capacitaciones</button>
+                    </div>
                   </>
                 )
               )}
@@ -1218,7 +1309,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
           {view === "profile" && (
             <div className="account-page-content">
               <Heading
-                title="Mi cuenta"
+                title={useFarmerBar ? "Tu perfil" : "Mi cuenta"}
                 subtitle="Tus datos, tus preferencias y tu espacio."
                 eyebrow="AGROCIC"
                 action={<div className="profile-actions">
@@ -1226,6 +1317,14 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
                   <button type="button" className="button button-danger" onClick={()=>open("delete-account")}><Trash2 size={17}/> Eliminar mi cuenta</button>
                 </div>}
               />
+              {useFarmerBar && <div className="farmer-profile-links" aria-label="Accesos de perfil">
+                {[
+                  {id:"crops",label:"Mis parcelas",icon:Sprout},
+                  {id:"learning",label:"Capacitaciones",icon:GraduationCap},
+                  {id:"history",label:"Historial de labores",icon:History},
+                  {id:"reports",label:"Historial de reportes",icon:ClipboardList},
+                ].map(item=><button type="button" className="card" key={item.id} onClick={()=>goToFarmerView(item.id)}><item.icon size={20}/>{item.label}<ChevronRight size={17}/></button>)}
+              </div>}
               <div className="account-form-grid">
                 <section className="card account-personal">
                   <div className="profile-header">
@@ -1288,7 +1387,17 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
                       <div><dt>Última labor</dt><dd>{lastActivity ? date(lastActivity.performed_at) : "Sin labores registradas"}</dd></div>
                       <div><dt>Último registro</dt><dd>{daysSinceRecord === null ? "Sin registros" : daysSinceRecord === 0 ? "Hoy" : daysSinceRecord === 1 ? "Hace 1 día" : `Hace ${daysSinceRecord} días`}</dd></div>
                     </dl>
-                    <div className="form-actions"><a href="/app?section=tasks">Aplicar</a><a href="/app?section=learning">Capacitaciones</a><a href="/app?section=home#biblioteca">Biblioteca</a><a href="/app?section=home#servicios">Soporte</a></div>
+                    {useFarmerBar?<div className="form-actions"><button type="button" className="button button-outline" onClick={()=>open("parcel-service",undefined,"messages")}>Soporte de la parcela</button><button type="button" className="button button-outline" onClick={()=>{goToFarmerView("home");requestAnimationFrame(()=>document.getElementById("biblioteca")?.scrollIntoView());}}>Biblioteca</button></div>:<div className="form-actions"><a href="/app?section=tasks">Aplicar</a><a href="/app?section=learning">Capacitaciones</a></div>}
+                  </section>}
+                  {useFarmerBar && <section className="card farmer-offline-settings">
+                    <h2>Sin conexión</h2>
+                    <p>Guarda los datos de tu parcela en este dispositivo. Las observaciones y labores se envían cuando recuperas la conexión.</p>
+                    <div className="form-actions">
+                      <button type="button" className="button button-outline" disabled={busy||!selected} onClick={()=>void downloadFieldData()}><Download size={17}/> Guardar datos de la parcela</button>
+                      {pendingRecords.length>0&&<button type="button" className="button button-outline" disabled={syncing} onClick={()=>void syncField()}><RefreshCw size={17}/> Sincronizar pendientes</button>}
+                    </div>
+                    {syncError&&<ErrorNotice message={syncError}/>}
+                    {pendingRecords.length>0&&<ul className="list-stack">{pendingRecords.map(record=><li key={record.id} className="list-row"><span className="list-copy">{record.body.title}</span><strong>Pendiente</strong></li>)}</ul>}
                   </section>}
                   <section className="card">
                     <div className="card-header">
@@ -1457,19 +1566,12 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
           )}
         </div>
       </main>
-      {showFarmerMenu && <dialog
-        id="farmer-mobile-menu"
-        className="farmer-menu"
-        ref={farmerMenu}
-        aria-label="Menú del agricultor"
-        onClose={()=>setFarmerMenuOpen(false)}
-        onClick={event=>{if (event.target===event.currentTarget) farmerMenu.current?.close();}}
-      >
-        <div className="farmer-menu-content">
-          <header><Brand dark linked={false}/><button type="button" className="icon-button" autoFocus aria-label="Cerrar menú" onClick={()=>farmerMenu.current?.close()}><X size={20} aria-hidden="true"/></button></header>
-          <nav aria-label="Módulos del agricultor">{sections}</nav>
-        </div>
-      </dialog>}
+      {useFarmerBar && <nav className="farmer-navigation" aria-label="Módulos del agricultor">
+        {farmerDestinations.map(item=><button type="button" key={item.id} aria-current={item.views.includes(view)?"page":undefined}
+          onFocus={()=>warmField(item.id)} onPointerEnter={()=>warmField(item.id)} onClick={()=>goToFarmerView(item.id)}>
+          <span><item.icon size={21} aria-hidden="true"/></span><strong>{item.title}</strong>
+        </button>)}
+      </nav>}
       {modal && (
         <Modal
           title={modalTitle(modal)}
@@ -1571,7 +1673,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
             </form>
           )}
           {modal.type === "report" && (
-            <FarmerReportForm key={modal.recordId} kind={modal.kind} entryTitle={modal.row?.title} followup={!!modal.row?.parent_report_id} busy={busy} onClose={closeModal} onSubmit={submitReport} />
+            <FarmerReportForm key={modal.recordId} kind={modal.kind} entryTitle={modal.row?.title} cameraPhoto={modal.cameraPhoto} followup={!!modal.row?.parent_report_id} busy={busy} onClose={closeModal} onSubmit={submitReport} />
           )}
           {modal.type === "task" && (
             <form className="form-stack" onSubmit={submitTask}>
@@ -1875,13 +1977,16 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
               open('activity', {...draft, draft_status:draft.status});
             }} />
           )}
+          {modal.type === 'parcel-service' && selected && (
+            <ParcelServices cropId={selected.id} professional={false} initialTab={modal.kind as "calculations"|"soil"|"messages"|"production"} onOpenPlan={()=>open("plan",editablePlan)} />
+          )}
         </Modal>
       )}
       {parcelLimit && <ParcelLimitNotice code={parcelLimit} plan={auth.profile.modality === "premium" ? "premium" : "free"} onClose={closeParcelLimit} />}
     </>
   );
   return (
-    <div className={embedded ? "workspace-main farmer-workspace" : `workspace farmer-workspace ${sidebar.className}${showFarmerMenu ? " farmer-mobile-navigation" : ""}`}>
+    <div className={embedded ? "workspace-main farmer-workspace" : `workspace farmer-workspace ${useFarmerBar ? "farmer-app-layout" : sidebar.className}`}>
       {content}
     </div>
   );
@@ -1927,6 +2032,7 @@ function modalTitle(m: ModalState) {
       {
         crop: m.row ? "Datos del cultivo" : "Agrega un cultivo",
         "field-assistant": "Consulta de campo",
+        "parcel-service": ({calculations:"Plan de abonamiento",soil:"Análisis de suelo",messages:"Soporte de la parcela",production:"Producción y gastos"} as Row)[m.kind??""] || "Servicios de la parcela",
         report: "Registra lo que observas",
         task: "Planifica una tarea",
         "task-guide": m.row?.title || "Detalle de la labor",
@@ -1980,8 +2086,8 @@ const incidentLabels = {
   frost:"Helada", strong_wind:"Viento fuerte", other:"Otro problema",
 };
 
-function FarmerReportForm({kind: initialKind, entryTitle, followup, busy, onClose, onSubmit}: {
-  kind?:string; entryTitle?:string; followup:boolean; busy:boolean; onClose:()=>void; onSubmit:(event:FormEvent<HTMLFormElement>)=>void;
+function FarmerReportForm({kind: initialKind, entryTitle, cameraPhoto, followup, busy, onClose, onSubmit}: {
+  kind?:string; entryTitle?:string; cameraPhoto?:File; followup:boolean; busy:boolean; onClose:()=>void; onSubmit:(event:FormEvent<HTMLFormElement>)=>void;
 }) {
   const [kind,setKind] = useState(initialKind || "crop");
   const [rain,setRain] = useState("");
@@ -2026,7 +2132,8 @@ function FarmerReportForm({kind: initialKind, entryTitle, followup, busy, onClos
       {(kind === "crop" || kind === "incident") && <Select name="symptom" label="Señal visible" options={choices({spots:"Manchas",yellowing:"Amarillamiento",insects:"Insectos o daños visibles",low_vigor:"Menor vigor o marchitez",other:"Otro cambio"})} required={false}/>}
       <Select name="severity" label="Nivel de atención que observas" options={options(["unknown","low","medium","high"])}/>
       <Textarea name="notes" label="Cuéntanos qué viste" hint="Se guardará como una observación de campo."/>
-      <label className="field">Fotos (opcional)<input className="file-input" type="file" name="photo" multiple accept="image/jpeg,image/png,image/webp,image/heic"/>
+      {cameraPhoto && <p className="report-camera-file"><Camera size={18} /> {cameraPhoto.name}</p>}
+      <label className="field">{cameraPhoto ? "Añadir más fotos" : "Fotos (opcional)"}<input className="file-input" type="file" name="photo" multiple accept="image/jpeg,image/png,image/webp,image/heic"/>
         <small>Hasta tres fotos de 10 MB cada una.</small>
       </label>
     </>}

@@ -1,0 +1,100 @@
+:root {
+  --app-bg: #f1f3ee;
+  --app-surface: #fcfdf9;
+  --app-raised: #e9ede4;
+  --app-input: #fff;
+  --app-border: #d5dbd2;
+  --app-control-border: #87968b;
+  --app-text: #16271c;
+  --app-muted: #4d584f;
+  --app-accent: #007a07;
+  --app-on-accent: #fff;
+  --app-green-soft: #e1f5e2;
+  --app-green-border: #9ac5a0;
+  --app-orange: #9c410b;
+  --app-orange-soft: #ffedde;
+  --app-orange-border: #d1a17d;
+  --app-error: #a12826;
+  --app-error-soft: #fce9e7;
+  --app-error-border: #d99c98;
+  --app-backdrop: rgb(12 26 15 / 43%);
+  --app-shadow: 0 8px 28px rgb(26 51 30 / 14%);
+}
+
+[data-appearance="dark"] {
+  --app-bg: #101210;
+  --app-surface: #1a1e1b;
+  --app-raised: #252c26;
+  --app-input: #202622;
+  --app-border: #46544a;
+  --app-control-border: #76897a;
+  --app-text: #ebf3eb;
+  --app-muted: #b3c1b5;
+  --app-accent: #7dda8c;
+  --app-on-accent: #101d12;
+  --app-green-soft: #1c3923;
+  --app-green-border: #476f51;
+  --app-orange: #ffb589;
+  --app-orange-soft: #462c20;
+  --app-orange-border: #997359;
+  --app-error: #ffaaa4;
+  --app-error-soft: #442522;
+  --app-error-border: #a56e68;
+  --app-backdrop: rgb(0 0 0 / 67%);
+  --app-shadow: 0 8px 28px rgb(0 0 0 / 39%);
+}
+
+html:has(.workspace, .loading-page, .auth-shell, .premium-checkout) { color-scheme: light; }
+html[data-appearance="dark"]:has(.workspace, .loading-page, .auth-shell, .premium-checkout) { color-scheme: dark; }
+
+:is(.workspace, .loading-page, .modal, .auth-layout, .premium-checkout) {
+  --dark: var(--app-bg);
+  --dark-card: var(--app-surface);
+  --dark-line: var(--app-border);
+  --white: var(--app-text);
+  --gray: var(--app-muted);
+  --brand-highlight: var(--app-accent);
+  --ink: var(--app-text);
+  --muted: var(--app-muted);
+  --line: var(--app-border);
+  --cream: var(--app-bg);
+  --card: var(--app-raised);
+}
+
+.appearance-toggle { min-width: 44px; min-height: 44px; background: var(--app-raised); color: var(--app-text); }
+.appearance-toggle:focus-visible { outline: 2px solid var(--app-accent); }
+.workspace .brand-dark, .loading-page .brand-dark { color: var(--app-text); }
+.workspace ::placeholder { color: var(--app-muted); }
+.workspace :is(select, input[type="file"]) { color: var(--app-text); }
+.workspace input::file-selector-button { background: var(--app-raised); color: var(--app-text); border: 1px solid var(--app-control-border); border-radius: 6px; padding: .35em .65em; }
+.workspace :is(input, select, textarea, summary):focus-visible { outline-color: var(--app-accent); }
+.workspace .alert-error { background: var(--app-error-soft); color: var(--app-error); border-color: var(--app-error-border); }
+.workspace .alert-success { background: var(--app-green-soft); color: var(--app-text); border-color: var(--app-green-border); }
+.workspace .alert-info { background: var(--app-raised); color: var(--app-text); border-color: var(--app-border); }
+.workspace-body > .alert-success[role="status"] { position: sticky; top: 10px; z-index: 15; box-shadow: var(--app-shadow); }
+.modal-backdrop { background: var(--app-backdrop); }
+.modal { background: var(--app-surface); color: var(--app-text); }
+.modal .modal-header button { color: var(--app-text); }
+.workspace .crop-hero :is(h2, h3, p, small) { color: #f4f9ef; }
+.workspace .account-plan-card { background: var(--app-raised); border-color: var(--app-border); }
+.workspace .account-plan-premium { background: var(--app-green-soft); border-color: var(--app-green-border); }
+.workspace .account-plan-card h3 small { background: var(--app-green-soft); color: var(--app-accent); }
+.auth-topbar-actions { display: flex; align-items: center; gap: 8px; }
+.auth-topbar .appearance-toggle { display: grid; place-items: center; border-radius: 10px; flex: none; }
+[data-appearance="dark"] .auth-layout.auth-compact { background: var(--app-bg); color: var(--app-text); }
+[data-appearance="dark"] .auth-compact :is(.auth-shell, .auth-main) { background: var(--app-surface); border-color: var(--app-border); color: var(--app-text); }
+[data-appearance="dark"] .auth-compact :is(.auth-tabs, .auth-password-toggle:hover, .auth-box .form-checkbox) { background: var(--app-raised); border-color: var(--app-border); }
+[data-appearance="dark"] .auth-compact :is(.auth-topbar .brand, .auth-box h1, .auth-tabs button[aria-pressed="true"]) { color: var(--app-text); }
+[data-appearance="dark"] .auth-compact .auth-tabs button[aria-pressed="true"] { background: var(--app-input); }
+[data-appearance="dark"] .auth-compact :is(.auth-back, .auth-trust, .auth-password-toggle, .auth-tabs button, .auth-box p, .form-checkbox) { color: var(--app-muted); }
+[data-appearance="dark"] .auth-compact .field input { background: var(--app-input); color: var(--app-text); border-color: var(--app-control-border); }
+[data-appearance="dark"] .auth-compact .field input::placeholder { color: var(--app-muted); }
+[data-appearance="dark"] .auth-compact :is(.form-link, .form-footer a, .auth-box .kicker) { color: var(--app-accent); }
+[data-appearance="dark"] .auth-compact .alert-error { background: var(--app-error-soft); color: var(--app-error); border-color: var(--app-error-border); }
+[data-appearance="dark"] .auth-compact .alert-success { background: var(--app-green-soft); color: var(--app-text); border-color: var(--app-green-border); }
+.workspace .leaflet-container :is(.leaflet-popup-content-wrapper, .leaflet-popup-tip, .leaflet-control-zoom a, .leaflet-control-attribution) {
+  background: var(--app-surface);
+  color: var(--app-text);
+  border-color: var(--app-border);
+}
+.workspace .leaflet-container a { color: var(--app-accent); }

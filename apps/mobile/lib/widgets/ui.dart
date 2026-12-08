@@ -79,7 +79,9 @@ class AgroPage extends StatelessWidget {
       top: false,
       child: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 640),
+          constraints: BoxConstraints(
+            maxWidth: MediaQuery.sizeOf(context).width >= 1024 ? 840 : 640,
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -97,6 +99,47 @@ class AgroPage extends StatelessWidget {
         ),
       ),
     ),
+  );
+}
+
+class ResponsiveSections extends StatelessWidget {
+  const ResponsiveSections({
+    super.key,
+    required this.first,
+    required this.second,
+  });
+
+  final List<Widget> first;
+  final List<Widget> second;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      if (constraints.maxWidth < 740) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [...first, ...second],
+        );
+      }
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: first,
+            ),
+          ),
+          const SizedBox(width: 24),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: second,
+            ),
+          ),
+        ],
+      );
+    },
   );
 }
 

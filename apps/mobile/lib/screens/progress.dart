@@ -34,137 +34,71 @@ class ProgressTab extends StatelessWidget {
             style: Theme.of(context).textTheme.headlineMedium,
           ),
           smallGap,
-          if (state.crop != null) ...[
-            CropContext(onTap: () => pushPage(context, const CropListPage())),
-            gap,
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                for (final (key, label, icon) in [
-                  (
-                    'activities',
-                    'Labores recientes',
-                    Icons.fact_check_outlined,
-                  ),
-                  (
-                    'reports',
-                    'Reportes recientes',
-                    Icons.photo_camera_outlined,
-                  ),
-                ]) ...[
-                  if (key == 'reports') const SizedBox(width: 8),
-                  Expanded(
-                    child: Surface(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Icon(icon, color: context.agroColors.accent),
-                          Text(
-                            state.summary.containsKey(key)
-                                ? asList(state.summary[key]).length.toString()
-                                : '—',
-                            style: Theme.of(context).textTheme.headlineMedium,
-                          ),
-                          Text(label),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-            const SectionTitle('Actividad reciente'),
-            for (final item in asList(state.summary['reports']).take(2))
-              ActionRow(
-                icon: Icons.circle_outlined,
-                title: stringOf(item['title']),
-                subtitle: dateLabel(item['observed_at']),
-                onTap:
-                    () => pushPage(
-                      context,
-                      ReportDetailPage(id: item['id'] as String),
-                    ),
-              ),
-            for (final item in asList(state.summary['activities']).take(2))
-              ActionRow(
-                icon: Icons.check_circle_outline,
-                title: stringOf(item['title']),
-                subtitle: dateLabel(item['performed_at']),
-                onTap: () => pushPage(context, const ActivityHistoryPage()),
-              ),
-            const SizedBox(height: 22),
-            ActionRow(
-              icon: Icons.bar_chart,
-              title: 'Producción y gastos',
-              onTap:
-                  () => pushPage(
-                    context,
-                    const ParcelServicePage(ParcelService.progress),
-                  ),
-            ),
-            ActionRow(
-              icon: Icons.history,
-              title: 'Historial de aplicaciones y labores',
-              onTap: () => pushPage(context, const ActivityHistoryPage()),
-            ),
-            if (state.queue.items.any(
-              (item) => item['crop_id'] == state.selectedCropId,
-            ))
-              Text(
-                '${state.queue.items.where((item) => item['crop_id'] == state.selectedCropId).length} registro(s) pendiente(s) en esta parcela',
-              ),
-            const SizedBox(height: 22),
-          ],
-          Text(
-            'Cursos y logros',
-            style: Theme.of(context).textTheme.headlineMedium,
-          ),
-          smallGap,
-          Text(
-            'Cada paso cuenta en tu cultivo.',
-            style: TextStyle(color: context.agroColors.muted),
-          ),
-          const SizedBox(height: 22),
-          LimePanel(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'PASO A PASO',
-                  style: TextStyle(
-                    color: context.agroColors.text,
-                    fontSize: 10,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 1.2,
-                  ),
+          ResponsiveSections(
+            first: [
+              if (state.crop != null) ...[
+                CropContext(
+                  onTap: () => pushPage(context, const CropListPage()),
                 ),
-                const SizedBox(height: 14),
+                gap,
                 Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Cultiva buenos hábitos',
-                            style: Theme.of(context).textTheme.titleLarge
-                                ?.copyWith(color: context.agroColors.text),
-                          ),
-                          smallGap,
-                          Text(
-                            '${data['points'] ?? 0} puntos por tus registros.',
-                            style: TextStyle(
-                              color: context.agroColors.text,
-                              fontSize: 13,
-                            ),
-                          ),
-                        ],
+                    for (final (key, label, icon) in [
+                      (
+                        'activities',
+                        'Labores recientes',
+                        Icons.fact_check_outlined,
                       ),
-                    ),
-                    const SizedBox(width: 14),
-                    const FieldMedal(size: 76),
+                      (
+                        'reports',
+                        'Reportes recientes',
+                        Icons.photo_camera_outlined,
+                      ),
+                    ]) ...[
+                      if (key == 'reports') const SizedBox(width: 8),
+                      Expanded(
+                        child: Surface(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Icon(icon, color: context.agroColors.accent),
+                              Text(
+                                state.summary.containsKey(key)
+                                    ? asList(
+                                      state.summary[key],
+                                    ).length.toString()
+                                    : '—',
+                                style:
+                                    Theme.of(context).textTheme.headlineMedium,
+                              ),
+                              Text(label),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
                   ],
                 ),
+                const SectionTitle('Actividad reciente'),
+                for (final item in asList(state.summary['reports']).take(2))
+                  ActionRow(
+                    icon: Icons.circle_outlined,
+                    title: stringOf(item['title']),
+                    subtitle: dateLabel(item['observed_at']),
+                    onTap:
+                        () => pushPage(
+                          context,
+                          ReportDetailPage(id: item['id'] as String),
+                        ),
+                  ),
+                for (final item in asList(state.summary['activities']).take(2))
+                  ActionRow(
+                    icon: Icons.check_circle_outline,
+                    title: stringOf(item['title']),
+                    subtitle: dateLabel(item['performed_at']),
+                    onTap: () => pushPage(context, const ActivityHistoryPage()),
+                  ),
                 const SizedBox(height: 22),
                 ActionRow(
                   icon: Icons.bar_chart,
@@ -175,78 +109,158 @@ class ProgressTab extends StatelessWidget {
                         const ParcelServicePage(ParcelService.progress),
                       ),
                 ),
+                ActionRow(
+                  icon: Icons.history,
+                  title: 'Historial de aplicaciones y labores',
+                  onTap: () => pushPage(context, const ActivityHistoryPage()),
+                ),
+                if (state.queue.items.any(
+                  (item) => item['crop_id'] == state.selectedCropId,
+                ))
+                  Text(
+                    '${state.queue.items.where((item) => item['crop_id'] == state.selectedCropId).length} registro(s) pendiente(s) en esta parcela',
+                  ),
                 const SizedBox(height: 22),
-                Text(
-                  '$completed de $total desafíos completados',
-                  style: TextStyle(
-                    color: context.agroColors.text,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(8),
-                  child: LinearProgressIndicator(
-                    value: total == 0 ? 0 : (completed / total).clamp(0.0, 1.0),
-                    minHeight: 9,
-                    color: context.agroColors.text,
-                    backgroundColor: context.agroColors.text.withValues(
-                      alpha: .23,
-                    ),
-                  ),
-                ),
               ],
-            ),
-          ),
-          const SizedBox(height: 16),
-          PrimaryButton(
-            'Ver mis desafíos',
-            orange: true,
-            onPressed: () => pushPage(context, const ChallengesPage()),
-          ),
-          if (next.isNotEmpty) ...[
-            const SectionTitle('Próxima recompensa'),
-            ActionRow(
-              icon: Icons.workspace_premium_outlined,
-              title: stringOf(next.first['title']),
-              subtitle:
-                  '+${next.first['points']} pts · ${stringOf(next.first['description'])}',
-              onTap: () => pushPage(context, const ChallengesPage()),
-            ),
-          ],
-          const SectionTitle('Logros obtenidos'),
-          if (badges.isEmpty)
-            const Surface(
-              child: Text(
-                'Tus primeros reconocimientos aparecerán cuando completes los desafíos. Todas las herramientas de tu cultivo ya están disponibles.',
+            ],
+            second: [
+              Text(
+                'Cursos y logros',
+                style: Theme.of(context).textTheme.headlineMedium,
               ),
-            ),
-          for (final badge in badges) ...[
-            ActionRow(
-              icon: Icons.workspace_premium_outlined,
-              title: stringOf(badge['title'], 'Reconocimiento obtenido'),
-              subtitle: 'Obtenido por tus registros',
-              orange: true,
-              onTap: () => pushPage(context, RecognitionPage(badge: badge)),
-            ),
-            gap,
-          ],
-          const SizedBox(height: 24),
-          Surface(
-            onTap: () => pushPage(context, const ChallengesPage()),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(Icons.info_outline, color: context.agroColors.green),
-                SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    'Los puntos reconocen tu participación. No representan la salud del cultivo ni la precisión de una recomendación.',
-                    style: TextStyle(color: context.agroColors.muted),
-                  ),
+              smallGap,
+              Text(
+                'Cada paso cuenta en tu cultivo.',
+                style: TextStyle(color: context.agroColors.muted),
+              ),
+              const SizedBox(height: 22),
+              LimePanel(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'PASO A PASO',
+                      style: TextStyle(
+                        color: context.agroColors.text,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 1.2,
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Cultiva buenos hábitos',
+                                style: Theme.of(context).textTheme.titleLarge
+                                    ?.copyWith(color: context.agroColors.text),
+                              ),
+                              smallGap,
+                              Text(
+                                '${data['points'] ?? 0} puntos por tus registros.',
+                                style: TextStyle(
+                                  color: context.agroColors.text,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 14),
+                        const FieldMedal(size: 76),
+                      ],
+                    ),
+                    const SizedBox(height: 22),
+                    ActionRow(
+                      icon: Icons.bar_chart,
+                      title: 'Producción y gastos',
+                      onTap:
+                          () => pushPage(
+                            context,
+                            const ParcelServicePage(ParcelService.progress),
+                          ),
+                    ),
+                    const SizedBox(height: 22),
+                    Text(
+                      '$completed de $total desafíos completados',
+                      style: TextStyle(
+                        color: context.agroColors.text,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: LinearProgressIndicator(
+                        value:
+                            total == 0
+                                ? 0
+                                : (completed / total).clamp(0.0, 1.0),
+                        minHeight: 9,
+                        color: context.agroColors.text,
+                        backgroundColor: context.agroColors.text.withValues(
+                          alpha: .23,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+              PrimaryButton(
+                'Ver mis desafíos',
+                orange: true,
+                onPressed: () => pushPage(context, const ChallengesPage()),
+              ),
+              if (next.isNotEmpty) ...[
+                const SectionTitle('Próxima recompensa'),
+                ActionRow(
+                  icon: Icons.workspace_premium_outlined,
+                  title: stringOf(next.first['title']),
+                  subtitle:
+                      '+${next.first['points']} pts · ${stringOf(next.first['description'])}',
+                  onTap: () => pushPage(context, const ChallengesPage()),
                 ),
               ],
-            ),
+              const SectionTitle('Logros obtenidos'),
+              if (badges.isEmpty)
+                const Surface(
+                  child: Text(
+                    'Tus primeros reconocimientos aparecerán cuando completes los desafíos. Todas las herramientas de tu cultivo ya están disponibles.',
+                  ),
+                ),
+              for (final badge in badges) ...[
+                ActionRow(
+                  icon: Icons.workspace_premium_outlined,
+                  title: stringOf(badge['title'], 'Reconocimiento obtenido'),
+                  subtitle: 'Obtenido por tus registros',
+                  orange: true,
+                  onTap: () => pushPage(context, RecognitionPage(badge: badge)),
+                ),
+                gap,
+              ],
+              const SizedBox(height: 24),
+              Surface(
+                onTap: () => pushPage(context, const ChallengesPage()),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(Icons.info_outline, color: context.agroColors.green),
+                    SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        'Los puntos reconocen tu participación. No representan la salud del cultivo ni la precisión de una recomendación.',
+                        style: TextStyle(color: context.agroColors.muted),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
         ],
       ),

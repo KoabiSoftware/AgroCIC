@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
@@ -10,6 +11,11 @@ import '../core/app_state.dart';
 import '../core/models.dart';
 import '../core/theme.dart';
 import '../widgets/ui.dart';
+
+bool get _supportsPhotoCapture =>
+    kIsWeb ||
+    defaultTargetPlatform == TargetPlatform.android ||
+    defaultTargetPlatform == TargetPlatform.iOS;
 
 const reportLocations = {
   'unknown': 'Por confirmar',
@@ -196,7 +202,9 @@ class _ReportFormPageState extends State<ReportFormPage> {
     );
     if (widget.openCamera) {
       WidgetsBinding.instance.addPostFrameCallback(
-        (_) => pick(ImageSource.camera),
+        (_) => pick(
+          _supportsPhotoCapture ? ImageSource.camera : ImageSource.gallery,
+        ),
       );
     }
   }
@@ -443,14 +451,15 @@ class _ReportFormPageState extends State<ReportFormPage> {
           gap,
           Row(
             children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: picking ? null : () => pick(ImageSource.camera),
-                  icon: const Icon(Icons.photo_camera_outlined),
-                  label: const Text('Tomar foto'),
+              if (_supportsPhotoCapture)
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: picking ? null : () => pick(ImageSource.camera),
+                    icon: const Icon(Icons.photo_camera_outlined),
+                    label: const Text('Tomar foto'),
+                  ),
                 ),
-              ),
-              const SizedBox(width: 12),
+              if (_supportsPhotoCapture) const SizedBox(width: 12),
               Expanded(
                 child: OutlinedButton.icon(
                   onPressed: picking ? null : () => pick(ImageSource.gallery),
@@ -1271,17 +1280,18 @@ class ReportDetailPage extends StatelessWidget {
                 Wrap(
                   spacing: 8,
                   children: [
-                    TextButton.icon(
-                      onPressed:
-                          () => addPhoto(
-                            context,
-                            report,
-                            ImageSource.camera,
-                            reload,
-                          ),
-                      icon: const Icon(Icons.photo_camera_outlined),
-                      label: const Text('Tomar otra foto'),
-                    ),
+                    if (_supportsPhotoCapture)
+                      TextButton.icon(
+                        onPressed:
+                            () => addPhoto(
+                              context,
+                              report,
+                              ImageSource.camera,
+                              reload,
+                            ),
+                        icon: const Icon(Icons.photo_camera_outlined),
+                        label: const Text('Tomar otra foto'),
+                      ),
                     TextButton.icon(
                       onPressed:
                           () => addPhoto(

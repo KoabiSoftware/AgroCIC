@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import { AuthProvider } from "@/components/auth-provider";
 import { PlatformStatusProvider } from "@/components/platform-status";
+import { AppearanceProvider } from "@/components/appearance";
 import "./globals.css";
+import "./appearance.css";
 export const metadata: Metadata = {
   title: {
     default: "AgroCIC · Tu campo, en perspectiva",
@@ -18,9 +20,10 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="es">
+    <html lang="es" suppressHydrationWarning>
+      <head><script dangerouslySetInnerHTML={{__html: "try{const mode=localStorage.getItem('agrocic.appearance');document.documentElement.dataset.appearance=mode==='light'||mode==='dark'?mode:matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'}catch{}"}} /></head>
       <body>
-        <AuthProvider><PlatformStatusProvider>{children}</PlatformStatusProvider></AuthProvider>
+        <AppearanceProvider><AuthProvider><PlatformStatusProvider>{children}</PlatformStatusProvider></AuthProvider></AppearanceProvider>
       </body>
     </html>
   );

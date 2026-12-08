@@ -42,6 +42,7 @@ import { SetupNotice } from "./auth-form";
 import { ExpandableDescription, LearningCover, YoutubeField, useLearningRevision, useTableRevision } from "./learning-media";
 import { Row, Crop, CropType, date, label } from "@/lib/types";
 import { AccountMenu, PersonAvatar, SidebarHeader, useSidebar } from "./account-menu";
+import { AppearanceButton } from "./appearance";
 import { CourseResourcePicker, CourseResources } from "./course-resources";
 import { LandingAdmin } from "./landing-admin";
 import { ProfessionalDashboard } from "./professional-dashboard";
@@ -433,6 +434,7 @@ function ProfessionalPanelSession({ initialModule="manage",initialSection,accoun
             </span>
           </div>
           <div>
+            <AppearanceButton />
             <AccountMenu logout={logout} from="manage" />
           </div>
         </header>

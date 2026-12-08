@@ -15,6 +15,7 @@ import {
 import { Brand } from "./brand";
 import { configured, supabase } from "@/lib/supabase";
 import { useAuth, useApi } from "./auth-provider";
+import { AppearanceButton } from "./appearance";
 import { authErrorMessage } from "@/lib/auth-errors";
 import "./auth-form.css";
 
@@ -163,7 +164,7 @@ function AuthFormSession({ mode: initialMode }: { mode: string }) {
       <div className="auth-wrap">
         <header className="auth-topbar">
           <Brand />
-          <Link className="auth-back" href="/"><ArrowLeft size={14} />Volver al inicio</Link>
+          <div className="auth-topbar-actions"><AppearanceButton /><Link className="auth-back" href="/"><ArrowLeft size={14} />Volver al inicio</Link></div>
         </header>
         <div className="auth-shell">
       <aside className="auth-photo">

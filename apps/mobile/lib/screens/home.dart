@@ -175,6 +175,16 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
             ),
           ),
           IconButton(
+            tooltip:
+                state.darkMode ? 'Activar modo claro' : 'Activar modo oscuro',
+            onPressed: () => state.setDarkMode(!state.darkMode),
+            icon: Icon(
+              state.darkMode
+                  ? Icons.light_mode_outlined
+                  : Icons.dark_mode_outlined,
+            ),
+          ),
+          IconButton(
             tooltip: 'Notificaciones',
             onPressed: () => pushPage(context, const NotificationsPage()),
             icon: const Icon(Icons.notifications_none),
@@ -186,7 +196,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         bottom: false,
         child: Center(
           child: ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: tab == 0 ? 1120 : 640),
+            constraints: BoxConstraints(maxWidth: tab == 0 ? 1120 : 1000),
             child: switch (tab) {
               1 => const WorkTab(),
               2 => const ProgressTab(),

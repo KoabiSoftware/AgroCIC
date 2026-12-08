@@ -201,239 +201,267 @@ class WorkTab extends StatelessWidget {
               style: TextStyle(color: context.agroColors.muted),
             ),
             gap,
-            const CropContext(),
-            gap,
-            PrimaryButton(
-              currentPlan == null
-                  ? 'Crear mi plan de fertilización'
-                  : 'Personalizar mi plan de fertilización',
-              icon: Icons.eco_outlined,
-              onPressed: () async {
-                await pushPage(
-                  context,
-                  PlanFormPage(
-                    plan: canEdit ? currentPlan : null,
-                    template: canEdit ? null : currentPlan,
-                  ),
-                );
-                if (context.mounted) reload();
-              },
-            ),
-            if (state.crop case final parcel?)
-              ExpansionTile(
-                title: Text('Mi parcela — ${parcel['name']}'),
-                children: [
-                  if (parcel['photo_path'] case final String path)
-                    SignedPhoto(path, height: 150)
-                  else
-                    Image.asset(
-                      'assets/images/${cropImage(parcel)}',
-                      height: 150,
-                      fit: BoxFit.cover,
-                    ),
-                  ListTile(
-                    title: Text(
-                      'Etapa · ${stageLabels[parcel['stage']] ?? 'Por confirmar'}',
-                    ),
-                    subtitle: Text(
-                      [
-                        'Extensión · ${parcel['area_ha'] ?? 'Por completar'} ha',
-                        'Densidad · ${planDetails['plants_per_ha'] == null ? 'Por completar' : '${planDetails['plants_per_ha']} plantas/ha'}',
-                        'Trasplante · ${dateLabel(planDetails['transplanted_on'])}',
-                        'Modalidad · ${switch (planDetails['fertilization_mode']) {
-                          'organic' => 'Orgánica',
-                          'chemical' => 'Química',
-                          _ => 'Por definir',
-                        }}',
-                        'Última prefloración · ${dateLabel(planDetails['last_preflowering_on'])}',
-                      ].join('\n'),
-                    ),
-                  ),
-                ],
-              ),
-            smallGap,
-            ActionRow(
-              icon: Icons.question_answer_outlined,
-              title: 'Consultar mi agenda o preparar una aplicación',
-              onTap: () => pushPage(context, const FieldAssistantPage()),
-            ),
-            ActionRow(
-              icon: Icons.notifications_outlined,
-              title: 'Avisos de labores',
-              onTap: () => pushPage(context, const TaskReminderSettingsPage()),
-            ),
-            Surface(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-              child: Row(
-                children: [
-                  const Expanded(child: Center(child: StatusPill('Agenda'))),
-                  Expanded(
-                    child: TextButton(
-                      onPressed:
-                          () => pushPage(context, const ActivityHistoryPage()),
-                      child: const Text('Realizado'),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SectionTitle('Tus pendientes'),
-            for (final message in agenda['missing'] as List? ?? [])
-              Text(message.toString()),
-            if ((agenda['review_count'] as num? ?? 0) > 0)
-              const Text(
-                'Hay labores que requieren revisión individual del agrónomo.',
-              ),
-            if (!pending.any(
-              (task) =>
-                  task['blocked_reason'] == null &&
-                  _limaDay(task['due_at']) ==
-                      _limaDay(DateTime.now().toIso8601String()),
-            )) ...[
-              const Text('Hoy no tienes labores disponibles.'),
-              if (pending
-                      .where(
-                        (task) =>
-                            _limaDay(task['due_at']).compareTo(
-                              _limaDay(DateTime.now().toIso8601String()),
-                            ) >
-                            0,
-                      )
-                      .firstOrNull
-                  case final next?)
-                Text('Próxima labor · ${dateLabel(next['due_at'])}'),
-            ],
-            if (pending.isEmpty)
-              const EmptyState(
-                title: 'Tu agenda está al día',
-                message:
-                    'Añade una tarea para recordar tu próxima visita o labor.',
-                icon: Icons.event_available_outlined,
-              ),
-            for (final task in pending) ...[
-              Surface(
-                onTap: () async {
-                  await pushPage(context, TaskDetailPage(task: task));
-                  reload();
-                },
-                child: Row(
-                  children: [
-                    Container(
-                      width: 52,
-                      height: 58,
-                      decoration: BoxDecoration(
-                        color: context.agroColors.green.withValues(alpha: .12),
-                        borderRadius: BorderRadius.circular(13),
+            ResponsiveSections(
+              first: [
+                const CropContext(),
+                gap,
+                PrimaryButton(
+                  currentPlan == null
+                      ? 'Crear mi plan de fertilización'
+                      : 'Personalizar mi plan de fertilización',
+                  icon: Icons.eco_outlined,
+                  onPressed: () async {
+                    await pushPage(
+                      context,
+                      PlanFormPage(
+                        plan: canEdit ? currentPlan : null,
+                        template: canEdit ? null : currentPlan,
                       ),
-                      child: Icon(
-                        Icons.calendar_today,
-                        color: context.agroColors.accent,
-                      ),
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            stringOf(task['title']),
-                            style: Theme.of(context).textTheme.titleMedium,
-                          ),
-                          smallGap,
-                          Text(
-                            dateLabel(task['due_at']),
-                            style: TextStyle(color: context.agroColors.muted),
-                          ),
-                          if (task['blocked_reason'] case final String reason)
-                            Text(reason),
-                          smallGap,
-                          StatusPill(
-                            statusLabels[task['status']] ?? 'Pendiente',
-                            orange: task['status'] == 'partial',
-                          ),
-                          smallGap,
-                          Text(
-                            task['blocked_reason'] == null
-                                ? 'Comenzar'
-                                : 'Ver detalle',
-                            style: const TextStyle(fontWeight: FontWeight.w700),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Icon(Icons.chevron_right, color: context.agroColors.orange),
-                  ],
+                    );
+                    if (context.mounted) reload();
+                  },
                 ),
-              ),
-              gap,
-            ],
-            OutlinedButton.icon(
-              onPressed: () async {
-                await pushPage(context, const TaskFormPage());
-                reload();
-              },
-              icon: const Icon(Icons.add),
-              label: const Text('Nueva tarea'),
-            ),
-            ActionRow(
-              icon: Icons.eco_outlined,
-              title: 'Plan de abonamiento',
-              subtitle: soilCalculationHint(calculation),
-              onTap: () async {
-                await pushPage(
-                  context,
-                  const ParcelServicePage(ParcelService.calculation),
-                );
-                if (context.mounted) reload();
-              },
-            ),
-            smallGap,
-            PrimaryButton(
-              'Registrar aplicación',
-              icon: Icons.science_outlined,
-              onPressed: () async {
-                await pushPage(
-                  context,
-                  const ActivityFormPage(initialCategory: 'fertilization'),
-                );
-                reload();
-              },
-            ),
-            const SectionTitle('Fertilización'),
-            if (plans.isNotEmpty) ...[
-              for (final plan in plans.take(3)) ...[
+                if (state.crop case final parcel?)
+                  ExpansionTile(
+                    title: Text('Mi parcela — ${parcel['name']}'),
+                    children: [
+                      if (parcel['photo_path'] case final String path)
+                        SignedPhoto(path, height: 150)
+                      else
+                        Image.asset(
+                          'assets/images/${cropImage(parcel)}',
+                          height: 150,
+                          fit: BoxFit.cover,
+                        ),
+                      ListTile(
+                        title: Text(
+                          'Etapa · ${stageLabels[parcel['stage']] ?? 'Por confirmar'}',
+                        ),
+                        subtitle: Text(
+                          [
+                            'Extensión · ${parcel['area_ha'] ?? 'Por completar'} ha',
+                            'Densidad · ${planDetails['plants_per_ha'] == null ? 'Por completar' : '${planDetails['plants_per_ha']} plantas/ha'}',
+                            'Trasplante · ${dateLabel(planDetails['transplanted_on'])}',
+                            'Modalidad · ${switch (planDetails['fertilization_mode']) {
+                              'organic' => 'Orgánica',
+                              'chemical' => 'Química',
+                              _ => 'Por definir',
+                            }}',
+                            'Última prefloración · ${dateLabel(planDetails['last_preflowering_on'])}',
+                          ].join('\n'),
+                        ),
+                      ),
+                    ],
+                  ),
+                smallGap,
                 ActionRow(
-                  icon: Icons.assignment_outlined,
-                  title: 'Plan de fertilización',
-                  subtitle:
-                      '${statusLabels[plan['status']] ?? 'Borrador'} · ${dateLabel(plan['created_at'])}',
+                  icon: Icons.question_answer_outlined,
+                  title: 'Consultar mi agenda o preparar una aplicación',
+                  onTap: () => pushPage(context, const FieldAssistantPage()),
+                ),
+                ActionRow(
+                  icon: Icons.notifications_outlined,
+                  title: 'Avisos de labores',
+                  onTap:
+                      () => pushPage(context, const TaskReminderSettingsPage()),
+                ),
+              ],
+              second: [
+                Surface(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 4,
+                  ),
+                  child: Row(
+                    children: [
+                      const Expanded(
+                        child: Center(child: StatusPill('Agenda')),
+                      ),
+                      Expanded(
+                        child: TextButton(
+                          onPressed:
+                              () => pushPage(
+                                context,
+                                const ActivityHistoryPage(),
+                              ),
+                          child: const Text('Realizado'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SectionTitle('Tus pendientes'),
+                for (final message in agenda['missing'] as List? ?? [])
+                  Text(message.toString()),
+                if ((agenda['review_count'] as num? ?? 0) > 0)
+                  const Text(
+                    'Hay labores que requieren revisión individual del agrónomo.',
+                  ),
+                if (!pending.any(
+                  (task) =>
+                      task['blocked_reason'] == null &&
+                      _limaDay(task['due_at']) ==
+                          _limaDay(DateTime.now().toIso8601String()),
+                )) ...[
+                  const Text('Hoy no tienes labores disponibles.'),
+                  if (pending
+                          .where(
+                            (task) =>
+                                _limaDay(task['due_at']).compareTo(
+                                  _limaDay(DateTime.now().toIso8601String()),
+                                ) >
+                                0,
+                          )
+                          .firstOrNull
+                      case final next?)
+                    Text('Próxima labor · ${dateLabel(next['due_at'])}'),
+                ],
+                if (pending.isEmpty)
+                  const EmptyState(
+                    title: 'Tu agenda está al día',
+                    message:
+                        'Añade una tarea para recordar tu próxima visita o labor.',
+                    icon: Icons.event_available_outlined,
+                  ),
+                for (final task in pending) ...[
+                  Surface(
+                    onTap: () async {
+                      await pushPage(context, TaskDetailPage(task: task));
+                      reload();
+                    },
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 52,
+                          height: 58,
+                          decoration: BoxDecoration(
+                            color: context.agroColors.green.withValues(
+                              alpha: .12,
+                            ),
+                            borderRadius: BorderRadius.circular(13),
+                          ),
+                          child: Icon(
+                            Icons.calendar_today,
+                            color: context.agroColors.accent,
+                          ),
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                stringOf(task['title']),
+                                style: Theme.of(context).textTheme.titleMedium,
+                              ),
+                              smallGap,
+                              Text(
+                                dateLabel(task['due_at']),
+                                style: TextStyle(
+                                  color: context.agroColors.muted,
+                                ),
+                              ),
+                              if (task['blocked_reason']
+                                  case final String reason)
+                                Text(reason),
+                              smallGap,
+                              StatusPill(
+                                statusLabels[task['status']] ?? 'Pendiente',
+                                orange: task['status'] == 'partial',
+                              ),
+                              smallGap,
+                              Text(
+                                task['blocked_reason'] == null
+                                    ? 'Comenzar'
+                                    : 'Ver detalle',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Icon(
+                          Icons.chevron_right,
+                          color: context.agroColors.orange,
+                        ),
+                      ],
+                    ),
+                  ),
+                  gap,
+                ],
+                OutlinedButton.icon(
+                  onPressed: () async {
+                    await pushPage(context, const TaskFormPage());
+                    reload();
+                  },
+                  icon: const Icon(Icons.add),
+                  label: const Text('Nueva tarea'),
+                ),
+                ActionRow(
+                  icon: Icons.eco_outlined,
+                  title: 'Plan de abonamiento',
+                  subtitle: soilCalculationHint(calculation),
                   onTap: () async {
                     await pushPage(
                       context,
-                      PlanDetailPage(id: plan['id'] as String, cropId: cropId),
+                      const ParcelServicePage(ParcelService.calculation),
+                    );
+                    if (context.mounted) reload();
+                  },
+                ),
+                smallGap,
+                PrimaryButton(
+                  'Registrar aplicación',
+                  icon: Icons.science_outlined,
+                  onPressed: () async {
+                    await pushPage(
+                      context,
+                      const ActivityFormPage(initialCategory: 'fertilization'),
                     );
                     reload();
                   },
                 ),
+                const SectionTitle('Fertilización'),
+                if (plans.isNotEmpty) ...[
+                  for (final plan in plans.take(3)) ...[
+                    ActionRow(
+                      icon: Icons.assignment_outlined,
+                      title: 'Plan de fertilización',
+                      subtitle:
+                          '${statusLabels[plan['status']] ?? 'Borrador'} · ${dateLabel(plan['created_at'])}',
+                      onTap: () async {
+                        await pushPage(
+                          context,
+                          PlanDetailPage(
+                            id: plan['id'] as String,
+                            cropId: cropId,
+                          ),
+                        );
+                        reload();
+                      },
+                    ),
+                    gap,
+                  ],
+                ],
+                const SectionTitle('Lo que realizaste'),
+                ActionRow(
+                  icon: Icons.add_task,
+                  title: 'Registrar una labor',
+                  subtitle: 'Completa, parcial o no realizada',
+                  onTap: () async {
+                    await pushPage(context, const ActivityFormPage());
+                    reload();
+                  },
+                ),
                 gap,
+                ActionRow(
+                  icon: Icons.history,
+                  title: 'Historial de labores',
+                  subtitle: 'Consulta y exporta tus registros',
+                  onTap: () => pushPage(context, const ActivityHistoryPage()),
+                ),
               ],
-            ],
-            const SectionTitle('Lo que realizaste'),
-            ActionRow(
-              icon: Icons.add_task,
-              title: 'Registrar una labor',
-              subtitle: 'Completa, parcial o no realizada',
-              onTap: () async {
-                await pushPage(context, const ActivityFormPage());
-                reload();
-              },
-            ),
-            gap,
-            ActionRow(
-              icon: Icons.history,
-              title: 'Historial de labores',
-              subtitle: 'Consulta y exporta tus registros',
-              onTap: () => pushPage(context, const ActivityHistoryPage()),
             ),
           ],
         );

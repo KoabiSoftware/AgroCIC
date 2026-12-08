@@ -17,12 +17,12 @@ function values(event: FormEvent<HTMLFormElement>) {
   return new FormData(event.currentTarget);
 }
 
-export function ParcelServices({ cropId, professional, onOpenPlan }: { cropId: string; professional: boolean; onOpenPlan?: () => void }) {
+export function ParcelServices({ cropId, professional, onOpenPlan, initialTab = "calculations" }: { cropId: string; professional: boolean; onOpenPlan?: () => void; initialTab?: "calculations" | "soil" | "messages" | "production" }) {
   const { api, post } = useApi();
   const { session, profile } = useAuth();
   const premium = profile?.modality === "premium";
   const [sampleRequest, setSampleRequest] = useState<string>();
-  const [tab, setTab] = useState("calculations");
+  const [tab, setTab] = useState<string>(initialTab);
   const [localRevision, setRevision] = useState(0);
   const revision = localRevision + useSoilRevision(tab === "soil" || tab === "calculations");
   const [error, setError] = useState("");

@@ -5,7 +5,7 @@
   aspect-ratio: 16 / 9;
   overflow: hidden;
   border-radius: 14px;
-  background: #20271e;
+  background: var(--app-surface);
 }
 
 .learning-poster img {
@@ -24,7 +24,7 @@
   width: 54px;
   height: 39px;
   border-radius: 12px;
-  background: #172117df;
+  background: var(--app-surface);
   color: white;
 }
 
