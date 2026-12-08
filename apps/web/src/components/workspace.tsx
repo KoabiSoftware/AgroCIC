@@ -1,6 +1,6 @@
 "use client";
 import "./farmer-workspace.css";
-import { useState, useEffect, useCallback, FormEvent } from "react";
+import { useState, useEffect, useCallback, useRef, FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import {
   LayoutDashboard,
@@ -29,6 +29,8 @@ import {
   CheckCircle2,
   Sprout,
   Trash2,
+  Menu,
+  X,
 } from "lucide-react";
 import { Brand } from "./brand";
 import { FarmerLibrary, ParcelServices } from "./parcel-services";
@@ -81,6 +83,14 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
   const auth = useAuth(),
     router = useRouter();
   const sidebar=useSidebar();
+  const farmerMenu = useRef<HTMLDialogElement>(null);
+  const [farmerMenuOpen,setFarmerMenuOpen] = useState(false);
+  useEffect(()=>{
+    const mobile = window.matchMedia("(max-width: 900px)");
+    const closeOnDesktop = () => { if (!mobile.matches) farmerMenu.current?.close(); };
+    mobile.addEventListener("change",closeOnDesktop);
+    return () => mobile.removeEventListener("change",closeOnDesktop);
+  },[]);
   const [localView, setLocalView] = useState(fieldSections.some(item=>item.id===initialSection)?initialSection!:"home"),
     [revision, setRevision] = useState(0),
     [selectedId, setSelectedId] = useState(""),
@@ -437,10 +447,15 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
     fieldSections.map((item) => (
       <button
         className={view === item.id ? "active" : ""}
+        aria-current={view === item.id ? "page" : undefined}
         aria-label={item.title} title={item.title}
         onPointerEnter={()=>warmField(item.id)}
         onFocus={()=>warmField(item.id)}
         onClick={() => {
+          if (farmerMenu.current?.open) {
+            farmerMenu.current.close();
+            window.scrollTo(0,0);
+          }
           if(accountPage){router.push(`/app?section=${item.id}`);return;}
           setView(item.id);
           setNotice("");
@@ -452,6 +467,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
         <span className="sidebar-label">{item.title}</span>
       </button>
     ));
+  const showFarmerMenu = !embedded && auth.profile.role === "farmer";
   function warmField(section:string) {
     if(section==="learning")warm(["/learning/courses","/progress"]);
     if(section==="progress")warm(["/progress"]);
@@ -470,6 +486,18 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
       <main className="workspace-main">
         <header className="workspace-topbar">
           <div>
+            {showFarmerMenu && <button
+              type="button"
+              className="icon-button farmer-menu-trigger"
+              aria-label="Abrir menú de Mi campo"
+              aria-haspopup="dialog"
+              aria-controls="farmer-mobile-menu"
+              aria-expanded={farmerMenuOpen}
+              onClick={()=>{
+                farmerMenu.current?.showModal();
+                setFarmerMenuOpen(true);
+              }}
+            ><Menu size={20} aria-hidden="true"/></button>}
             <span className="breadcrumb">
               {accountPage ? "Mi cuenta" : `Mi campo / ${fieldSections.find((m) => m.id === view)?.title || "Notificaciones"}`}
             </span>
@@ -493,6 +521,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
             </select>
             <button
               className="icon-button"
+              data-workspace-notifications
               aria-label="Ver notificaciones"
               onClick={() => setView("notifications")}
             >
@@ -1489,22 +1518,19 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
           )}
         </div>
       </main>
-      {!embedded && !accountPage && <nav className="mobile-workspace-nav" aria-label="Navegación móvil">
-        {fieldSections
-          .filter((m) =>
-            ["home", "crops", "tasks", "reports", "learning"].includes(m.id),
-          )
-          .map((item) => (
-            <button
-              className={view === item.id ? "active" : ""}
-              onClick={() => setView(item.id)}
-              key={item.id}
-            >
-              <item.icon />
-              {item.title}
-            </button>
-          ))}
-      </nav>}
+      {showFarmerMenu && <dialog
+        id="farmer-mobile-menu"
+        className="farmer-menu"
+        ref={farmerMenu}
+        aria-label="Menú de Mi campo"
+        onClose={()=>setFarmerMenuOpen(false)}
+        onClick={event=>{if (event.target===event.currentTarget) farmerMenu.current?.close();}}
+      >
+        <div className="farmer-menu-content">
+          <header><Brand dark linked={false}/><button type="button" className="icon-button" autoFocus aria-label="Cerrar menú" onClick={()=>farmerMenu.current?.close()}><X size={20} aria-hidden="true"/></button></header>
+          <nav aria-label="Secciones de Mi campo">{sections}</nav>
+        </div>
+      </dialog>}
       {modal && (
         <Modal
           title={modalTitle(modal)}
@@ -1916,7 +1942,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
     </>
   );
   return (
-    <div className={embedded ? "workspace-main farmer-workspace" : `workspace farmer-workspace ${sidebar.className}`}>
+    <div className={embedded ? "workspace-main farmer-workspace" : `workspace farmer-workspace ${sidebar.className}${showFarmerMenu ? " farmer-mobile-navigation" : ""}`}>
       {content}
     </div>
   );

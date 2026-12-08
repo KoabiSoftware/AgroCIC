@@ -2665,9 +2665,6 @@ textarea {
   color: #90a27d;
   margin-top: 10px;
 }
-.mobile-workspace-nav {
-  display: none;
-}
 .workspace .notice-small {
   font-size: 11px;
   color: #92a180;
@@ -3390,39 +3387,6 @@ textarea {
   }
   .workspace-body {
     padding: 25px 22px 100px;
-  }
-  .mobile-workspace-nav {
-    position: fixed;
-    bottom: 0;
-    left: 0;
-    right: 0;
-    z-index: 30;
-    display: flex;
-    align-items: center;
-    justify-content: space-around;
-    gap: 5px;
-    background: #111a10f5;
-    border-top: 1px solid #36462b;
-    backdrop-filter: blur(16px);
-    padding: 11px 12px max(12px, env(safe-area-inset-bottom));
-  }
-  .mobile-workspace-nav > button,
-  .mobile-workspace-nav > a {
-    display: flex;
-    align-items: center;
-    flex-direction: column;
-    gap: 5px;
-    font-size: 9px;
-    color: #93a281;
-    padding: 5px 9px;
-    min-width: 50px;
-  }
-  .mobile-workspace-nav .active {
-    color: var(--brand-highlight);
-  }
-  .mobile-workspace-nav svg {
-    width: 21px;
-    height: 21px;
   }
   .page-heading h1 {
     font-size: 28px;
@@ -4201,15 +4165,6 @@ textarea {
   }
   .alert {
     font-size: 12px;
-  }
-  .mobile-workspace-nav > button,
-  .mobile-workspace-nav > a {
-    padding: 5px 8px;
-    font-size: 8px;
-  }
-  .mobile-workspace-nav svg {
-    width: 20px;
-    height: 20px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
