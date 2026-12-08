@@ -169,9 +169,9 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         ),
       );
     }
-    final showSidebar =
-        state.profile['role'] == 'farmer' &&
-        MediaQuery.sizeOf(context).width >= 1024;
+    final width = MediaQuery.sizeOf(context).width;
+    final showSidebar = state.profile['role'] == 'farmer' && width >= 1024;
+    final points = state.progress['points'] ?? 0;
     final content = Center(
       child: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: tab == 0 ? 1120 : 1000),
@@ -185,33 +185,41 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     );
     return Scaffold(
       appBar: AppBar(
+        toolbarHeight: showSidebar ? 66 : null,
         title: Text(
           showSidebar ? destinations[tab].label : 'AgroCIC',
           style: const TextStyle(fontWeight: FontWeight.w800),
         ),
         actions: [
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            child: TextButton.icon(
+          if (width < 380)
+            IconButton(
+              tooltip: 'Ver progreso, $points puntos',
               onPressed: () => setState(() => tab = 2),
-              icon: Icon(
-                Icons.eco_outlined,
-                size: 18,
-                color: context.agroColors.orange,
-              ),
-              label: Text(
-                '${state.progress['points'] ?? 0} pts',
-                style: TextStyle(color: context.agroColors.orange),
-              ),
-              style: TextButton.styleFrom(
-                backgroundColor: context.agroColors.orange.withValues(
-                  alpha: .14,
+              icon: Icon(Icons.eco_outlined, color: context.agroColors.orange),
+            )
+          else
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: TextButton.icon(
+                onPressed: () => setState(() => tab = 2),
+                icon: Icon(
+                  Icons.eco_outlined,
+                  size: 18,
+                  color: context.agroColors.orange,
                 ),
-                shape: const StadiumBorder(),
-                padding: const EdgeInsets.symmetric(horizontal: 14),
+                label: Text(
+                  '$points pts',
+                  style: TextStyle(color: context.agroColors.orange),
+                ),
+                style: TextButton.styleFrom(
+                  backgroundColor: context.agroColors.orange.withValues(
+                    alpha: .14,
+                  ),
+                  shape: const StadiumBorder(),
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                ),
               ),
             ),
-          ),
           IconButton(
             tooltip:
                 state.darkMode ? 'Activar modo claro' : 'Activar modo oscuro',
@@ -257,12 +265,18 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                         children: [
                           Text(
                             stringOf(state.profile['full_name'], 'Mi cuenta'),
+                            maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontWeight: FontWeight.w700),
+                            style: const TextStyle(
+                              fontSize: 14,
+                              height: 1.15,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                           const Text(
                             'Agricultor',
-                            style: TextStyle(fontSize: 12),
+                            maxLines: 1,
+                            style: TextStyle(fontSize: 12, height: 1.15),
                           ),
                         ],
                       ),
