@@ -2,13 +2,15 @@
 import { ChevronDown, Download, Images, Pencil, RotateCcw, Save, Upload, Wrench } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { courseImagePath } from "@/lib/course-image";
-import { useApi } from "./auth-provider";
+import { supabase } from "@/lib/supabase";
+import { useApi, useAuth } from "./auth-provider";
 import { defaultMaintenanceMessage, landingImage, landingImages, useLandingStatus, type ImageSlot, type LandingSettings } from "./platform-status";
 import { ErrorNotice, Loading, Modal, useResource } from "./workspace-ui";
 
 type Release={id:string;version_code:number;version_name:string;byte_size:number;pushed_at:string|null};
 type Platform={settings:LandingSettings;releases:Release[];push_configured:boolean};
 type Resource={id:string;name:string;url:string};
+const apkMime="application/vnd.android.package-archive";
 const messages:Record<string,string>={
   sent:"Se envió el aviso al canal de Android.",
   already_sent:"Esta versión ya tiene un aviso enviado.",
@@ -20,6 +22,7 @@ const messages:Record<string,string>={
 
 export function LandingAdmin() {
   const {api,patch,post}=useApi();
+  const {scope}=useAuth();
   const {settings:publicSettings}=useLandingStatus();
   const [revision,setRevision]=useState(0);
   const platform=useResource<Platform>("/admin/platform",revision,true);
@@ -27,11 +30,16 @@ export function LandingAdmin() {
   const [busy,setBusy]=useState<string|null>(null);
   const [error,setError]=useState("");
   const [notice,setNotice]=useState("");
+  const [feedbackAction,setFeedbackAction]=useState("");
   const [editing,setEditing]=useState<ImageSlot|null>(null);
-  const releases=platform.data?.releases??[];
+  const [uploadedRelease,setUploadedRelease]=useState<Release>();
+  const [releaseChoice,setReleaseChoice]=useState<string>();
+  const listedReleases=platform.data?.releases??[];
+  const releases=uploadedRelease&&!listedReleases.some(item=>item.id===uploadedRelease.id)
+    ? [uploadedRelease,...listedReleases] : listedReleases;
 
   async function action(key:string,fn:()=>Promise<{push?:string}|unknown>,success:string) {
-    setBusy(key);setError("");setNotice("");
+    setBusy(key);setFeedbackAction(key);setError("");setNotice("");
     try {
       const result=await fn() as {push?:string};
       setNotice([success,result?.push&&messages[result.push]].filter(Boolean).join(" "));
@@ -53,10 +61,24 @@ export function LandingAdmin() {
     void action("download",()=>patch("/admin/platform",{download_enabled:form.has("enabled"),
       landing_url:String(form.get("landing_url")??"").trim()||null,...(release?{release_id:release}:{})}),"Descarga actualizada.");
   }
-  function upload(file:FormDataEntryValue|null,path:string,key:string,success:string) {
-    if(!(file instanceof File)||!file.size){setError("Selecciona el archivo que deseas subir.");return;}
-    const data=new FormData();data.set("file",file);
-    void action(key,()=>api(path,{method:"POST",body:data}),success);
+  function uploadApk(event:FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setFeedbackAction("apk");setNotice("");
+    const file=new FormData(event.currentTarget).get("apk");
+    if(!(file instanceof File)||!file.size||!/\.apk$/i.test(file.name)){
+      setError("Selecciona un archivo APK.");return;
+    }
+    if(file.size>50000000){setError("El APK supera los 50 MB.");return;}
+    void action("apk",async()=>{
+      const {id,path,token}=await post<{id:string;path:string;token:string}>("/admin/platform/android/uploads",{filename:file.name,size:file.size});
+      if(!scope.isCurrent())throw new Error("La sesión cambió. Inicia sesión para continuar.");
+      const apk=new File([file],file.name,{type:apkMime});
+      const stored=await supabase().storage.from("agrocic-apk").uploadToSignedUrl(path,token,apk,{contentType:apkMime});
+      if(stored.error)throw new Error(`No se pudo subir el APK a Supabase. ${stored.error.message}`);
+      const verified=await post<Release>(`/admin/platform/android/uploads/${id}/verify`,{});
+      setUploadedRelease(verified);
+      setReleaseChoice(verified.id);
+    },"APK verificado y seleccionado. Guarda la publicación para habilitar la descarga.");
   }
   async function saveImage(slot:ImageSlot,selected:File|string) {
     const path=`/admin/platform/images/${slot}`;
@@ -70,10 +92,11 @@ export function LandingAdmin() {
   if(platform.loading&&!platform.data)return <Loading />;
   if(platform.error&&!platform.data)return <ErrorNotice message={platform.error} onRetry={()=>setRevision(value=>value+1)} />;
   if(!settings)return null;
+  const feedback=<>{error&&<ErrorNotice message={error} />}{notice&&<div role="status" className="alert alert-success">{notice}</div>}</>;
+  const androidFeedback=["apk","download","push"].includes(feedbackAction);
 
   return <div className="platform-admin">
-    {error&&<ErrorNotice message={error} />}
-    {notice&&<div role="status" className="alert alert-success">{notice}</div>}
+    {!androidFeedback&&feedback}
     <div className="platform-settings-grid">
       <section className="card">
         <h2><Wrench size={19}/> Mantenimiento</h2>
@@ -86,12 +109,13 @@ export function LandingAdmin() {
       </section>
       <section className="card">
         <h2><Download size={19}/> Descarga de Android</h2>
-        <form className="form-stack" onSubmit={event=>{event.preventDefault();upload(new FormData(event.currentTarget).get("apk"),"/admin/platform/android","apk","APK verificado y guardado. Selecciónalo y guarda para publicarlo.");}}>
-          <label className="field">APK compilado y firmado<input name="apk" type="file" accept=".apk,application/vnd.android.package-archive" required /></label>
-          <button className="button button-outline" disabled={!!busy}>{busy==="apk"?"Verificando y subiendo…":"Subir APK"}</button>
+        <form className="form-stack" onSubmit={uploadApk}>
+          <label className="field">APK compilado y firmado<input name="apk" type="file" accept=".apk,application/vnd.android.package-archive" required disabled={!!busy}/></label>
+          <button className="button button-outline" disabled={!!busy}>{busy==="apk"?"Subiendo y verificando…":"Subir APK"}</button>
+          {feedbackAction==="apk"&&feedback}
         </form>
         <form className="form-stack release-settings" onSubmit={saveDownload} key={`${settings.release_id}:${settings.download_enabled}:${settings.landing_url}`}>
-          <label className="field">Versión que se descarga<select name="release_id" defaultValue={settings.release_id??""}>
+          <label className="field">Versión que se descarga<select name="release_id" value={releaseChoice??settings.release_id??""} onChange={event=>setReleaseChoice(event.target.value)}>
             <option value="">Seleccionar APK</option>
             {releases.map(release=><option key={release.id} value={release.id} disabled={release.version_code<(settings.android_version_code??0)}>
               {release.version_name} · código {release.version_code} · {(release.byte_size/1000000).toFixed(1)} MB</option>)}
@@ -100,6 +124,7 @@ export function LandingAdmin() {
           <label className="check-label"><input type="checkbox" name="enabled" defaultChecked={settings.download_enabled} /> Mostrar «Descargar APK Android»</label>
           {!platform.data?.push_configured&&<p className="notice-small">El aviso fuera de la app requiere Firebase Cloud Messaging. La app conectada recibe las versiones desde Supabase.</p>}
           <button className="button button-green" disabled={!!busy}>Guardar publicación</button>
+          {androidFeedback&&feedbackAction!=="apk"&&feedback}
           {platform.data?.push_configured&&settings.download_enabled&&!releases.find(row=>row.id===settings.release_id)?.pushed_at&&
             <button className="button button-outline" type="button" disabled={!!busy}
               onClick={()=>void action("push",()=>post("/admin/platform/android/push"),"")}>Reintentar aviso de Android</button>}

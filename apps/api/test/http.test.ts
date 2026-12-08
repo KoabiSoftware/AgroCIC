@@ -16,8 +16,26 @@ const cropId='b0000000-0000-4000-a000-000000000001';
 
 test('HTTP authentication, role guards and DTO validation',async(t)=>{
  let profileError:any=null,profileRole='farmer',repairRole:string|undefined,authUnavailable=false,repairs=0,maintenance=false;
+ let apkDownloadPath:string|undefined;
  const factory={
   configured:true,
+  admin:()=>({
+   storage:{from:(bucket:string)=>{
+    assert.equal(bucket,'agrocic-apk');
+    return {
+     list:async()=>({data:[],error:null}),
+     createSignedUploadUrl:async(_path:string,options:{upsert:boolean})=>{
+      assert.equal(options.upsert,false);
+      return {data:{token:'test-upload-token'},error:null};
+     },
+     download:async(path:string)=>{
+      apkDownloadPath=path;
+      return {data:null,error:{message:'missing'}};
+     },
+    };
+   }},
+   from:()=>({select:()=>({eq:()=>({maybeSingle:async()=>({data:null,error:null})})})}),
+  }),
   client:()=>({
    auth:{getUser:async(token:string)=>authUnavailable ? {data:{user:null},error:{message:'fetch failed',name:'AuthRetryableFetchError',status:0}} : token==='test-session'
     ? {data:{user:{id:userId}},error:null}
@@ -69,6 +87,21 @@ test('HTTP authentication, role guards and DTO validation',async(t)=>{
   await auth(request(server).patch(`/v1/admin/lessons/${cropId}`)).send({youtube_url:null}).expect(404);
   await auth(request(server).get('/v1/agronomy/reports')).expect(403);
   });
+ await t.test('APK uploads use a private admin path and reject unsupported or missing files',async()=>{
+  const prepare='/v1/admin/platform/android/uploads';
+  await auth(request(server).post(prepare)).send({filename:'app.apk',size:27282171}).expect(403);
+  profileRole='admin';
+  try {
+   await auth(request(server).post(prepare)).send({filename:'app.zip',size:27282171}).expect(400);
+   await auth(request(server).post(prepare)).send({filename:'app.apk',size:50000001}).expect(400);
+   const ticket=await auth(request(server).post(prepare)).send({filename:'app.apk',size:27282171}).expect(201);
+   assert.equal(ticket.body.path,`pending/${userId}/${ticket.body.id}.apk`);
+   assert.equal(ticket.body.token,'test-upload-token');
+   await auth(request(server).post(`${prepare}/invalid/verify`)).expect(400);
+   await auth(request(server).post(`${prepare}/${ticket.body.id}/verify`)).expect(400);
+   assert.equal(apkDownloadPath,ticket.body.path);
+  } finally {profileRole='farmer';}
+ });
   await t.test('Missing application schema is not reported as expired login or missing internet',async()=>{
    profileError={code:'PGRST205'};repairs=0;
    try{const response=await auth(request(server).get('/v1/crops')).expect(503);assert.equal(response.body.code,'PROFILE_NOT_READY');assert.match(response.body.message,/sesión es válida/);assert.equal(repairs,0);}finally{profileError=null;}

@@ -1,6 +1,7 @@
-import { BadRequestException, Body, CanActivate, ConflictException, Controller, ExecutionContext, Get, Inject, Injectable, Param, Patch, Post, Res, ServiceUnavailableException, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { BadRequestException, Body, CanActivate, ConflictException, Controller, ExecutionContext, Get, Inject, Injectable, Param, ParseUUIDPipe, Patch, Post, Res, ServiceUnavailableException, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import type { Response } from 'express';
+import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { AuthRequest, Context, Public, Roles, SupabaseFactory } from './security';
 import { unwrap } from './domain';
@@ -12,6 +13,10 @@ const publicReleaseFields='id,version_code,version_name,byte_size,uploaded_at,pu
 type Release={id:string;version_code:number;version_name:string;object_path:string;pushed_at:string|null;signer_sha256:string};
 type Settings={maintenance:boolean;maintenance_message:string;download_enabled:boolean;release_id:string|null;landing_url:string|null;android_version_code:number|null;android_version_name:string|null};
 const apkMime='application/vnd.android.package-archive';
+const apkLimit=50000000;
+const apkUploadInput=z.object({
+  filename:z.string().min(5).max(255).regex(/\.apk$/i),size:z.number().int().min(1).max(apkLimit),
+}).strict();
 const uploads={files:1,fieldSize:4096};
 const maintenanceDefault='AgroCIC está en mantenimiento. Por favor, vuelve más tarde.';
 const landingUrl=z.url({protocol:/^https$/}).max(512).refine(value=>{const url=new URL(value);return !url.username&&!url.password;});
@@ -128,10 +133,49 @@ export class PlatformAdminController {
   }
 
   @Post('android')
-  @UseInterceptors(FileInterceptor('file',{limits:{...uploads,fileSize:50000000}}))
+  @UseInterceptors(FileInterceptor('file',{limits:{...uploads,fileSize:apkLimit}}))
   async uploadApk(@UploadedFile() file?:Express.Multer.File) {
     if(!file?.buffer.length||!/\.apk$/i.test(file.originalname))throw new BadRequestException('Selecciona un archivo APK compilado.');
-    const release=await verifiedAndroidPackage(file.buffer);
+    return this.registerApk(file.buffer);
+  }
+
+  @Post('android/uploads')
+  async prepareApkUpload(@Context() ctx:AuthRequest,@Body() body:unknown) {
+    if(!apkUploadInput.safeParse(body).success)throw new BadRequestException('Selecciona un APK de hasta 50 MB.');
+    const bucket=this.factory.admin().storage.from('agrocic-apk');
+    const folder=`pending/${ctx.user.id}`;
+    // Signed upload URLs expire after two hours. Discard abandoned files for this admin.
+    const old=await bucket.list(folder,{limit:100,sortBy:{column:'created_at',order:'asc'}});
+    const cutoff=Date.now()-24*60*60*1000;
+    const abandoned=old.data?.filter(item=>item.id&&item.created_at&&Date.parse(item.created_at)<cutoff).map(item=>`${folder}/${item.name}`) ?? [];
+    if(abandoned.length)await bucket.remove(abandoned);
+    const id=randomUUID();
+    const path=`${folder}/${id}.apk`;
+    const {data,error}=await bucket.createSignedUploadUrl(path,{upsert:false});
+    if(error||!data)throw new ServiceUnavailableException('No se pudo preparar la carga privada del APK.');
+    return {id,path,token:data.token};
+  }
+
+  @Post('android/uploads/:id/verify')
+  async verifyApkUpload(@Context() ctx:AuthRequest,@Param('id',new ParseUUIDPipe()) id:string) {
+    const db=this.factory.admin();
+    const destination=`verified/${ctx.user.id}/${id}.apk`;
+    const existing=unwrap(await db.from('android_releases').select(publicReleaseFields).eq('object_path',destination).maybeSingle());
+    if(existing)return existing;
+    const path=`pending/${ctx.user.id}/${id}.apk`;
+    const bucket=db.storage.from('agrocic-apk');
+    const {data,error}=await bucket.download(path);
+    if(error||!data?.size)throw new BadRequestException('Todavía no se recibió el APK completo. Vuelve a subirlo.');
+    try {
+      if(data.size>apkLimit)throw new BadRequestException('El APK supera los 50 MB.');
+      return await this.registerApk(Buffer.from(await data.arrayBuffer()),destination);
+    } finally {
+      await bucket.remove([path]);
+    }
+  }
+
+  private async registerApk(bytes:Buffer,destination?:string) {
+    const release=await verifiedAndroidPackage(bytes);
     const db=this.factory.admin();
     const current=unwrap<Release|null>(await db.from('android_releases').select('*').order('version_code',{ascending:false}).limit(1).maybeSingle());
     const expected=process.env.ANDROID_SIGNER_SHA256?.replaceAll(':','').trim().toLowerCase()||current?.signer_sha256;
@@ -139,11 +183,15 @@ export class PlatformAdminController {
     if(expected!==release.signer_sha256|| (current && current.signer_sha256!==release.signer_sha256))
       throw new BadRequestException('La firma difiere de la versión de AgroCIC que deben actualizar los usuarios.');
     if(current&&current.version_code>=release.version_code)throw new ConflictException('Compila el APK con un código de versión mayor al último cargado.');
-    const path=`${release.version_code}/${release.sha256}.apk`;
+    const path=destination??`${release.version_code}/${release.sha256}.apk`;
     const bucket=db.storage.from('agrocic-apk');
-    if((await bucket.upload(path,file.buffer,{contentType:apkMime})).error)throw new ServiceUnavailableException('No se guardó el APK. Comprueba el tamaño permitido por Storage.');
+    if((await bucket.upload(path,bytes,{contentType:apkMime,upsert:false})).error)
+      throw new ServiceUnavailableException('No se guardó el APK. Consulta la lista de versiones antes de reintentarlo.');
     const result=await db.from('android_releases').insert({...release,object_path:path}).select(publicReleaseFields).single();
-    if(result.error)await bucket.remove([path]);
+    if(result.error){
+      await bucket.remove([path]);
+      if(result.error.code==='23505')throw new ConflictException('El APK o su código de versión ya está registrado.');
+    }
     return unwrap(result);
   }
 }

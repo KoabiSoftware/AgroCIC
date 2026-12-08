@@ -230,7 +230,7 @@ Para generar planes de fertilización, eliminar cuentas o guardar el texto extra
 
 Una vez asignado tu dominio HTTPS, ponlo como **Site URL** en **Supabase → Authentication → URL Configuration**. Autoriza `https://TU-DOMINIO/auth/callback` y `https://TU-DOMINIO/auth/restablecer` como **Redirect URLs**. Verifica `/`, `/v1/health`, `/agrocic-api/health/ready` y el acceso en `/app`. Las compilaciones de Flutter para producción pueden usar `https://TU-DOMINIO/v1` como `API_BASE_URL`.
 
-Los adjuntos enviados a través del contenedor están sujetos al [límite de Vercel Functions](https://vercel.com/docs/functions/limitations). Con el límite predeterminado de 4.5 MB por solicitud, fotos o informes grandes y la carga de APK desde el panel pueden devolver HTTP 413.
+El panel envía el APK directamente al almacenamiento privado de Supabase. La API verifica la firma y registra la versión antes de que el administrador pueda publicarla. Los otros adjuntos que atraviesan el contenedor siguen sujetos al [límite de solicitudes de Vercel](https://vercel.com/docs/functions/limitations).
 
 ## Docker opcional
 
