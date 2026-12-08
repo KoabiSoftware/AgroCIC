@@ -1,7 +1,7 @@
 "use client";
 
 import "./coffee-services.css";
-import { FormEvent, useState } from "react";
+import { FormEvent, useRef, useState } from "react";
 import { useApi, useAuth } from "./auth-provider";
 import { Loading, useResource } from "./workspace-ui";
 import { createUuid } from "@/lib/uuid";
@@ -15,7 +15,7 @@ function values(event: FormEvent<HTMLFormElement>) {
   return new FormData(event.currentTarget);
 }
 
-export function ParcelServices({ cropId, professional }: { cropId: string; professional: boolean }) {
+export function ParcelServices({ cropId, professional, onOpenPlan }: { cropId: string; professional: boolean; onOpenPlan?: () => void }) {
   const { api, post } = useApi();
   const { session, profile } = useAuth();
   const premium = profile?.modality === "premium";
@@ -25,6 +25,8 @@ export function ParcelServices({ cropId, professional }: { cropId: string; profe
   const revision = localRevision + useSoilRevision(tab === "soil" || tab === "calculations");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const saving = useRef(false);
+  const [notice, setNotice] = useState("");
   const base = `/crops/${cropId}`;
   const paths: Record<string, string> = { calculations: "calculations", soil: "soil-analyses", messages: "case/messages", proposals: "case/proposals", production: "production", activities: "activities", plans: "plans" };
   const data = useResource<Row | Row[]>(`${base}/${paths[tab]}`, revision);
@@ -39,19 +41,27 @@ export function ParcelServices({ cropId, professional }: { cropId: string; profe
   const catalog = useResource<Row[]>(tab === "calculations" ? "/commercial/catalog" : null,revision);
   const totals = useResource<Row>(tab === "production" ? `${base}/record-totals` : null, revision);
   const result = data.data;
+  const calculation = tab === "calculations" && !Array.isArray(result) ? result : null;
+  const issues: Row[] = calculation?.diagnostics ?? [];
+  const actionNeeded = issues.some(issue => issue.code === "modality_missing");
+  const ready = calculation?.status === "ready_to_calculate" || calculation?.status === "calculated" && !calculation?.saved_plan;
+  const history: Row[] = calculation?.runs ?? [];
   const rows = Array.isArray(result) ? result : [];
   const analysisForCalculation = useResource<Row[]>(!professional && tab === "calculations" ? `${base}/soil-analyses` : null, revision);
 
   async function perform(operation: () => Promise<unknown>) {
-    if (busy) return;
+    if (saving.current) return;
+    saving.current = true;
     setBusy(true);
     setError("");
+    setNotice("");
     try {
       await operation();
       setRevision(value => value + 1);
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "No se pudo completar la operación.");
     } finally {
+      saving.current = false;
       setBusy(false);
     }
   }
@@ -72,8 +82,24 @@ export function ParcelServices({ cropId, professional }: { cropId: string; profe
         <button type="button" key={id} aria-pressed={tab === id} onClick={() => { setTab(id); setError(""); }}>{label}</button>)}
     </nav>
     {(error || data.error || totals.error || expenses.error || labDrafts.error) && <p role="alert">{error || data.error || totals.error || expenses.error || labDrafts.error}</p>}
+    {notice && <p className="alert alert-success" role="status">{notice}</p>}
     {data.loading && <Loading />}
     {tab === "calculations" && <>
+      {calculation && <section className="fertilization-status" aria-labelledby="fertilization-title">
+        <h3 id="fertilization-title">{calculation.saved_plan ? "Plan de fertilización guardado" : ready ? "Tu plan está listo para generar"
+          : actionNeeded ? "Elige cómo vas a fertilizar" : calculation.needs_plan_review ? "Tu plan necesita revisión" : "Tu plan está pendiente"}</h3>
+        {!professional && <p>{calculation.saved_plan ? "Consulta abajo las cantidades y el análisis usado." : ready
+          ? "Genera tu plan con los datos revisados de la parcela."
+          : actionNeeded ? "Abre Aplicar y elige fertilización orgánica o química."
+          : calculation.requires_recalculation ? "El equipo técnico debe revisar las aplicaciones que registraste."
+          : "Tu plan estará listo cuando el equipo técnico termine la revisión de los datos o la configuración."}</p>}
+        {actionNeeded && onOpenPlan && <button type="button" onClick={onOpenPlan}>Ir a Aplicar</button>}
+        {calculation.own_reviewed_analysis && <button type="button" onClick={() => setTab("soil")}>Ver análisis revisado</button>}
+        {professional && <><p>{calculation.message} · {calculation.source_message}</p>
+          <SoilIssues issues={issues} />
+          {calculation.recalculation && <details open={!!calculation.requires_recalculation}><summary>Recálculo posterior</summary><SoilIssues issues={[calculation.recalculation]} /></details>}
+        </>}
+      </section>}
       {catalog.data?.length ? <details><summary>Información comercial</summary>
         {catalog.data.map(row => <article key={row.id}>
           <strong>{row.sponsored ? row.name + " · Patrocinado" : row.composition}</strong>
@@ -85,32 +111,34 @@ export function ParcelServices({ cropId, professional }: { cropId: string; profe
           </>}
         </article>)}
       </details> : null}
-      {!Array.isArray(result) && result && <>
-        <p>{result.message}</p><p>{result.source_message}</p>
-        {result.saved_plan && <p>Plan guardado · {result.method?.version} · {new Date(result.saved_plan.created_at).toLocaleString("es-PE")}</p>}
-        {result.own_reviewed_analysis && <button type="button" onClick={()=>setTab("soil")}>Consultar análisis de la parcela</button>}
-        {result.source?.sampled_on && <p>Muestreo {result.source.sampled_on}{result.source.distance_km!=null?` · ${result.source.distance_km.toFixed(2)} km · ${result.source.difference_m.toFixed(0)} m de diferencia de altitud`:""}</p>}
-        {result.diagnostics ? <SoilIssues issues={result.diagnostics} /> : result.missing?.length>0 && <ul>{result.missing.map((item:string)=><li key={item}>{item}</li>)}</ul>}
-        {result.recalculation && <details open={!!result.requires_recalculation}><summary>Recálculo posterior</summary><SoilIssues issues={[result.recalculation]} /></details>}
-        {result.needs_plan_review && <p>Cambió el método o el análisis utilizado. Guarda otra solicitud para crear una revisión. El cálculo anterior sigue disponible en el historial.</p>}
-        {result.result && <ul>{Object.entries(result.result as Record<string,{value:number;unit:string}>).map(([name,item])=><li key={name}>{name} · {item.value} {item.unit}</li>)}</ul>}
+      {calculation && <>
+        {calculation.saved_plan && <p>{calculation.source_message} · {new Date(calculation.saved_plan.created_at).toLocaleString("es-PE")}</p>}
+        {calculation.source?.sampled_on && <p>Muestreo {calculation.source.sampled_on}{calculation.source.distance_km!=null?` · ${calculation.source.distance_km.toFixed(2)} km · ${calculation.source.difference_m.toFixed(0)} m de diferencia de altitud`:""}</p>}
+        {calculation.result && <CalculationAmounts result={calculation.result} />}
       </>}
-      {!professional && <form onSubmit={event => submit(event, fields => post(`${base}/calculations`, {
-        analysis_id: fields.get("analysis_id") || undefined,
-        parent_id: fields.get("parent_id") || undefined,
-      }))}>
-        <label>Análisis de la parcela<select name="analysis_id"><option value="">Sin seleccionar</option>
+      {!professional && calculation && !actionNeeded && (!calculation.saved_plan || calculation.needs_plan_review) && <form className="fertilization-request" onSubmit={event => submit(event, async fields => {
+        const saved = await post<Row>(`${base}/calculations`, {
+          analysis_id: fields.get("analysis_id") || undefined,
+          parent_id: fields.get("parent_id") || undefined,
+        });
+        setNotice(saved.status === "calculated" ? "Tu plan quedó guardado." : "Tu solicitud quedó registrada. Puedes consultarla en el historial.");
+      })}>
+        <label>Análisis de la parcela<select name="analysis_id"><option value="">Usar los datos disponibles</option>
           {analysisForCalculation.data?.filter(row=>row.review_status==="validated").map(row => <option key={row.id} value={row.id}>{row.sample_code || row.source || row.created_at}</option>)}</select></label>
-        <label>Solicitud anterior<select name="parent_id"><option value="">Primera solicitud</option>
-          {!Array.isArray(result) && result?.runs?.map((row: Row) => <option key={row.id} value={row.id}>{new Date(row.created_at).toLocaleString()}</option>)}</select></label>
-        <button disabled={busy}>{!Array.isArray(result)&&result?.status==="ready_to_calculate"?"Generar plan de fertilización":"Guardar solicitud"}</button>
+        {history.length > 0 && <label>Revisar una solicitud anterior (opcional)<select name="parent_id"><option value="">Sin solicitud anterior</option>
+          {history.map(row => <option key={row.id} value={row.id}>{new Date(row.created_at).toLocaleString("es-PE")}</option>)}</select></label>}
+        <button className="button button-green" disabled={busy}>{busy ? "Guardando…" : ready ? "Generar plan de fertilización" : "Guardar solicitud"}</button>
       </form>}
-      {!Array.isArray(result) && result?.runs?.map((row: Row) => <details key={row.id}><summary>{new Date(row.created_at).toLocaleString()} · {row.status==="calculated"?"Calculado":"Pendiente de configuración"}</summary>
-        {row.input_snapshot?.method?.version && <p>Versión {row.input_snapshot.method.version}</p>}{row.input_snapshot?.source?.message&&<p>{row.input_snapshot.source.message}</p>}
-        {row.result && <ul>{Object.entries(row.result as Record<string,{value:number;unit:string}>).map(([name,item])=><li key={name}>{name} · {item.value} {item.unit}</li>)}</ul>}</details>)}
+      {history.length > 0 && <details className="fertilization-history"><summary>Historial de solicitudes ({history.length})</summary>
+        {history.map(row => <details key={row.id}><summary>{new Date(row.created_at).toLocaleString("es-PE")} · {row.status==="calculated" ? "Plan calculado" : "Pendiente"}</summary>
+          {professional && row.input_snapshot?.method?.version && <p>Versión {row.input_snapshot.method.version}</p>}
+          {row.input_snapshot?.source?.message && <p>{row.input_snapshot.source.message}</p>}
+          {row.result && <CalculationAmounts result={row.result} />}
+        </details>)}
+      </details>}
     </>}
     {tab === "soil" && <>
-      {!professional && !premium && <p>Los análisis propios requieren Premium. Las referencias esperan criterios aprobados.</p>}
+      {!professional && !premium && <p>Tu equipo técnico está preparando las referencias de suelo. Si tienes un informe propio, puedes solicitar orientación.</p>}
       {!professional && premium && <form onSubmit={event => submit(event, fields => {
         if (!fields.get("sampled_on")) fields.delete("sampled_on");
         return api(`${base}/soil-analyses`, {method:"POST",body:fields});
@@ -286,18 +314,105 @@ export function AssignedParcels() {
   </>;
 }
 
+const correctionLabels = {
+  product: "Producto",
+  quantity: "Cantidad y unidad",
+  application_date: "Fecha de aplicación",
+  frequency: "Frecuencia",
+};
+
+export function PlanCorrections({ cropId, planId, onChange }: { cropId: string; planId: string; onChange: () => void }) {
+  const { post } = useApi();
+  const { profile } = useAuth();
+  const [revision, setRevision] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const path = `/crops/${cropId}`;
+  const versions = useResource<Row[]>(`${path}/plan-versions`);
+  const corrections = useResource<Row[]>(`${path}/activity-corrections`, revision);
+  const planVersions = versions.data?.filter(version => version.plan_id === planId) ?? [];
+  const latest = planVersions[0];
+  const history = corrections.data?.filter(row => planVersions.some(version => version.revision === row.plan_version_id)) ?? [];
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    const form = event.currentTarget;
+    const fields = values(event);
+    if (busy || !latest) return;
+    const changes = Object.fromEntries(Object.keys(correctionLabels).flatMap(key => {
+      const value = String(fields.get(key) ?? "").trim();
+      return value ? [[key, value]] : [];
+    }));
+    if (!Object.keys(changes).length) return setError("Indica al menos un cambio en el plan.");
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await post(`${path}/activity-corrections`, {
+        plan_version_id: latest.revision,
+        proposed_values: changes,
+        justification: fields.get("justification"),
+        technical_basis: fields.get("technical_basis"),
+      });
+      form.reset();
+      setRevision(current => current + 1);
+      setNotice("Corrección guardada para revisión.");
+      onChange();
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "No se pudo guardar la corrección.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <section className="plan-correction-fields">
+    <h3>Correcciones del plan</h3>
+    {(error || versions.error || corrections.error) && <p role="alert">{error || versions.error || corrections.error}</p>}
+    {notice && <p role="status">{notice}</p>}
+    {(versions.loading || corrections.loading) && <Loading />}
+    {latest && profile?.role === "agronomist" && <form className="form-stack" onSubmit={save}>
+      <p>Propón los cambios necesarios para la revisión {latest.revision}.</p>
+      <label>Producto<input name="product" maxLength={200} /></label>
+      <label>Cantidad y unidad<input name="quantity" maxLength={120} /></label>
+      <label>Fecha de aplicación<input name="application_date" type="date" /></label>
+      <label>Frecuencia<input name="frequency" maxLength={160} /></label>
+      <label>Justificación<textarea name="justification" maxLength={10000} required /></label>
+      <label>Respaldo técnico<textarea name="technical_basis" maxLength={10000} required /></label>
+      <button type="submit" className="button button-green" disabled={busy}>{busy ? "Guardando…" : "Guardar corrección"}</button>
+    </form>}
+    {!corrections.loading && !corrections.error && history.length === 0 && <p>Aún no hay correcciones para este plan.</p>}
+    {history.map(row => <details key={row.id}>
+      <summary>Pendiente · {new Date(row.created_at).toLocaleString("es-PE")}</summary>
+      <p>Responsable · {row.author?.full_name || (profile && row.author_id === profile.id ? profile.full_name : row.author_id ?? "Cuenta retirada")}</p>
+      <p><strong>Justificación</strong> {row.justification}</p>
+      <p><strong>Respaldo técnico</strong> {row.technical_basis}</p>
+      <ul>{Object.entries(row.proposed_values ?? {}).map(([key, value]) =>
+        <li key={key}>{correctionLabels[key as keyof typeof correctionLabels] ?? key} · {String(value)}</li>)}</ul>
+    </details>)}
+  </section>;
+}
+
 export function FarmerLibrary() {
   const [query,setQuery] = useState("");
   const library = useResource<Row[]>(`/library?q=${encodeURIComponent(query)}`);
   return <section className="card coffee-services">
     <h2>Biblioteca técnica</h2>
-    <label>Buscar guías<input value={query} onChange={event => setQuery(event.target.value)} /></label>
+    <form onSubmit={event => setQuery(String(values(event).get("query") ?? "").trim())}>
+      <label>Buscar guías<input name="query" type="search" placeholder="Ej. suelo, café o cosecha" /></label>
+      <button type="submit">Buscar</button>
+    </form>
     {library.loading && <Loading />}
     {library.error && <p role="alert">{library.error}</p>}
-    {library.data?.length === 0 && <p>No se encontraron guías revisadas.</p>}
+    {library.data?.length === 0 && <p>{query ? "No hay guías publicadas que coincidan con tu búsqueda." : "Las guías aparecerán aquí cuando el equipo las revise y publique."}</p>}
     {library.data?.map(entry => <details key={entry.id}><summary>{entry.title}</summary>
       {(entry.image_url || entry.image) && <img src={entry.image_url || `/images/${entry.image}`} alt={`Ilustración de ${entry.title}`} />}
       <p>{entry.symptoms}</p><p>{entry.body}</p><small>{entry.source}</small>
     </details>)}
   </section>;
+}
+
+function CalculationAmounts({ result }: { result: Record<string, { value: number; unit: string }> }) {
+  return <dl className="fertilization-amounts">{Object.entries(result).map(([name, item]) =>
+    <div key={name}><dt>{name.replaceAll("_", " ")}</dt>
+      <dd>{new Intl.NumberFormat("es-PE", { maximumFractionDigits: 3 }).format(item.value)} {item.unit}</dd></div>)}</dl>;
 }

@@ -473,8 +473,6 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
               onRetry={reload}
             />
           )}
-          {selected && view === "home" && <ParcelServices key={selected.id} cropId={selected.id} professional={embedded != null} />}
-          {view === "home" && <FarmerLibrary />}
           {view === "home" && (
             <>
               <div className="page-heading">
@@ -483,7 +481,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
                     <span />
                     TU CAMPO, AL DÍA
                   </div>
-                  <h1>Hola, {userName.split(" ")[0]}.</h1>
+                  <h1>{auth.profile.full_name?.trim() ? `Hola, ${auth.profile.full_name.trim()}.` : "Tu campo"}</h1>
                   <p>Lo que pasa en tu cultivo y lo que sigue por hacer.</p>
                 </div>
                 <button
@@ -544,6 +542,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
                           </div>
                         </div>
                       </article>
+                      <ParcelServices key={selected.id} cropId={selected.id} professional={embedded != null} onOpenPlan={() => setView("tasks")} />
                       <div className="quick-actions">
                         <button
                           className="quick-action"
@@ -707,6 +706,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
               )}
             </>
           )}
+          {view === "home" && <FarmerLibrary />}
           {view === "crops" && (
             <>
               <Heading
@@ -1682,7 +1682,9 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
                 <option value="">Por definir</option><option value="chemical">Química</option><option value="organic">Orgánica</option>
               </select></label>
               <label className="field">Densidad (plantas/ha)<input name="plants_per_ha" type="number" min="1" step="1" defaultValue={modal.row?.details?.plants_per_ha??""}/></label>
-              <label className="field">Rendimiento objetivo (qq/ha)<input name="target_yield_qq_ha" type="number" min="0.01" step="any" defaultValue={modal.row?.details?.target_yield_qq_ha??""}/></label>
+              <label className="field">Meta por campaña (qq/ha)<input name="target_yield_qq_ha" type="number" min="0.01" step="any" defaultValue={modal.row?.details?.target_yield_qq_ha??""}/>
+                <small>Un quintal equivale a 46 kg de café pergamino seco.</small>
+              </label>
               <Textarea
                 label="Contexto y observaciones"
                 name="notes"

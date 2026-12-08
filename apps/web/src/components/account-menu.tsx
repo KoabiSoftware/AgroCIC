@@ -26,8 +26,10 @@ export function PersonAvatar({source}:{source?:string|null}) {
 export function AccountMenu({logout,from="field"}:{logout:()=>void;from?:"field"|"manage"}) {
   const {profile}=useAuth();
   if(!profile)return null;
+  const name = profile.full_name?.trim();
+  const isRoleName = /^(admin(istrador)?|agr[oó]nomo|agricultor)$/i.test(name ?? "");
   return <details className="global-account">
-    <summary className="account-trigger"><AccountAvatar /><span><strong>{profile.full_name || "Mi cuenta"}</strong><small>{label(profile.role)}</small></span><ChevronDown size={16} /></summary>
+    <summary className="account-trigger"><AccountAvatar /><span><strong>{name && !isRoleName ? name : "Mi cuenta"}</strong><small>{label(profile.role)}</small></span><ChevronDown size={16} /></summary>
     <div className="account-menu-options">
       <Link href={`/cuenta?desde=${from}`}><UserRound size={16} /> Ver perfil</Link>
       <button type="button" onClick={logout}><LogOut size={16} /> Cerrar sesión</button>

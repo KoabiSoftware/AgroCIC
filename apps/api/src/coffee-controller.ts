@@ -3,16 +3,28 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { randomUUID } from 'node:crypto';
 import sharp from 'sharp';
+import { z } from 'zod';
 import { AuthRequest, Context, Roles, SupabaseFactory } from './security';
 import { DomainService, unwrap } from './domain';
 import { AgreementDraft, CalculationRequest, CaseMessage, CaseProposal, ExpenseRecord, FormulaDraft, LabDraft, LibraryEntry, ModalityConfiguration, ProductDraft, ProductionRecord, QuestionnaireDraft, ReadMessages, SoilMetadata, SoilReferenceImport, SupplierDraft } from './coffee-dto';
 import { extractSoilText } from './soil-extraction';
 import { SoilParcelService } from './soil-parcel';
 import { sampleReview } from './soil-review';
+import { checked } from './soil-methods';
 import { ApprovalBasis, CorrectionProposal, SaleRecord, SampleAssignment, SampleRegistration, SoilConsent, SoilValidation } from './coffee-dto';
 
 const uuid = new ParseUUIDPipe();
 const soilBucket = 'agrocic-soil';
+const planOfferInput = z.object({
+  slug:z.string().trim().max(60).regex(/^[a-z0-9]+(-[a-z0-9]+)*$/),
+  name:z.string().trim().min(2).max(100),
+  price:z.number().min(0).max(99999999.99).multipleOf(.01).nullable(),
+  periodicity:z.enum(['monthly','yearly','one_time']).nullable(),
+  benefits:z.array(z.string().trim().min(1).max(220)).max(20),
+  parcel_limit:z.number().int().min(1).max(2147483647),
+  message_limit:z.number().int().min(0).max(2147483647),
+  analysis_limit:z.number().int().min(0).max(2147483647),
+});
 
 async function requireCapability(ctx:AuthRequest, capability:string) {
   const roleMatches = capability === 'principal_agronomist' ? ctx.role === 'agronomist' : ctx.role !== 'farmer';
@@ -166,8 +178,10 @@ export class CoffeeController {
   }
 
   @Get('crops/:id/activity-corrections')
-  corrections(@Context() ctx:AuthRequest,@Param('id',uuid) id:string) {
-    return this.domain.listCrop(ctx,'activity_corrections',id,'created_at');
+  async corrections(@Context() ctx:AuthRequest,@Param('id',uuid) id:string) {
+    await this.domain.crop(ctx,id);
+    return unwrap(await ctx.db.from('activity_corrections').select('*,author:profiles(full_name)')
+      .eq('crop_id',id).order('created_at',{ascending:false}).limit(500));
   }
 
   @Post('crops/:id/activity-corrections')
@@ -379,7 +393,41 @@ export class CoffeeAdminController {
 
   @Patch('modalities/:code')
   async editModality(@Context() ctx:AuthRequest, @Param('code') code: string, @Body() body: ModalityConfiguration) {
-    return unwrap(await ctx.db.from('account_modalities').update(body).eq('code',code).select('*').single());
+    const result=await ctx.db.from('account_modalities').update(body).eq('code',code).select('*').single();
+    if(result.error?.code==='22023') throw new BadRequestException(result.error.message);
+    return unwrap(result);
+  }
+
+  @Get('plan-offers')
+  async planOffers(@Context() ctx:AuthRequest) {
+    return unwrap(await ctx.db.from('account_plan_offers').select('*').order('archived_at',{nullsFirst:true}).order('edited_at',{ascending:false}));
+  }
+
+  @Post('plan-offers')
+  async createPlanOffer(@Context() ctx:AuthRequest,@Body() body:unknown) {
+    return this.savePlanOffer(ctx,null,null,'save',checked(planOfferInput,body),null);
+  }
+
+  @Patch('plan-offers/:id')
+  async editPlanOffer(@Context() ctx:AuthRequest,@Param('id',uuid) id:string,@Body() body:unknown) {
+    const {revision,...values}=checked(planOfferInput.extend({revision:z.number().int().min(1)}),body);
+    return this.savePlanOffer(ctx,id,revision,'save',values,null);
+  }
+
+  @Post('plan-offers/:id/state')
+  async changePlanOfferState(@Context() ctx:AuthRequest,@Param('id',uuid) id:string,@Body() body:unknown) {
+    const {revision,action,reason}=checked(z.object({revision:z.number().int().min(1),
+      action:z.enum(['publish','archive']),reason:z.string().trim().min(5).max(1500)}),body);
+    return this.savePlanOffer(ctx,id,revision,action,null,reason);
+  }
+
+  private async savePlanOffer(ctx:AuthRequest,id:string|null,revision:number|null,action:string,
+    values:z.infer<typeof planOfferInput>|null,reason:string|null) {
+    const result=await ctx.db.rpc('save_account_plan_offer',{
+      p_id:id,p_revision:revision,p_action:action,p_values:values,p_reason:reason,
+    });
+    if(result.error?.code==='22023') throw new BadRequestException(result.error.message);
+    return unwrap(result);
   }
 
   @Get('library')

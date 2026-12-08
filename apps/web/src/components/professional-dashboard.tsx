@@ -13,7 +13,7 @@ type MetricData={
 const number=new Intl.NumberFormat("es-PE");
 const monthName=new Intl.DateTimeFormat("es-PE",{month:"short",timeZone:"UTC"});
 
-export function ProfessionalDashboard({navigate,openField}:{navigate:(view:string)=>void;openField:(view:string)=>void}) {
+export function ProfessionalDashboard({navigate,openField}:{navigate:(view:string)=>void;openField?:(view:string)=>void}) {
   const revision=useSoilRevision(true,"professional_dashboard_revision");
   const [retry,setRetry]=useState(0);
   const {data,loading,error}=useResource<MetricData>("/agronomy/dashboard",revision+retry,true);
@@ -39,7 +39,7 @@ export function ProfessionalDashboard({navigate,openField}:{navigate:(view:strin
   return <div className="professional-metrics">
     {error&&<ErrorNotice message={error} onRetry={()=>setRetry(value=>value+1)} />}
     <section className="dashboard-section"><h2>Gestionar</h2><MetricCards metrics={metrics} navigate={navigate}/></section>
-    {field&&<section className="dashboard-section"><h2>Mi campo</h2><MetricCards metrics={field} navigate={openField}/></section>}
+    {field&&openField&&<section className="dashboard-section"><h2>Mi campo</h2><MetricCards metrics={field} navigate={openField}/></section>}
     <div className="dashboard-graphs">
       <section className="card metric-panel">
         <h2>Actividad de los últimos seis meses</h2>

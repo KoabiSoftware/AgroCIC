@@ -331,16 +331,7 @@ class WorkTab extends StatelessWidget {
             ActionRow(
               icon: Icons.eco_outlined,
               title: 'Plan de abonamiento',
-              subtitle:
-                  calculation['status'] == 'calculated'
-                      ? stringOf(
-                        calculation['source_message'],
-                        'Resultado disponible',
-                      )
-                      : stringOf(
-                        calculation['message'],
-                        'Pendiente de configuración agronómica',
-                      ),
+              subtitle: soilCalculationHint(calculation),
               onTap: () async {
                 await pushPage(
                   context,
@@ -1061,10 +1052,11 @@ class _PlanFormPageState extends State<PlanFormPage> {
           keyboardType: TextInputType.number,
         ),
         formField(
-          'Rendimiento objetivo (qq/ha)',
+          'Meta por campaña (qq/ha)',
           targetYield,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
         ),
+        const Text('Un quintal equivale a 46 kg de café pergamino seco.'),
         formField('Topografía o pendiente', terrain),
         formField(
           '¿Qué señales de la etapa observas?',

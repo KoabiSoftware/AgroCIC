@@ -70,10 +70,7 @@ const faqs = [
   ],
 ];
 
-function Brand(props:React.ComponentProps<typeof AgroBrand>) {
-  const {settings}=useLandingStatus();
-  return <AgroBrand {...props} image={landingImage("logo",settings)} />;
-}
+const Brand = AgroBrand;
 function DashboardPreview() {
   const [active, setActive] = useState(2);
   const {settings}=useLandingStatus();

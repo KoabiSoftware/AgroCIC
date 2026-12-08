@@ -226,7 +226,7 @@ En **Environment Variables**, configura estos valores para **Production** antes 
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` y `SUPABASE_PUBLISHABLE_KEY` | Clave pública del mismo proyecto |
 | `PORT` | `4000` |
 
-Para habilitar la eliminación de cuentas y guardar el texto extraído de los análisis, añade `SUPABASE_SERVICE_ROLE_KEY` como variable privada. Usa `CORS_ORIGINS` con orígenes HTTPS explícitos si otro sitio web necesita llamar a la API. Las peticiones de la web integrada usan el mismo origen.
+Para generar planes de fertilización, eliminar cuentas o guardar el texto extraído de los análisis, añade `SUPABASE_SERVICE_ROLE_KEY` como variable privada. Usa `CORS_ORIGINS` con orígenes HTTPS explícitos si otro sitio web necesita llamar a la API. Las peticiones de la web integrada usan el mismo origen.
 
 Una vez asignado tu dominio HTTPS, ponlo como **Site URL** en **Supabase → Authentication → URL Configuration**. Autoriza `https://TU-DOMINIO/auth/callback` y `https://TU-DOMINIO/auth/restablecer` como **Redirect URLs**. Verifica `/`, `/v1/health`, `/agrocic-api/health/ready` y el acceso en `/app`. Las compilaciones de Flutter para producción pueden usar `https://TU-DOMINIO/v1` como `API_BASE_URL`.
 

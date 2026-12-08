@@ -30,6 +30,29 @@ enum ParcelService {
   final String path;
 }
 
+bool _needsFertilizationMode(Json result) => asList(
+  result['diagnostics'],
+).any((issue) => issue['code'] == 'modality_missing');
+
+String soilCalculationHint(Json result) {
+  if (result['status'] == 'calculated') {
+    return stringOf(
+      result['source_message'],
+      'Consulta el resultado disponible.',
+    );
+  }
+  if (result['status'] == 'ready_to_calculate') {
+    return 'Ya puedes generar el plan con los datos revisados.';
+  }
+  if (_needsFertilizationMode(result)) {
+    return 'Abre Aplicar y elige fertilización orgánica o química.';
+  }
+  if (result['requires_recalculation'] == true) {
+    return 'El equipo técnico debe revisar las aplicaciones que registraste.';
+  }
+  return 'Tu plan estará listo cuando el equipo técnico termine la revisión o configuración.';
+}
+
 class ParcelServicePage extends StatefulWidget {
   const ParcelServicePage(this.service, {super.key});
   final ParcelService service;
@@ -351,14 +374,14 @@ class _ParcelServicePageState extends State<ParcelServicePage>
     return [
       ActionRow(
         icon: Icons.pending_actions_outlined,
-        title: stringOf(
-          result['message'],
-          'Pendiente de configuración agronómica',
-        ),
-        subtitle: stringOf(
-          result['source_message'],
-          'Consulta el estado del análisis de tu parcela.',
-        ),
+        title: switch (result['status']) {
+          'calculated' => 'Plan disponible',
+          'ready_to_calculate' => 'Tu plan está listo para generar',
+          _ when _needsFertilizationMode(result) =>
+            'Elige cómo vas a fertilizar',
+          _ => 'Tu plan está pendiente',
+        },
+        subtitle: soilCalculationHint(result),
         orange: result['status'] != 'calculated',
       ),
       if (result['source'] case final Map source)
@@ -384,18 +407,6 @@ class _ParcelServicePageState extends State<ParcelServicePage>
               ),
           icon: const Icon(Icons.description_outlined),
           label: const Text('Consultar análisis de la parcela'),
-        ),
-      if (result['diagnostics'] != null)
-        ...soilIssueRows(result['diagnostics'])
-      else
-        for (final item in result['missing'] as List? ?? const [])
-          Text(item.toString()),
-      if (result['recalculation'] != null)
-        ExpansionTile(
-          key: ValueKey(result['requires_recalculation']),
-          initiallyExpanded: result['requires_recalculation'] == true,
-          title: const Text('Recálculo posterior'),
-          children: soilIssueRows([result['recalculation']]),
         ),
       if (result['needs_plan_review'] == true)
         const Text(
@@ -440,7 +451,7 @@ class _ParcelServicePageState extends State<ParcelServicePage>
           ),
         ),
       smallGap,
-      if (snapshot['downloaded_at'] == null)
+      if (snapshot['downloaded_at'] == null && !_needsFertilizationMode(result))
         OutlinedButton(
           onPressed:
               busy

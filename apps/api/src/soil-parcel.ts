@@ -177,14 +177,14 @@ export class SoilParcelService {
     const planVersion=evaluation.plan_id ? unwrap<Row|null>(await ctx.db.from('plan_versions').select('revision')
       .eq('crop_id',cropId).eq('plan_id',evaluation.plan_id).order('revision',{ascending:false}).limit(1).maybeSingle()) : null;
     const reuse=previous && !parentId && !revisionRequired && !requiresRecalculation && evaluation.result && previous.plan_revision===(planVersion?.revision??null);
-    const saved:Row=reuse ? previous : unwrap(await this.factory.admin().from('agronomic_calculations').insert({crop_id:cropId,requested_by:ctx.user.id,
+    const saved:Row=reuse ? previous : unwrap(await this.factory.admin().rpc('persist_agronomic_calculation',{p_value:{crop_id:cropId,requested_by:ctx.user.id,
       formula_version_id:evaluation.method?.id??null,plan_revision:planVersion?.revision??null,parent_id:parentId??((revisionRequired||requiresRecalculation) ? previous?.id : null),
       status:requiresRecalculation?'pending_configuration':evaluation.status,result:requiresRecalculation?null:evaluation.result,
       input_snapshot:{source:evaluation.source,source_status:evaluation.source_status,
         reason:requiresRecalculation?recalcIssue.message:evaluation.reason,missing:requiresRecalculation?[recalcIssue.message,...evaluation.missing]:evaluation.missing,
         inputs:evaluation.inputs,input_details:evaluation.input_details,diagnostics:evaluation.diagnostics,interpretations:evaluation.interpretations,
         method:evaluation.method,plan_revision:planVersion?.revision??null},
-    }).select('*').single());
+    }}));
     if(saved.status!=='calculated') return saved;
     const agenda=await ctx.db.rpc('evaluate_field_agenda',{p_crop_id:cropId});
     return {...saved,agenda_synced:!agenda.error};

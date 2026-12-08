@@ -94,6 +94,10 @@ export class AgronomyController {
  @Get('reports') async reports(@Context()ctx:AuthRequest){const rows=unwrap<any[]>(await ctx.db.from('reports').select('*,crop:crops(id,name,crop_type_id),report_photos(path)').in('status',['review_requested','in_review','reviewed']).order('created_at',{ascending:false}).limit(500));return rows.map(({report_photos,...row})=>({...row,photo_paths:[...new Set([...(row.photo_paths??[]),...(report_photos??[]).map((photo:{path:string})=>photo.path)])]}));}
  @Post('reports/:id/reviews') review(@Context()ctx:AuthRequest,@Param('id',uuid)id:string,@Body()body:ReviewDto){return ctx.db.rpc('review_report',{p_report_id:id,p_summary:body.summary,p_recommendations:body.recommendations}).then(unwrap);}
  @Get('plans') async plans(@Context()ctx:AuthRequest){return unwrap(await ctx.db.from('plans').select('*,crop:crops(id,name,crop_type_id)').in('status',['review_requested','approved','changes_requested']).order('created_at',{ascending:false}).limit(500));}
+ @Get('plan-corrections') async planCorrections(@Context()ctx:AuthRequest) {
+  return unwrap(await ctx.db.from('activity_corrections').select('id,crop_id,author_id,justification,created_at,version:plan_versions(plan_id),crop:crops(name)')
+   .not('plan_version_id','is',null).eq('status','pending').order('created_at',{ascending:false}).limit(300));
+ }
  @Post('plans/:id/review') async reviewPlan(@Context()ctx:AuthRequest,@Param('id',uuid)id:string,@Body()body:PlanReviewDto){if(body.status==='approved') throw new ConflictException('La aprobación agronómica está pendiente de configuración.');
   const plan=unwrap<{crop_id:string}>(await ctx.db.from('plans').select('crop_id').eq('id',id).single());
   return unwrap(await ctx.db.from('case_proposals').insert({crop_id:plan.crop_id,kind:'correction',justification:body.notes,proposed_values:{plan_id:id,changes:body.details??{}}}).select('*').single());}

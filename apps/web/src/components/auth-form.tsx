@@ -83,18 +83,19 @@ function AuthFormSession({ mode: initialMode }: { mode: string }) {
   const config = modes[mode] ?? modes.ingresar;
   const router = useRouter();
   const search = useSearchParams();
-  const { session } = useAuth();
+  const { session, profile, error: profileError } = useAuth();
   const [error, setError] = useState(""),
     [success, setSuccess] = useState(""),
     [busy, setBusy] = useState(false),
     [showPassword, setShowPassword] = useState(false);
   const next = search.get("next");
-  // Only the two internal workspaces are valid post-login destinations.
-  const destination = next === "/panel" ? "/panel" : "/app";
+  const destination = profile?.role === "agronomist" ? "/panel?section=plans"
+    : next === "/cuenta" ? "/cuenta"
+    : profile?.role === "admin" ? "/panel" : "/app";
   useEffect(() => {
-    if (session && (mode === "ingresar" || mode === "registro"))
+    if (session && (profile || profileError) && (mode === "ingresar" || mode === "registro"))
       router.replace(destination);
-  }, [session, mode, destination, router]);
+  }, [session, profile, profileError, mode, destination, router]);
   function switchMode(nextMode: "ingresar" | "registro") {
     if (mode === nextMode) return;
     setError("");
@@ -115,17 +116,18 @@ function AuthFormSession({ mode: initialMode }: { mode: string }) {
       const password = String(data.get("password") || "");
       const sb = supabase();
       if (mode === "registro") {
+        const fullName = String(data.get("full_name") || "").trim().replace(/\s+/g, " ");
+        if (fullName.split(" ").length < 2) throw new Error("Escribe tu nombre y apellido.");
         const { data: result, error } = await sb.auth.signUp({
           email,
           password,
           options: {
-            data: { full_name: String(data.get("full_name") || "").trim() },
+            data: { full_name: fullName },
             emailRedirectTo: window.location.origin + "/auth/callback",
           },
         });
         if (error) throw error;
-        if (result.session) router.replace(destination);
-        else
+        if (!result.session)
           setSuccess(
             "Revisa tu correo y confirma tu cuenta para poder ingresar. Si ya tenías una cuenta, puedes iniciar sesión o recuperar tu acceso.",
           );
@@ -149,7 +151,6 @@ function AuthFormSession({ mode: initialMode }: { mode: string }) {
       } else {
         const { error } = await sb.auth.signInWithPassword({ email, password });
         if (error) throw error;
-        router.replace(destination);
       }
     } catch (e) {
       setError(authErrorMessage(e));
@@ -228,7 +229,7 @@ function AuthFormSession({ mode: initialMode }: { mode: string }) {
                 <input
                   name="full_name"
                   autoComplete="name"
-                  placeholder="Tu nombre"
+                  placeholder="Tu nombre y apellido"
                   minLength={2}
                   maxLength={100}
                   required

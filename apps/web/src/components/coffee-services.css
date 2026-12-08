@@ -8,3 +8,26 @@
 .coffee-services pre { white-space:pre-wrap; overflow-wrap:anywhere; }
 .coffee-services article,.coffee-services details { border-block-start:1px solid #8885; padding-block:.6rem; }
 .coffee-services img { max-width:min(100%,24rem); }
+.coffee-services { font-size: 1rem; line-height: 1.55; }
+.coffee-services h2, .fertilization-status h3 { margin: 0; }
+.coffee-services nav button { min-height: 44px; }
+.fertilization-status { display: grid; gap: .75rem; border: 1px solid #8885; border-radius: .9rem; padding: clamp(.85rem, 3vw, 1.4rem); }
+.fertilization-status p, .soil-issue-list p { margin: 0; }
+.soil-issue-list { display: grid; gap: .75rem; list-style: none; margin: 0; padding: 0; }
+.soil-issue-list li { display: grid; gap: .3rem; border: 1px solid #8885; border-radius: .65rem; padding: .75rem 1rem; overflow-wrap: anywhere; }
+.soil-issue-list small { font-size: .875rem; }
+.fertilization-amounts { display: grid; gap: .65rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); margin: 0; }
+.fertilization-amounts div { border: 1px solid #8885; border-radius: .65rem; padding: .65rem .85rem; }
+.fertilization-amounts dt { overflow-wrap: anywhere; }
+.fertilization-amounts dd { margin: .15rem 0 0; font-weight: 700; }
+.fertilization-history details { margin-top: .625rem; }
+.coffee-services .fertilization-request label { align-self: end; }
+.plan-correction-fields { display: grid; gap: .8rem; }
+.plan-correction-fields textarea { min-height: 4.5rem; }
+.plan-offers { display: grid; gap: 1rem; }
+.plan-offers > p { margin: 0; }
+.coffee-offer-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.coffee-services .offer-editor fieldset, .offer-editor .modal-actions, .offer-editor > h3 { grid-column: 1 / -1; }
+.offer-editor fieldset { display: grid; gap: .65rem; border: 1px solid #8885; border-radius: .65rem; min-width: 0; padding: .75rem; }
+.offer-benefit { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem; }
+.offer-benefit label { flex: 1 1 13rem; }

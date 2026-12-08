@@ -7,6 +7,11 @@ import "./account-plans.css";
 
 type Plan = "free" | "premium";
 type PlanLimits = Partial<Record<Plan, number | null>>;
+const publishedBaseline: PlanLimits = { free: 1, premium: 5 };
+type PublishedOffer = {
+  slug: string; name: string; price: number; periodicity: "monthly" | "yearly" | "one_time" | null;
+  benefits: string[]; parcel_limit: number; message_limit: number; analysis_limit: number; archived?: true;
+};
 export type ParcelLimitCode = "PARCEL_LIMIT_REACHED" | "PARCEL_LIMIT_PENDING";
 
 export function usePlanLimits() {
@@ -50,19 +55,31 @@ export function parcelLimitLabel(limit: number | null | undefined) {
 
 export function AccountPlans({ current, landing = false, onSelectFree }: { current?: Plan; landing?: boolean; onSelectFree?:()=>void }) {
   const limits = usePlanLimits();
-  return <PlanCards current={current} landing={landing} limits={limits} onSelectFree={onSelectFree} />;
+  const [offers, setOffers] = useState<PublishedOffer[]>([]);
+  useEffect(() => {
+    if (!landing || !configured) return;
+    let active = true;
+    void supabase().rpc("list_published_account_offers").then(({ data, error }) => {
+      if (active && !error && Array.isArray(data)) setOffers(data);
+    });
+    return () => { active = false; };
+  }, [landing]);
+  return <PlanCards current={current} landing={landing} limits={landing ? publishedBaseline : limits} onSelectFree={onSelectFree} offers={offers} />;
 }
 
-function PlanCards({ current, limits, landing = false, onSelectFree }: {
+function PlanCards({ current, limits, landing = false, onSelectFree, offers = [] }: {
   current?: Plan;
   limits: PlanLimits;
   landing?: boolean;
   onSelectFree?:()=>void;
+  offers?: PublishedOffer[];
 }) {
+  const free = offers.find(offer => offer.slug === "free");
+  const premium = offers.find(offer => offer.slug === "premium");
   return (
     <div className="account-plans">
       <div className="account-plan-grid">
-        <article className="account-plan-card">
+        {!free && <article className="account-plan-card">
           <h3>Gratuito {current === "free" && <small>Tu plan</small>}</h3>
           <strong>{parcelLimitLabel(limits.free)}</strong>
           <ul>
@@ -71,8 +88,9 @@ function PlanCards({ current, limits, landing = false, onSelectFree }: {
           </ul>
           {landing && <Link href="/auth/registro" className="button button-green" aria-label="Obtener prueba gratuita del plan Gratuito">Obtener prueba gratuita</Link>}
           {current==="premium"&&onSelectFree&&<button type="button" className="button button-outline" onClick={onSelectFree}>Cambiar al plan Gratuito</button>}
-        </article>
-        <article className="account-plan-card account-plan-premium">
+        </article>}
+        {free && !free.archived && <OfferCard offer={free} />}
+        {!premium && <article className="account-plan-card account-plan-premium">
           <h3>Premium {current === "premium" && <small>Tu plan</small>}</h3>
           <strong>{parcelLimitLabel(limits.premium)}</strong>
           <ul>
@@ -82,10 +100,27 @@ function PlanCards({ current, limits, landing = false, onSelectFree }: {
           {landing ? <Link href="/planes/premium" className="button button-outline" aria-label="Obtener prueba gratuita de Premium">Obtener prueba gratuita</Link>
             : current==="free"&&onSelectFree ? <Link href="/planes/premium?desde=cuenta" className="button button-green">Cambiar a Premium</Link>
             : <p>Precio y contratación pendientes de confirmación.</p>}
-        </article>
+        </article>}
+        {premium && !premium.archived && <OfferCard offer={premium} />}
+        {offers.filter(offer => !offer.archived && !["free", "premium"].includes(offer.slug)).map(offer =>
+          <OfferCard key={offer.slug} offer={offer} />)}
       </div>
     </div>
   );
+}
+
+function OfferCard({ offer }: { offer: PublishedOffer }) {
+  const periods = { monthly: " al mes", yearly: " al año", one_time: " · pago único" };
+  const price = new Intl.NumberFormat("es-PE", { style: "currency", currency: "PEN" }).format(offer.price);
+  return <article className={`account-plan-card${offer.slug === "premium" ? " account-plan-premium" : ""}`}>
+    <h3>{offer.name}</h3>
+    <strong>{offer.price === 0 ? "Sin costo" : price}{offer.periodicity && offer.price !== 0 ? periods[offer.periodicity] : ""}</strong>
+    <p>{parcelLimitLabel(offer.parcel_limit)}</p>
+    <ul>{offer.benefits.map((benefit, index) => <li key={index}><Check size={16} /> {benefit}</li>)}</ul>
+    <p>{offer.message_limit} {offer.message_limit === 1 ? "mensaje" : "mensajes"} de soporte · {offer.analysis_limit} {offer.analysis_limit === 1 ? "análisis incluido" : "análisis incluidos"}</p>
+    {offer.slug === "free" && <Link href="/auth/registro" className="button button-green">Obtener prueba gratuita</Link>}
+    {offer.slug === "premium" && <Link href="/planes/premium" className="button button-outline">Conocer el plan</Link>}
+  </article>;
 }
 
 export function ParcelLimitNotice({ code, plan, onClose }: {

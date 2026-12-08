@@ -124,7 +124,7 @@ function SoilSummary({data,open,showList,refresh}:{data:Row;open:(id:string)=>vo
   return <>
     <div className="soil-stats">{Object.entries(statuses).map(([key,label])=><button type="button" key={key} onClick={()=>showList(key)}><span>{label}</span><strong>{data.counts[key]}</strong></button>)}</div>
     <div className="soil-pair">
-      <section><h3>Disponibilidad en {data.counts.parcels} parcelas</h3><div className="soil-chart">
+      <section><h3>Disponibilidad en {data.counts.parcels} {data.counts.parcels === 1 ? "parcela" : "parcelas"}</h3><div className="soil-chart">
         {Object.entries(availability).map(([key,label])=><div key={key}><button type="button" aria-pressed={availabilityFilter===key} onClick={()=>setAvailabilityFilter(value=>value===key?"":key)}>{label} · {data.availability[key]}</button><progress aria-label={label} value={data.availability[key]} max={Math.max(1,data.counts.parcels)} /></div>)}
       </div>{availabilityFilter && <ul>{data.plots.filter((row:Row)=>row.soil_status===availabilityFilter || availabilityFilter==="pending"&&["pending_criteria","missing_data"].includes(row.soil_status)).map((row:Row)=><li key={row.id}>{row.name} · {row.location_label??"Localidad pendiente"}</li>)}</ul>}</section>
       <section><h3>Muestras por localidad</h3><div className="soil-chart">

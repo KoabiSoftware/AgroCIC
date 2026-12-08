@@ -2,15 +2,13 @@ import Link from "next/link";
 export function Brand({
   dark = false,
   linked = true,
-  image,
 }: {
   dark?: boolean;
   linked?: boolean;
-  image?: string;
 }) {
   const body = (
     <>
-      <span className="brand-mark" aria-hidden="true" style={image?{backgroundImage:`url(${JSON.stringify(image)})`}:undefined} />
+      <span className="brand-mark" aria-hidden="true" />
       <span>AgroCIC</span>
     </>
   );

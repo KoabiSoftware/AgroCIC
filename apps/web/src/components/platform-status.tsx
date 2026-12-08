@@ -9,7 +9,6 @@ import { isRemoteCourseImage } from "@/lib/course-image";
 import { PremiumNotice } from "./premium-notice";
 
 export const landingImages = {
-  logo: ["Logo de la portada", "logo-mark.webp"],
   hero: ["Paisaje principal", "hero-farm.webp"],
   map: ["Vista aérea", "field-aerial.webp"],
   coffee: ["Café y parcela de ejemplo", "cafe.webp"],

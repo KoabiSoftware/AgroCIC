@@ -35,7 +35,7 @@ import { SoilWorkspace } from "./soil-workspace";
 import { PlanAdministration } from "./plan-administration";
 import { RewardAdministration } from "./reward-admin";
 import { CoffeeStaff, FieldReviewQueue } from "./coffee-staff";
-import { AssignedParcels } from "./parcel-services";
+import { AssignedParcels, FarmerLibrary, PlanCorrections } from "./parcel-services";
 import { useAuth, useApi } from "./auth-provider";
 import Workspace, { fieldSections } from "./workspace";
 import { SetupNotice } from "./auth-form";
@@ -94,7 +94,7 @@ const managementGroups=[
   {title:"Contenidos y web",icon:Globe,sections:["courses","resources","landing"]},
 ];
 const managementRequests:Record<string,string[]>={
-  dashboard:["/agronomy/dashboard"],soil:["/soil-workspace/summary"],reports:["/agronomy/reports"],plans:["/agronomy/plans"],
+  dashboard:["/agronomy/dashboard"],soil:["/soil-workspace/summary"],reports:["/agronomy/reports"],plans:["/agronomy/plans","/agronomy/plan-corrections"],
   assignments:["/admin/assignments","/crops","/admin/users"],users:["/admin/users"],catalog:["/admin/crop-types"],courses:["/admin/courses"],
   resources:["/admin/course-resources"],landing:["/admin/platform"],rules:["/admin/rules","/admin/crop-types"],"account-plans":["/admin/modalities"],
 };
@@ -102,8 +102,14 @@ type Edit = { kind: string; row?: Row };
 type PanelProps={initialModule?:WorkspaceModule;initialSection?:string;accountPage?:boolean};
 export default function ProfessionalPanel({ initialModule = "manage",initialSection,accountPage }:PanelProps) {
   const { scope, profile } = useAuth();
+  const router = useRouter();
+  const redirectToSupport = initialModule === "field" && !accountPage && profile?.role === "agronomist";
+  useEffect(() => {
+    if (redirectToSupport) router.replace("/panel?section=plans");
+  }, [redirectToSupport, router]);
+  if (redirectToSupport) return <div className="loading-page"><Loading page /></div>;
   if ((initialModule === "field"||accountPage) && (!profile || profile.role === "farmer")) return <Workspace initialSection={initialSection} accountPage={accountPage}/>;
-  return <ProfessionalPanelSession key={`${scope.epoch}:${initialModule}:${initialSection??""}:${accountPage??false}`}
+  return <ProfessionalPanelSession key={`${scope.epoch}:${profile?.role??""}:${initialModule}:${initialSection??""}:${accountPage??false}`}
     initialModule={initialModule} initialSection={initialSection} accountPage={accountPage}/>;
 }
 function ProfessionalPanelSession({ initialModule="manage",initialSection,accountPage }:PanelProps) {
@@ -114,7 +120,8 @@ function ProfessionalPanelSession({ initialModule="manage",initialSection,accoun
   const { api, post, patch } = useApi();
   const auth = useAuth(),
     router = useRouter();
-  const [view, setView] = useState(initialModule==="manage"&&entries.some(row=>row.id===initialSection&&(!row.admin||auth.profile?.role==="admin"))?initialSection!:"dashboard"),
+  const [view, setView] = useState(initialModule==="manage"&&entries.some(row=>row.id===initialSection&&(!row.admin||auth.profile?.role==="admin"))?initialSection!:
+      auth.profile?.role==="agronomist" ? "plans" : "dashboard"),
     [revision, setRevision] = useState(0),
     [edit, setEdit] = useState<Edit | null>(null),
     [busy, setBusy] = useState(false),
@@ -137,6 +144,7 @@ function ProfessionalPanelSession({ initialModule="manage",initialSection,accoun
       revision,
     ),
     plans = useResource<Row[]>(managing&&view==="plans" ? "/agronomy/plans" : null, revision),
+    corrections = useResource<Row[]>(managing&&view==="plans" ? "/agronomy/plan-corrections" : null, revision),
     users = useResource<Row[]>(
       managing && admin && (view==="users"||view==="assignments") ? "/admin/users" : null,
       revision + accountsRevision,
@@ -258,6 +266,8 @@ function ProfessionalPanelSession({ initialModule="manage",initialSection,accoun
   const userTitle = (id: string) =>
     users.data?.find((u) => u.id === id)?.full_name || id;
   const currentMenu = entries.find((e) => e.id === view)!;
+  const agronomist = auth.profile.role === "agronomist";
+  const pageTitle = agronomist && view === "plans" ? "Panel de soporte" : currentMenu.title;
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!edit) return;
@@ -388,7 +398,7 @@ function ProfessionalPanelSession({ initialModule="manage",initialSection,accoun
       <div>{links.map(sectionButton)}</div>
     </details>;
   });
-  const fieldNavigation = fieldSections.map((section) => (
+  const fieldNavigation = agronomist ? undefined : fieldSections.map((section) => (
     <button
       key={section.id}
       type="button"
@@ -419,7 +429,7 @@ function ProfessionalPanelSession({ initialModule="manage",initialSection,accoun
         <header className="workspace-topbar">
           <div>
             <span className="breadcrumb">
-              {view==="dashboard"?"Dashboard":`Gestionar / ${currentMenu.title}`}
+              {view==="dashboard"?"Dashboard":`Gestionar / ${pageTitle}`}
             </span>
           </div>
           <div>
@@ -429,11 +439,10 @@ function ProfessionalPanelSession({ initialModule="manage",initialSection,accoun
         <div className="workspace-body">
           <div className="page-heading">
             <div>
-              <div className="kicker">
-                <span />
-                CONOCIMIENTO Y ACOMPAÑAMIENTO
-              </div>
-              <h1>{currentMenu.title}</h1>
+              <h1>{pageTitle}</h1>
+              {agronomist && view === "plans" && (auth.profile.full_name.trim().includes(" ")
+                ? <p>Hola, {auth.profile.full_name.trim()}.</p>
+                : <Link href="/cuenta?desde=manage">Completar nombre y apellido</Link>)}
               <p>
                 {view === "dashboard"
                   ? admin ? "Parcelas, reportes y análisis de la plataforma." : "Seguimiento de las parcelas y reportes que tienes asignados."
@@ -442,7 +451,7 @@ function ProfessionalPanelSession({ initialModule="manage",initialSection,accoun
                     : view === "reports"
                   ? "Cada observación merece contexto y una respuesta clara."
                   : view === "plans"
-                    ? "Consulta el historial y propone correcciones para revisión."
+                    ? "Revisa los planes de las parcelas asignadas, propone cambios y consulta las correcciones pendientes."
                     : view === "assignments"
                       ? "Define quién acompaña cada cultivo."
                       : view === "users"
@@ -452,7 +461,9 @@ function ProfessionalPanelSession({ initialModule="manage",initialSection,accoun
                           : view === "courses"
                             ? "Publica contenidos útiles para el trabajo en el campo."
                             : view === "account-plans"
-                              ? "Actualiza el cupo de parcelas activas por modalidad."
+                              ? "Gestiona los cupos y las ofertas que se muestran en la portada."
+                              : view === "soil"
+                                ? "Revisa muestras, confirma ubicaciones y consulta los métodos de fertilización."
                               : "Mantén orientaciones documentadas y aplicables al contexto del cultivo."}
               </p>
             </div>
@@ -481,8 +492,8 @@ function ProfessionalPanelSession({ initialModule="manage",initialSection,accoun
           </div>
           {view === "reports" && <AssignedParcels />}
           {view === "reports" && <FieldReviewQueue />}
-          {["reports","plans","rules","coffee"].includes(view) && <CoffeeStaff />}
-          {view === "dashboard" && <ProfessionalDashboard navigate={openManageSection} openField={openFieldSection} />}
+          {["reports","rules","coffee"].includes(view) && <CoffeeStaff />}
+          {view === "dashboard" && <ProfessionalDashboard navigate={openManageSection} openField={agronomist ? undefined : openFieldSection} />}
           {view === "soil" && <SoilWorkspace />}
           {view === "coffee" && admin && <CoffeeAdministration />}
           {view === "account-plans" && admin && <PlanAdministration />}
@@ -498,6 +509,19 @@ function ProfessionalPanelSession({ initialModule="manage",initialSection,accoun
               </button>
             </div>
           )}
+          {view === "plans" && <section className="card coffee-services">
+            <h2>Correcciones pendientes</h2>
+            {corrections.error && <ErrorNotice message={corrections.error} onRetry={reload} />}
+            {corrections.loading && <Loading />}
+            {corrections.data?.length === 0 && <p>Aún no hay correcciones pendientes de las parcelas a tu cargo.</p>}
+            {corrections.data?.map(row => {
+              const plan = plans.data?.find(item => item.id === row.version?.plan_id);
+              return <article key={row.id}><strong>{row.crop?.name ?? "Parcela"} · {date(row.created_at)}</strong>
+                <p>{row.justification}</p>
+                {plan && <button type="button" onClick={() => open("plan", plan)}>Abrir plan y ver historial</button>}
+              </article>;
+            })}
+          </section>}
           {error && !edit && <ErrorNotice message={error} />}
           {resource?.error && (
             <ErrorNotice message={resource.error} onRetry={reload} />
@@ -819,6 +843,7 @@ function ProfessionalPanelSession({ initialModule="manage",initialSection,accoun
               )}
             </>
           )}
+          {view === "plans" && agronomist && <FarmerLibrary />}
         </div>
       </main>
       )}
@@ -935,6 +960,7 @@ function ProfessionalPanelSession({ initialModule="manage",initialSection,accoun
                 </div>
               )}
               <div className="modal-divider" />
+              <PlanCorrections cropId={edit.row.crop_id} planId={edit.row.id} onChange={reload} />
               {edit.row.status === "review_requested" ? (
                 <form className="form-stack" onSubmit={save}>
                   <Select

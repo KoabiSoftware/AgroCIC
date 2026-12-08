@@ -629,5 +629,67 @@ test('PostgreSQL migrations, tenant isolation, permissions and atomic workflows'
   assert.deepEqual((await scalar('select result from agronomic_calculations where formula_version_id=$1',[first.id])).result,{qa:1});
   assert.equal((await asUser(fieldOwner,()=>db.query('select id from agronomic_formula_versions where id=$1',[second.id]))).rows.length,0);
  });
+ await db.exec(`create role authenticator nologin;
+   alter table auth.users add column raw_app_meta_data jsonb default '{}',
+     add column email text,add column banned_until timestamptz;
+   create table auth.sessions(user_id uuid);`);
+ await runSql('202612060002_admin_accounts.sql');
+ await runSql('202612060003_training_videos_and_resources.sql');
+ await runSql('202612060005_professional_dashboard.sql');
+ await runSql('202612060006_account_dashboard_and_free_plan.sql');
+ await runSql('202612060007_timed_account_plans.sql');
+ await runSql('202612080001_review_workflows.sql');
+ await t.test('Pending calculation retries return one record and cannot cross parcels',async()=>{
+  const request=()=>asUser(fieldOwner,()=>db.query<any>('select * from request_agronomic_calculation($1)',[fieldCrop]));
+  const first=(await request()).rows[0];
+  const second=(await request()).rows[0];
+  assert.equal(first.id,second.id);
+  await rejectsAs(AGR,'select * from request_agronomic_calculation($1)',[fieldCrop],'42501');
+  await rejectsAs(fieldOwner,'select * from persist_agronomic_calculation($1)',[{}],'42501');
+  const entry = {crop_id:fieldCrop,requested_by:fieldOwner,status:'pending_configuration',input_snapshot:{method:null,source:null}};
+  const saved = await scalar('select * from persist_agronomic_calculation($1)',[entry]);
+  assert.equal((await scalar('select * from persist_agronomic_calculation($1)',[entry])).id,saved.id);
+  assert.notEqual((await scalar('select * from persist_agronomic_calculation($1)',[{...entry,parent_id:saved.id}])).id,saved.id);
+ });
+ await t.test('Server enforces positive and ordered quotas, with existing parcels kept after reduction',async()=>{
+  const free='a0000000-0000-4000-a000-000000000071';
+  const premium='a0000000-0000-4000-a000-000000000072';
+  for(const user of [free,premium]) await db.query('insert into auth.users(id) values($1)',[user]);
+  await asUser(ADMIN,()=>db.query("select admin_assign_account_plan($1,'premium',current_date-1,current_date+30)",[premium]));
+  const setLimit=(code:string,value:number)=>asUser(ADMIN,()=>db.query('update account_modalities set parcel_limit=$2 where code=$1',[code,value]));
+  await setLimit('premium',5);
+  await setLimit('free',1);
+  await assert.rejects(setLimit('free',6),{code:'22023'});
+  await assert.rejects(setLimit('free',0),{code:'23514'});
+  await assert.rejects(setLimit('premium',-1),{code:'22023'});
+  const add=(user:string,name:string)=>asUser(user,()=>db.query('insert into crops(owner_id,crop_type_id,name) values($1,$2,$3)',[user,coffee,name]));
+  await add(free,'Free one');
+  await assert.rejects(add(free,'Free over quota'),{detail:'PARCEL_LIMIT_REACHED'});
+  await add(premium,'Premium one');
+  await add(premium,'Premium two');
+  await setLimit('premium',1);
+  assert.equal((await scalar('select count(*)::int as count from crops where owner_id=$1 and archived_at is null',[premium])).count,2);
+  await assert.rejects(add(premium,'Premium over reduced quota'),{detail:'PARCEL_LIMIT_REACHED'});
+  await assert.rejects(add(AGR,'Own field disabled'),{code:'42501'});
+ });
+ await t.test('Offer drafts, human publication and archival preserve the published snapshot',async()=>{
+  const path='select * from save_account_plan_offer($1,$2,$3,$4,$5)';
+  const offer={slug:'qa-plus',name:'QA Plus',price:19.99,periodicity:'monthly',benefits:['Aprender','Consultar'],
+    parcel_limit:5,message_limit:2,analysis_limit:0};
+  const call=(id:string|null,rev:number|null,action:string,values:object|null,reason:string|null)=>
+    asUser(ADMIN,()=>db.query<any>(path,[id,rev,action,values,reason]));
+  const published=async()=>(await asUser(F1,()=>db.query<any>('select list_published_account_offers() as offer'))).rows.map(row=>row.offer);
+  await rejectsAs(AGR,path,[null,null,'save',offer,null],'42501');
+  const draft=(await call(null,null,'save',offer,null)).rows[0];
+  assert.deepEqual(await published(),[]);
+  await assert.rejects(call(draft.id,draft.revision,'publish',null,''),{code:'22023'});
+  const first=(await call(draft.id,draft.revision,'publish',null,'Revisión humana de oferta')).rows[0];
+  assert.deepEqual(await published(),[offer]);
+  const updated=(await call(first.id,first.revision,'save',{...offer,price:22},null)).rows[0];
+  assert.deepEqual(await published(),[offer]);
+  await assert.rejects(call(first.id,first.revision,'archive',null,'Decisión anterior'),{code:'22023'});
+  await call(updated.id,updated.revision,'archive',null,'Oferta retirada del catálogo');
+  assert.deepEqual(await published(),[]);
+ });
  }finally{await db.close();}
 });
