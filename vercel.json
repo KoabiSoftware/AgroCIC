@@ -1,0 +1,31 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "services": {
+    "web": {
+      "root": "apps/web",
+      "framework": "nextjs"
+    },
+    "api": {
+      "root": ".",
+      "runtime": "container",
+      "entrypoint": "Dockerfile.api"
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/agrocic-api/:path*",
+      "destination": { "service": "api" },
+      "transforms": [
+        { "type": "request.path", "op": "set", "args": "/v1/:path*" }
+      ]
+    },
+    {
+      "source": "/v1/:path*",
+      "destination": { "service": "api" }
+    },
+    {
+      "source": "/(.*)",
+      "destination": { "service": "web" }
+    }
+  ]
+}

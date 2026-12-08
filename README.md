@@ -214,6 +214,24 @@ Para iOS, abre `ios/Runner.xcworkspace` en Xcode, configura tu equipo/firma y co
 
 El workflow de `.github/workflows/ci.yml` comprueba web, API, políticas SQL y Flutter. Consulta **`docs/VALIDATION.md`** para distinguir las pruebas ejecutadas en esta entrega de las que debes ejecutar contra tu Supabase.
 
+## Desplegar en Vercel
+
+Importa el repositorio desde GitHub con **Root Directory** `./` y **Application Preset** `Services`. El archivo `vercel.json` ejecuta Next.js en `/` y la API NestJS en `/v1` bajo el mismo dominio. También enruta las peticiones web de `/agrocic-api` a la API. El contenedor de la API usa `Dockerfile.api`, que incluye Poppler y Tesseract en español.
+
+En **Environment Variables**, configura estos valores para **Production** antes de desplegar:
+
+| Variable | Valor |
+|---|---|
+| `NEXT_PUBLIC_SUPABASE_URL` y `SUPABASE_URL` | URL del proyecto de Supabase que tiene las migraciones de AgroCIC |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` y `SUPABASE_PUBLISHABLE_KEY` | Clave pública del mismo proyecto |
+| `PORT` | `4000` |
+
+Para habilitar la eliminación de cuentas y guardar el texto extraído de los análisis, añade `SUPABASE_SERVICE_ROLE_KEY` como variable privada. Usa `CORS_ORIGINS` con orígenes HTTPS explícitos si otro sitio web necesita llamar a la API. Las peticiones de la web integrada usan el mismo origen.
+
+Una vez asignado tu dominio HTTPS, ponlo como **Site URL** en **Supabase → Authentication → URL Configuration**. Autoriza `https://TU-DOMINIO/auth/callback` y `https://TU-DOMINIO/auth/restablecer` como **Redirect URLs**. Verifica `/`, `/v1/health`, `/agrocic-api/health/ready` y el acceso en `/app`. Las compilaciones de Flutter para producción pueden usar `https://TU-DOMINIO/v1` como `API_BASE_URL`.
+
+Los adjuntos enviados a través del contenedor están sujetos al [límite de Vercel Functions](https://vercel.com/docs/functions/limitations). Con el límite predeterminado de 4.5 MB por solicitud, fotos o informes grandes y la carga de APK desde el panel pueden devolver HTTP 413.
+
 ## Docker opcional
 
 Si prefieres contenedores para web/API, tras completar `.env` y las migraciones:
