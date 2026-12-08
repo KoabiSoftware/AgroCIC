@@ -49,8 +49,8 @@ endfunction()
 set(FLUTTER_MANAGED_DIR "${CMAKE_CURRENT_SOURCE_DIR}/flutter")
 add_subdirectory(${FLUTTER_MANAGED_DIR})
 
-# Firebase is initialized exclusively for Android push. Windows checks releases
-# through Supabase and does not need the Firebase desktop SDK.
+# Push and task reminders are initialized exclusively on Android. Windows
+# checks releases through Supabase without the native notification plugins.
 file(READ "${FLUTTER_MANAGED_DIR}/generated_plugin_registrant.cc" desktop_registrant)
 string(REGEX REPLACE "#include <firebase_core/[^>]+>[\r]?\n" "" desktop_registrant "${desktop_registrant}")
 string(REGEX REPLACE "  FirebaseCorePluginCApiRegisterWithRegistrar\\([^;]*\\);[\r]?\n" "" desktop_registrant "${desktop_registrant}")
@@ -64,7 +64,7 @@ add_subdirectory("runner")
 # Generated plugin build rules, which manage building the plugins and adding
 # them to the application.
 file(READ "${FLUTTER_MANAGED_DIR}/generated_plugins.cmake" desktop_plugins)
-string(REGEX REPLACE "  firebase_core[\r]?\n" "" desktop_plugins "${desktop_plugins}")
+string(REGEX REPLACE "  (firebase_core|flutter_local_notifications_windows)[\r]?\n" "" desktop_plugins "${desktop_plugins}")
 file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/desktop_plugins.cmake" "${desktop_plugins}")
 include("${CMAKE_CURRENT_BINARY_DIR}/desktop_plugins.cmake")
 
