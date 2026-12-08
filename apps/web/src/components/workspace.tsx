@@ -475,7 +475,9 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
         <span className="sidebar-label">{item.title}</span>
       </button>
     ));
-  const showFarmerMenu = !embedded && auth.profile.role === "farmer";
+  const farmerNavigation = auth.profile.role === "farmer";
+  const showFarmerMenu = !embedded && farmerNavigation;
+  const sectionTitle = fieldSections.find((item) => item.id === view)?.title || "Notificaciones";
   function warmField(section:string) {
     if(section==="learning")warm(["/learning/courses","/progress"]);
     if(section==="progress")warm(["/progress"]);
@@ -489,7 +491,9 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
     <>
       {!embedded && <aside className="workspace-sidebar">
         <SidebarHeader open={sidebar.open} toggle={sidebar.toggle} />
-        <WorkspaceModules active="field" field={sections} compact={!sidebar.open} onExpand={sidebar.expand}/>
+        {showFarmerMenu
+          ? <nav aria-label="Módulos del agricultor">{sections}</nav>
+          : <WorkspaceModules active="field" field={sections} compact={!sidebar.open} onExpand={sidebar.expand}/>}
       </aside>}
       <main className="workspace-main">
         <header className="workspace-topbar">
@@ -497,7 +501,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
             {showFarmerMenu && <button
               type="button"
               className="icon-button farmer-menu-trigger"
-              aria-label="Abrir menú de Mi campo"
+              aria-label="Abrir menú de módulos"
               aria-haspopup="dialog"
               aria-controls="farmer-mobile-menu"
               aria-expanded={farmerMenuOpen}
@@ -507,7 +511,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
               }}
             ><Menu size={20} aria-hidden="true"/></button>}
             <span className="breadcrumb">
-              {accountPage ? "Mi cuenta" : `Mi campo / ${fieldSections.find((m) => m.id === view)?.title || "Notificaciones"}`}
+              {accountPage ? "Mi cuenta" : farmerNavigation ? sectionTitle : `Mi campo / ${sectionTitle}`}
             </span>
           </div>
           <div>
@@ -1395,7 +1399,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
                 </div>
                 <section className="card account-plan-section" id="planes">
                   <h2>Modalidad de cuenta</h2>
-                  {crops.data&&<p>{crops.data.length} cultivos activos en Mi campo.</p>}
+                  {crops.data&&<p>{crops.data.length === 1 ? "1 cultivo activo" : `${crops.data.length} cultivos activos`}.</p>}
                   <AccountPlans current={auth.profile.modality === "premium" ? "premium" : "free"} onSelectFree={()=>open("free-plan")} />
                 </section>
               </div>
@@ -1457,13 +1461,13 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
         id="farmer-mobile-menu"
         className="farmer-menu"
         ref={farmerMenu}
-        aria-label="Menú de Mi campo"
+        aria-label="Menú del agricultor"
         onClose={()=>setFarmerMenuOpen(false)}
         onClick={event=>{if (event.target===event.currentTarget) farmerMenu.current?.close();}}
       >
         <div className="farmer-menu-content">
           <header><Brand dark linked={false}/><button type="button" className="icon-button" autoFocus aria-label="Cerrar menú" onClick={()=>farmerMenu.current?.close()}><X size={20} aria-hidden="true"/></button></header>
-          <nav aria-label="Secciones de Mi campo">{sections}</nav>
+          <nav aria-label="Módulos del agricultor">{sections}</nav>
         </div>
       </dialog>}
       {modal && (
