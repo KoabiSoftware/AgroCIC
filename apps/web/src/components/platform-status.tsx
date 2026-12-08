@@ -27,6 +27,8 @@ export type LandingSettings={
   release_id:string|null;
   android_version_code:number|null;
   android_version_name:string|null;
+  windows_version_code:number|null;
+  windows_version_name:string|null;
   landing_url:string|null;
 };
 export const defaultMaintenanceMessage="AgroCIC está en mantenimiento. Por favor, vuelve más tarde.";

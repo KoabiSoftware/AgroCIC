@@ -80,7 +80,7 @@ class AgroApp extends StatelessWidget {
                     state?.profile['role'] != 'admin')
                   MaintenanceNotice(message: platform!.maintenanceMessage)
                 else if (platform?.hasUpdate == true && state?.signedIn == true)
-                  AndroidUpdateNotice(status: platform!)
+                  AppUpdateNotice(status: platform!)
                 else if (state?.signedIn == true &&
                     state?.premiumNotice != null)
                   PremiumAccessNotice(state: state!),

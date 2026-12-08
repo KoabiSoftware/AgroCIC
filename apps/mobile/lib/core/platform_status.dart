@@ -8,6 +8,8 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'config.dart';
+
 class PlatformStatus extends ChangeNotifier with WidgetsBindingObserver {
   PlatformStatus(this._client);
   final SupabaseClient _client;
@@ -24,9 +26,11 @@ class PlatformStatus extends ChangeNotifier with WidgetsBindingObserver {
   String maintenanceMessage =
       'AgroCIC está en mantenimiento. Por favor, vuelve más tarde.';
 
+  bool get _isWindows => defaultTargetPlatform == TargetPlatform.windows;
+
   bool get hasUpdate =>
       !kIsWeb &&
-      defaultTargetPlatform == TargetPlatform.android &&
+      (defaultTargetPlatform == TargetPlatform.android || _isWindows) &&
       _installedVersion != null &&
       _availableVersion != null &&
       _availableVersion! > _installedVersion! &&
@@ -59,18 +63,19 @@ class PlatformStatus extends ChangeNotifier with WidgetsBindingObserver {
       _installedVersion = int.tryParse(info.buildNumber);
       if (!_closed) notifyListeners();
     } catch (_) {
-      // A platform without package metadata cannot compare Android versions.
+      // A platform without package metadata cannot compare installed versions.
     }
   }
 
   Future<void> refresh() async {
     final request = ++_request;
+    final versionFields = _isWindows && !kIsWeb
+        ? 'windows_version_code'
+        : 'download_enabled,android_version_code,landing_url';
     try {
       final row = await _client
           .from('landing_settings')
-          .select(
-            'maintenance,maintenance_message,download_enabled,android_version_code,landing_url',
-          )
+          .select('maintenance,maintenance_message,$versionFields')
           .eq('id', true)
           .maybeSingle()
           .timeout(const Duration(seconds: 8));
@@ -80,11 +85,15 @@ class PlatformStatus extends ChangeNotifier with WidgetsBindingObserver {
       if (message != null && message.trim().isNotEmpty) {
         maintenanceMessage = message;
       }
-      _availableVersion =
-          row['download_enabled'] == true
-              ? (row['android_version_code'] as num?)?.toInt()
-              : null;
-      _landingUrl = row['landing_url'] as String?;
+      if (_isWindows && !kIsWeb) {
+        _availableVersion = (row['windows_version_code'] as num?)?.toInt();
+        _landingUrl = Uri.tryParse(AppConfig.apiUrl)?.resolve('/').toString();
+      } else {
+        _availableVersion = row['download_enabled'] == true
+            ? (row['android_version_code'] as num?)?.toInt()
+            : null;
+        _landingUrl = row['landing_url'] as String?;
+      }
       notifyListeners();
     } catch (_) {
       // Keep the last confirmed status when a refresh cannot reach Supabase.
@@ -108,6 +117,7 @@ class PlatformStatus extends ChangeNotifier with WidgetsBindingObserver {
       queryParameters: {
         ...base.queryParameters,
         'actualizacion': '$_availableVersion',
+        if (_isWindows) 'plataforma': 'windows',
       },
       fragment: 'contenido',
     );

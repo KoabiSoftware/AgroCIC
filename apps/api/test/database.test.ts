@@ -635,6 +635,7 @@ test('PostgreSQL migrations, tenant isolation, permissions and atomic workflows'
    create table auth.sessions(user_id uuid);`);
  await runSql('202612060002_admin_accounts.sql');
  await runSql('202612060003_training_videos_and_resources.sql');
+ await runSql('202612060004_landing_operations.sql');
  await runSql('202612060005_professional_dashboard.sql');
  await runSql('202612060006_account_dashboard_and_free_plan.sql');
  await runSql('202612060007_timed_account_plans.sql');
@@ -643,6 +644,17 @@ test('PostgreSQL migrations, tenant isolation, permissions and atomic workflows'
  await runSql('202612080003_fertilization_setup.sql');
  await runSql('202612060001_approved_plan_tasks.sql');
  await runSql('202612080004_observation_agenda.sql');
+ await runSql('202612080005_windows_releases.sql');
+ await t.test('Windows publication is independent of Android and cannot downgrade',async()=>{
+  const publish="update landing_settings set windows_version_code=$1,windows_version_name=$2 where id";
+  await rejectsAs(F1,publish,[4,'1.0.3'],'42501');
+  await assert.rejects(db.query(publish,[4,null]),{code:'23514'});
+  await db.query(publish,[4,'1.0.3']);
+  const release=await scalar('select windows_version_name, download_enabled, android_version_name from landing_settings where id');
+  assert.deepEqual(release,{windows_version_name:'1.0.3',download_enabled:false,android_version_name:null});
+  await assert.rejects(db.query(publish,[3,'1.0.2']),{code:'23514'});
+  await assert.rejects(db.query(publish,[4,'1.0.4']),{code:'23514'});
+ });
  await t.test('Pending calculation retries return one record and cannot cross parcels',async()=>{
   const request=()=>asUser(fieldOwner,()=>db.query<any>('select * from request_agronomic_calculation($1)',[fieldCrop]));
   const first=(await request()).rows[0];

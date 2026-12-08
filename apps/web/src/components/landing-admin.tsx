@@ -2,6 +2,7 @@
 import { ChevronDown, Download, Images, Pencil, RotateCcw, Save, Upload, Wrench } from "lucide-react";
 import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 import { courseImagePath } from "@/lib/course-image";
+import { API_URL } from "@/lib/api";
 import { useApi, useAuth } from "./auth-provider";
 import { defaultMaintenanceMessage, landingImage, landingImages, useLandingStatus, type ImageSlot, type LandingSettings } from "./platform-status";
 import { ErrorNotice, Loading, Modal, useResource } from "./workspace-ui";
@@ -172,6 +173,11 @@ export function LandingAdmin() {
           <button className="button button-green" disabled={!!busy}>{busy==="download"?"Guardando…":"Guardar descarga"}</button>
           {androidFeedback&&feedbackAction!=="apk"&&feedback}
         </form>
+      </section>
+      <section className="card">
+        <h2><Download size={19}/> Descarga de Windows</h2>
+        {settings.windows_version_name?<p>Versión publicada <strong>{settings.windows_version_name}</strong> ·{" "}
+          <a href={`${API_URL}/platform/windows/download`}>Descargar ZIP</a></p>:<p>Aún no hay una versión pública para Windows.</p>}
       </section>
     </div>
     <h2>Imágenes de la portada</h2>

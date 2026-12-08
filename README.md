@@ -232,6 +232,8 @@ Una vez asignado tu dominio HTTPS, ponlo como **Site URL** en **Supabase → Aut
 
 El panel envía el APK directamente al almacenamiento privado de Supabase. La API verifica la firma y registra la versión antes de que el administrador pueda publicarla. Los otros adjuntos que atraviesan el contenedor siguen sujetos al [límite de solicitudes de Vercel](https://vercel.com/docs/functions/limitations).
 
+Android y Windows comparten el número de versión de `apps/mobile/pubspec.yaml`. Aumenta también el código de compilación para cada entrega. Windows se compila con `flutter build windows --release` y la configuración HTTPS de producción. Empaqueta `AgroCIC.exe`, sus DLL y la carpeta `data` en `AgroCIC-Windows-x64.zip` y publica ese archivo en el tag `v<versión>` de GitHub. Registra luego la versión con `POST /v1/admin/platform/windows/release` desde una sesión de administración, enviando `version_name` y `version_code`. La portada enlaza al ZIP registrado y la app de Windows consulta su código al abrirse o volver al primer plano.
+
 ## Docker opcional
 
 Si prefieres contenedores para web/API, tras completar `.env` y las migraciones:

@@ -253,13 +253,18 @@ function PhonePreview() {
 
 export default function Landing() {
   const {settings}=useLandingStatus();
-  const [fromUpdate,setFromUpdate]=useState(false);
+  const [updatePlatform,setUpdatePlatform]=useState<"android"|"windows"|null>(null);
   const [mobileMenu, setMobileMenu] = useState(false);
   const [faq, setFaq] = useState<number | null>(0);
   const landing = useRef<HTMLElement>(null);
   const [activeSection, setActiveSection] = useState("");
-  useEffect(()=>{setFromUpdate(new URLSearchParams(location.search).has("actualizacion"));},[]);
+  useEffect(()=>{
+    const query=new URLSearchParams(location.search);
+    if(query.has("actualizacion"))setUpdatePlatform(query.get("plataforma")==="windows"?"windows":"android");
+  },[]);
   const hasDownload=!!settings?.download_enabled&&!!settings?.android_version_code;
+  const hasWindowsDownload=!!settings?.windows_version_code;
+  const updateVersion=updatePlatform==="windows"?settings?.windows_version_name:hasDownload&&updatePlatform?settings?.android_version_name:null;
 
   useEffect(() => {
     const root = landing.current;
@@ -402,10 +407,13 @@ export default function Landing() {
             Organiza tu parcela de café, conserva sus análisis de suelo y registra tus aplicaciones de abonamiento.
           </p>
           {settings?.maintenance&&<p className="landing-platform-notice" role="status">{settings.maintenance_message||defaultMaintenanceMessage}</p>}
-          {hasDownload&&fromUpdate&&<p className="landing-release-label" role="status">Nueva actualización disponible · {settings?.android_version_name}</p>}
+          {updateVersion&&<p className="landing-release-label" role="status">Nueva actualización disponible · {updateVersion}</p>}
           <div className="hero-actions">
-            {hasDownload&&<a className={`button button-green ${fromUpdate?"highlight-download":""}`} href={`${API_URL}/platform/android/download`}>
+            {hasDownload&&<a className={`button button-green ${updatePlatform==="android"?"highlight-download":""}`} href={`${API_URL}/platform/android/download`}>
               Descargar APK Android <Download size={18} />
+            </a>}
+            {hasWindowsDownload&&<a className={`button button-green ${updatePlatform==="windows"?"highlight-download":""}`} href={`${API_URL}/platform/windows/download`}>
+              Descargar para Windows <Download size={18} />
             </a>}
             <a className="text-link" href="#plataforma">
               Ver funciones <ArrowDownIcon />

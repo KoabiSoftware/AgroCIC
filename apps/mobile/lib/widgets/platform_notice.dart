@@ -110,8 +110,8 @@ class MaintenanceNotice extends StatelessWidget {
   );
 }
 
-class AndroidUpdateNotice extends StatelessWidget {
-  const AndroidUpdateNotice({super.key, required this.status});
+class AppUpdateNotice extends StatelessWidget {
+  const AppUpdateNotice({super.key, required this.status});
   final PlatformStatus status;
 
   @override
