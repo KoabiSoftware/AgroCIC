@@ -10,6 +10,25 @@ import '../widgets/parcel_location_picker.dart';
 import 'work.dart' show ActivityHistoryPage;
 import 'parcel_services.dart' show ModalityPage;
 
+Future<void> confirmDeleteParcel(BuildContext context, Json crop) async {
+  final state = context.read<AppState>();
+  final cropId = stringOf(crop['id']);
+  final approved = await confirmAction(
+    context,
+    title: 'Eliminar parcela',
+    message:
+        '${stringOf(crop['name'])} y sus reportes, tareas, labores y planes se eliminarán definitivamente.',
+    confirm: 'Eliminar parcela',
+  );
+  if (!approved || !context.mounted) return;
+  try {
+    await state.deleteCrop(cropId);
+    if (context.mounted) showMessage(context, 'Parcela eliminada.');
+  } catch (failure) {
+    if (context.mounted) showMessage(context, errorMessage(failure));
+  }
+}
+
 class CropListPage extends StatelessWidget {
   const CropListPage({super.key});
   @override
@@ -99,6 +118,14 @@ class CropListPage extends StatelessWidget {
                           ],
                         ),
                       ),
+                    ),
+                    TextButton.icon(
+                      style: TextButton.styleFrom(
+                        foregroundColor: context.agroColors.error,
+                      ),
+                      onPressed: () => confirmDeleteParcel(context, crop),
+                      icon: const Icon(Icons.delete_outline),
+                      label: const Text('Eliminar parcela'),
                     ),
                   ],
                 ),

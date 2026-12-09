@@ -55,6 +55,12 @@ export class DomainService {
   if(crop.owner_id!==ctx.user.id || crop.archived_at) throw new ForbiddenException('El cultivo debe ser tuyo y estar activo.');
   return crop;
  }
+ async deleteCrop(ctx:AuthRequest,id:string) {
+  const deleted=unwrap(await this.factory.admin().from('crops').delete()
+   .eq('id',id).eq('owner_id',ctx.user.id).select('id').maybeSingle());
+  if(!deleted) throw new NotFoundException('No se encontró esa parcela en tu cuenta.');
+  return {deleted:true};
+ }
  async crops(ctx:AuthRequest,ownOnly=false) {
   const query=ctx.db.from('crops').select('*,crop_type:crop_types(*)').is('archived_at',null);
   if(ownOnly) query.eq('owner_id',ctx.user.id);

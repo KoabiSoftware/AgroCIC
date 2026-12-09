@@ -37,7 +37,7 @@ class SessionApi extends Api {
       );
     }
     if (path == '/me') return {'id': capturedActor, 'full_name': capturedActor};
-    if (path == '/crops') {
+    if (path == '/crops?scope=own') {
       return [
         {
           'id': 'crop-$capturedActor',
@@ -117,7 +117,7 @@ void main() {
       api.requests.clear();
       await state.refresh();
       expect(api.requests.first, '/me');
-      expect(api.requests, contains('/crops'));
+      expect(api.requests, contains('/crops?scope=own'));
       expect(state.profile['id'], 'farmer-a');
       expect(state.error, isNull);
     },

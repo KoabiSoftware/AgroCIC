@@ -222,6 +222,14 @@ class ProfileTab extends StatelessWidget {
                                 ),
                             child: const Text('Biblioteca'),
                           ),
+                          OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: context.agroColors.error,
+                            ),
+                            onPressed: () => confirmDeleteParcel(context, crop),
+                            icon: const Icon(Icons.delete_outline),
+                            label: const Text('Eliminar parcela'),
+                          ),
                         ],
                       ),
                     ],

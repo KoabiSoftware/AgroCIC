@@ -1,5 +1,5 @@
 "use client";
-import { ChevronDown, LogOut, PanelLeftClose, PanelLeftOpen, UserRound } from "lucide-react";
+import { ChevronDown, LogOut, PanelLeftClose, PanelLeftOpen, ShieldCheck, UserRound } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { label } from "@/lib/types";
@@ -44,6 +44,7 @@ export function AccountMenu({logout,from="field",onProfile}:{logout:()=>void;fro
     <div className="account-menu-options">
       {onProfile ? <button type="button" onClick={()=>{close();onProfile();}}><UserRound size={16} /> Ver perfil</button> :
         <Link href={`/cuenta?desde=${from}`} onClick={close}><UserRound size={16} /> Ver perfil</Link>}
+      {profile.role === "admin" && from === "field" && <Link href="/panel" onClick={close}><ShieldCheck size={16}/> Volver a Gestionar</Link>}
       <button type="button" onClick={()=>{close();logout();}}><LogOut size={16} /> Cerrar sesión</button>
     </div>
   </details>;

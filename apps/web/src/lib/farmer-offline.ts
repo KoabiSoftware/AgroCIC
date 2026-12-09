@@ -60,6 +60,30 @@ export function offlineFieldPath(path: string) {
 export const offlineDownload = <T>(userId: string, path: string) => transact<T | undefined>("downloads", "readonly", store => store.get([userId, path]));
 export const saveOfflineDownload = (userId: string, path: string, value: unknown) => transact("downloads", "readwrite", store => store.put(value, [userId, path]));
 
+export async function removeOfflineParcel(userId: string, cropId: string) {
+  const db = await database();
+  return new Promise<void>((resolve, reject) => {
+    const transaction = db.transaction(["records", "downloads"], "readwrite");
+    transaction.oncomplete = () => resolve();
+    transaction.onabort = () => reject(transaction.error);
+    const records = transaction.objectStore("records").index("user").openCursor(userId);
+    records.onsuccess = () => {
+      const cursor = records.result;
+      if (!cursor) return;
+      if (cursor.value.cropId === cropId) cursor.delete();
+      cursor.continue();
+    };
+    const downloads = transaction.objectStore("downloads");
+    const prefix = `/crops/${cropId}/`;
+    downloads.delete(IDBKeyRange.bound([userId, prefix], [userId, `${prefix}\uffff`]));
+    const key = [userId, "/crops?scope=own"];
+    const list = downloads.get(key);
+    list.onsuccess = () => {
+      if (Array.isArray(list.result)) downloads.put(list.result.filter(crop => crop.id !== cropId), key);
+    };
+  });
+}
+
 export async function prepareOfflineShell() {
   if (!("serviceWorker" in navigator)) return false;
   const registration = await navigator.serviceWorker.register("/field-offline.js");

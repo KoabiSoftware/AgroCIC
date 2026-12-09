@@ -52,3 +52,24 @@ test('coordinate validation happens before inserting any crop',async()=>{
  await assert.rejects(f.service.createCrop(f.context,{crop_type_id:cropType,name:'Parcela propia',latitude:-8}),(error:any)=>error.status===400);
  assert.deepEqual(f.calls,[]);
 });
+
+test('parcel deletion scopes even an elevated database client to the authenticated owner',async()=>{
+ const cropId='b0000000-0000-4000-a000-000000000001';
+ const filters=new Map<string,string>();
+ let storedOwner='another-owner';
+ const query={
+  eq(column:string,value:string){filters.set(column,value);return query;},
+  select(column:string){assert.equal(column,'id');return query;},
+  async maybeSingle(){
+   assert.deepEqual([...filters],[['id',cropId],['owner_id',owner]]);
+   return {data:storedOwner===owner ? {id:cropId} : null,error:null};
+  },
+ };
+ const service=new DomainService({admin:()=>({from(table:string){
+  assert.equal(table,'crops');return {delete:()=>query};
+ }})});
+ const ctx={user:{id:owner},role:'admin'};
+ await assert.rejects(service.deleteCrop(ctx,cropId),(error:any)=>error.status===404);
+ storedOwner=owner;
+ assert.deepEqual(await service.deleteCrop(ctx,cropId),{deleted:true});
+});

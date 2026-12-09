@@ -216,6 +216,7 @@ class OfflineQueue extends ChangeNotifier {
     try {
       for (final item in List<Json>.from(_items)) {
         if (_userId != userId || currentUserId() != userId) break;
+        if (!_items.contains(item)) continue;
         try {
           item.remove('error');
           await _execute(item, userId);
@@ -253,6 +254,13 @@ class OfflineQueue extends ChangeNotifier {
       notifyListeners();
       rethrow;
     }
+  }
+
+  Future<void> discardParcel(String cropId) async {
+    final userId = currentUserId();
+    if (userId == null || _userId != userId) return;
+    _items.removeWhere((item) => item['crop_id'] == cropId);
+    await _persistAfterConfirmedResult(userId);
   }
 
   Future<void> clearOnSignOut() async {

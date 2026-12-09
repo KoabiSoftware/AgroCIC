@@ -17,8 +17,9 @@ export function cachedResource<T>(scope:SessionScope,key:string):T|undefined {
   return scope.isCurrent()&&entry&&Date.now()-entry.readAt<keepFor?entry.data as T:undefined;
 }
 
-export function invalidateResource(scope:SessionScope,key:string) {
+export function invalidateResource(scope:SessionScope,key:string,discard=false) {
   const entries=scopes.get(scope);
+  if(discard){entries?.delete(key);return;}
   const previous=entries?.get(key);
   if(previous) entries?.set(key,{data:previous.data,readAt:Math.min(previous.readAt,Date.now()-freshFor)});
 }
@@ -34,7 +35,7 @@ export function loadResource<T>(scope:SessionScope,client:Pick<ApiClient,"api">,
   entries.set(key,entry);
   if(entries.size>160)entries.delete(entries.keys().next().value!);
   const read=async()=>{
-    if(typeof navigator!=="undefined"&&!navigator.onLine&&scope.userId&&key.startsWith("farmer:")&&offlineFieldPath(path)){
+    if(typeof navigator!=="undefined"&&!navigator.onLine&&scope.userId&&(key.startsWith("farmer:")||key.startsWith("admin:"))&&offlineFieldPath(path)){
       if(scope.isCurrent()&&entry.data!==undefined)return entry.data as T;
       const downloaded=await offlineDownload<T>(scope.userId,path).catch(()=>undefined);
       if(scope.isCurrent()&&downloaded!==undefined)return downloaded;

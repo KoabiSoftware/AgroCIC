@@ -132,7 +132,7 @@ class AppState extends ChangeNotifier {
       final userProfile = await api.get('/me');
       if (userId != id || _loadedUser != id || epoch != _refreshEpoch) return;
       final results = await Future.wait([
-        api.get('/crops'),
+        api.get('/crops?scope=own'),
         api.get('/catalog/crop-types'),
         api.get('/progress'),
       ]);
@@ -327,6 +327,35 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  Future<void> deleteCrop(String cropId) async {
+    final actor = userId;
+    if (actor == null || !crops.any((crop) => crop['id'] == cropId)) {
+      throw StateError('La parcela ya no está disponible en tu cuenta.');
+    }
+    await api.delete('/crops/$cropId/permanent');
+    if (userId != actor || _loadedUser != actor) return;
+    _refreshEpoch++;
+    crops = crops.where((crop) => crop['id'] != cropId).toList();
+    if (selectedCropId == cropId) {
+      selectedCropId = crops.firstOrNull?['id'] as String?;
+      summary =
+          selectedCropId == null ? {} : _savedSummary(actor, selectedCropId!);
+    }
+    notifyListeners();
+    await queue.discardParcel(cropId);
+    await prefs.remove('agrocic.summary.$actor.$cropId');
+    final parcelDownloads = 'agrocic.download.$actor./crops/$cropId/';
+    for (final key in prefs.getKeys().where(
+      (key) => key.startsWith(parcelDownloads),
+    )) {
+      await prefs.remove(key);
+    }
+    final selection = 'agrocic.active_crop.$actor';
+    if (prefs.getString(selection) == cropId) await prefs.remove(selection);
+    await _saveCache(actor);
+    if (userId == actor) await refresh();
+  }
+
   Future<void> sync({bool onlyIfSent = false}) async {
     final actor = userId;
     final epoch = api.sessionEpoch;
@@ -427,7 +456,14 @@ class AppState extends ChangeNotifier {
       );
       if (cache['user_id'] != id) return;
       profile = asJson(cache['profile']);
-      crops = asList(cache['crops']);
+      crops =
+          asList(cache['crops'])
+              .where(
+                (crop) =>
+                    crop['owner_id'] == id ||
+                    (crop['owner_id'] == null && profile['role'] == 'farmer'),
+              )
+              .toList();
       cropTypes = asList(cache['crop_types']);
       progress = asJson(cache['progress']);
       if (!crops.any((item) => item['id'] == selectedCropId)) {

@@ -1,5 +1,6 @@
 "use client";
 import "./workspace-layout.css";
+import Link from "next/link";
 import { useCallback, useEffect, useState, useRef, ReactNode } from "react";
 import { X, AlertCircle, Leaf, RefreshCw, Sprout, BriefcaseBusiness } from "lucide-react";
 import { useAuth } from "./auth-provider";
@@ -352,46 +353,44 @@ export type WorkspaceModule = "field" | "manage";
 export function WorkspaceModules({
   active,
   dashboard,
-  field,
+  fieldHref,
   manage,
   compact=false,
   onExpand,
 }: {
   active: WorkspaceModule | "dashboard";
   dashboard?: ReactNode;
-  field: ReactNode;
+  fieldHref?: string;
   manage?: ReactNode;
   compact?: boolean;
-  onExpand:(module:WorkspaceModule)=>void;
+  onExpand:()=>void;
 }) {
-  const [expanded, setExpanded] = useState({ field: active === "field", manage: active !== "field" });
+  const [expanded, setExpanded] = useState(true);
   return (
     <nav className="sidebar-modules" aria-label="Módulos del espacio de trabajo">
       {dashboard}
-      {([
-        ["field", "Mi campo", field, Sprout],
-        ["manage", "Gestionar", manage, BriefcaseBusiness],
-      ] as const).map(([module, title, sections, Icon]) => sections && (
-        <div className="sidebar-module" key={module}>
+      {fieldHref && <Link href={fieldHref} className="sidebar-module-title" title="Mi campo" aria-label="Mi campo"><Sprout aria-hidden/><span className="sidebar-label">Mi campo</span></Link>}
+      {manage && (
+        <div className="sidebar-module">
           <button
             type="button"
-            className={`sidebar-module-title ${active === module ? "active" : ""}`}
-            title={title}
-            aria-label={title}
-            aria-expanded={!compact&&expanded[module]}
+            className={`sidebar-module-title ${active === "manage" ? "active" : ""}`}
+            title="Gestionar"
+            aria-label="Gestionar"
+            aria-expanded={!compact&&expanded}
             onClick={() => {
               if(compact){
-                setExpanded(current=>({...current,[module]:true}));
-                onExpand(module);
-              }else setExpanded(current=>({...current,[module]:!current[module]}));
+                setExpanded(true);
+                onExpand();
+              }else setExpanded(current=>!current);
             }}
           >
-            <Icon aria-hidden /><span className="sidebar-label">{title}</span>
+            <BriefcaseBusiness aria-hidden /><span className="sidebar-label">Gestionar</span>
             <span className="sidebar-module-chevron" aria-hidden="true" />
           </button>
-          {!compact&&expanded[module] && <div className="sidebar-module-sections">{sections}</div>}
+          {!compact&&expanded && <div className="sidebar-module-sections">{manage}</div>}
         </div>
-      ))}
+      )}
     </nav>
   );
 }

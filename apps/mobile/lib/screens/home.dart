@@ -188,7 +188,9 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     final compactHome = width < _compactHomeWidth && tab == 0;
     final name =
         stringOf(state.profile['full_name']).trim().split(RegExp(r'\s+')).first;
-    final showSidebar = state.profile['role'] == 'farmer' && width >= 1024;
+    final showSidebar =
+        width >= 1024 &&
+        (state.profile['role'] == 'farmer' || state.profile['role'] == 'admin');
     final points = state.progress['points'] ?? 0;
     final tabs = [
       HomeTab(onOpenApply: () => selectTab(1)),

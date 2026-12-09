@@ -38,6 +38,7 @@ export class FarmerController {
  @Get('crops/:id') crop(@Context()ctx:AuthRequest,@Param('id',uuid)id:string){return this.service.crop(ctx,id);}
  @Patch('crops/:id') updateCrop(@Context()ctx:AuthRequest,@Param('id',uuid)id:string,@Body()body:UpdateCropDto){return this.service.updateOwned(ctx,'crops',id,body as Record<string,unknown>);}
  @Delete('crops/:id') archiveCrop(@Context()ctx:AuthRequest,@Param('id',uuid)id:string){return this.service.updateOwned(ctx,'crops',id,{archived_at:new Date().toISOString()});}
+ @Roles('farmer','admin') @Delete('crops/:id/permanent') deleteCrop(@Context()ctx:AuthRequest,@Param('id',uuid)id:string){return this.service.deleteCrop(ctx,id);}
  @Get('crops/:id/summary') summary(@Context()ctx:AuthRequest,@Param('id',uuid)id:string){return this.service.summary(ctx,id);}
  @Get('crops/:id/reports') reports(@Context()ctx:AuthRequest,@Param('id',uuid)id:string,@Query('before',new ParseUUIDPipe({optional:true}))before?:string){return this.service.listCrop(ctx,'reports',id,'observed_at',before);}
  @Post('crops/:id/reports') report(@Context()ctx:AuthRequest,@Param('id',uuid)id:string,@Body()body:ReportDto){return this.service.createReport(ctx,id,body);}

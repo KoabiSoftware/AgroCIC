@@ -890,5 +890,16 @@ test('PostgreSQL migrations, tenant isolation, permissions and atomic workflows'
   }
   assert.equal((await scalar('select count(*)::int as n from activities where task_id=$1',[task.id])).n,2);
  });
+ await t.test('Deleting one owned parcel removes its history and leaves other parcels available',async()=>{
+  const another=(await scalar('select id from crops where id<>$1 limit 1',[fieldCrop])).id;
+  const foreign=await db.query('delete from crops where id=$1 and owner_id=$2 returning id',[fieldCrop,AGR]);
+  assert.equal(foreign.rows.length,0);
+  const deleted=await db.query('delete from crops where id=$1 and owner_id=$2 returning id',[fieldCrop,fieldOwner]);
+  assert.deepEqual(deleted.rows,[{id:fieldCrop}]);
+  for(const table of ['reports','activities','tasks','plans']) {
+   assert.equal((await scalar(`select count(*)::int n from ${table} where crop_id=$1`,[fieldCrop])).n,0);
+  }
+  assert.equal((await scalar('select count(*)::int n from crops where id=$1',[another])).n,1);
+ });
  }finally{await db.close();}
 });
