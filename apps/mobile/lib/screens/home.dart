@@ -18,6 +18,8 @@ import 'progress.dart';
 import 'reports.dart';
 import 'work.dart';
 
+const _compactHomeWidth = 640.0;
+
 class AppShell extends StatefulWidget {
   const AppShell({super.key});
   @override
@@ -183,6 +185,9 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       );
     }
     final width = MediaQuery.sizeOf(context).width;
+    final compactHome = width < _compactHomeWidth && tab == 0;
+    final name =
+        stringOf(state.profile['full_name']).trim().split(RegExp(r'\s+')).first;
     final showSidebar = state.profile['role'] == 'farmer' && width >= 1024;
     final points = state.progress['points'] ?? 0;
     final tabs = [
@@ -213,19 +218,23 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     );
     return Scaffold(
       appBar: AppBar(
-        toolbarHeight: showSidebar ? 66 : null,
+        toolbarHeight: showSidebar ? 66 : (compactHome ? 48 : null),
         title: Text(
-          showSidebar ? destinations[tab].label : 'AgroCIC',
+          compactHome && name.isNotEmpty
+              ? 'Hola, $name'
+              : (showSidebar ? destinations[tab].label : 'AgroCIC'),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
           style: const TextStyle(fontWeight: FontWeight.w800),
         ),
         actions: [
-          if (width < 380)
+          if (!compactHome && width < 380)
             IconButton(
               tooltip: 'Ver progreso, $points puntos',
               onPressed: () => selectTab(2),
               icon: Icon(Icons.eco_outlined, color: context.agroColors.orange),
             )
-          else
+          else if (!compactHome)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 12),
               child: TextButton.icon(
@@ -392,7 +401,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                 : content,
       ),
       floatingActionButton:
-          tab == 0 && state.crop != null
+          tab == 0 && !compactHome && state.crop != null
               ? FloatingActionButton(
                 tooltip: 'Reportar con foto',
                 backgroundColor: context.agroColors.orange,
@@ -409,7 +418,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
           showSidebar
               ? null
               : SafeArea(
-                minimum: const EdgeInsets.fromLTRB(14, 0, 14, 10),
+                minimum: EdgeInsets.fromLTRB(10, 0, 10, compactHome ? 5 : 10),
                 child: Center(
                   heightFactor: 1,
                   child: ConstrainedBox(
@@ -420,6 +429,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                       elevation: 3,
                       color: context.agroColors.surface,
                       child: NavigationBar(
+                        height: compactHome ? 61 : null,
                         selectedIndex: tab,
                         onDestinationSelected: selectTab,
                         destinations: destinations,
@@ -531,6 +541,22 @@ class _HomeTabState extends State<HomeTab> {
             .take(2)
             .toList();
     final lastReport = asList(state.summary['reports']).firstOrNull;
+    final compact = MediaQuery.sizeOf(context).width < _compactHomeWidth;
+    final weather = ParcelWeatherCard(
+      key: ValueKey((crop['id'], crop['latitude'], crop['longitude'])),
+      crop: crop,
+      compact: compact,
+    );
+    final reportHistory = ActionRow(
+      icon: Icons.history,
+      title: 'Historial de reportes',
+      subtitle:
+          lastReport == null
+              ? 'Aún no hay reportes guardados'
+              : 'Última observación · ${dateLabel(lastReport['observed_at'])}',
+      compact: compact,
+      onTap: () => pushPage(context, const ReportsPage()),
+    );
     final primary = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -616,10 +642,7 @@ class _HomeTabState extends State<HomeTab> {
     final parcelDetails = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ParcelWeatherCard(
-          key: ValueKey((crop['id'], crop['latitude'], crop['longitude'])),
-          crop: crop,
-        ),
+        weather,
         SectionTitle(
           'Ficha del cultivo',
           trailing: TextButton(
@@ -669,15 +692,7 @@ class _HomeTabState extends State<HomeTab> {
           ),
         ),
         gap,
-        ActionRow(
-          icon: Icons.history,
-          title: 'Historial de reportes',
-          subtitle:
-              lastReport == null
-                  ? 'Aún no hay reportes guardados'
-                  : 'Última observación · ${dateLabel(lastReport['observed_at'])}',
-          onTap: () => pushPage(context, const ReportsPage()),
-        ),
+        reportHistory,
         if (tasks.isNotEmpty) ...[
           const SectionTitle('Próximas tareas'),
           for (final task in tasks) ...[
@@ -697,13 +712,17 @@ class _HomeTabState extends State<HomeTab> {
         return RefreshIndicator(
           onRefresh: state.refresh,
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
+            padding:
+                compact
+                    ? const EdgeInsets.fromLTRB(10, 4, 10, 12)
+                    : const EdgeInsets.fromLTRB(16, 8, 16, 100),
             children: [
               ParcelBanner(
                 crop: crop,
                 parcels: state.crops,
                 onSelect: state.selectCrop,
                 onAdd: () => pushPage(context, const CropWizardPage()),
+                compact: compact,
                 footer:
                     total > 0
                         ? LayoutBuilder(
@@ -713,9 +732,10 @@ class _HomeTabState extends State<HomeTab> {
                               children: [
                                 Text(
                                   'Ficha de la parcela · $completed de $total datos',
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     color: Colors.white,
                                     fontWeight: FontWeight.w700,
+                                    fontSize: compact ? 12 : null,
                                   ),
                                 ),
                                 const SizedBox(height: 6),
@@ -729,16 +749,20 @@ class _HomeTabState extends State<HomeTab> {
                                 ),
                               ],
                             );
-                            if (missing.isEmpty) return progress;
+                            if (missing.isEmpty && !compact) return progress;
                             final button = ParcelBannerButton(
-                              label: 'Completar ficha',
+                              label:
+                                  missing.isEmpty
+                                      ? 'Ver ficha'
+                                      : 'Completar ficha',
+                              compact: compact,
                               onPressed:
                                   () => pushPage(
                                     context,
                                     const CropOverviewPage(),
                                   ),
                             );
-                            return constraints.maxWidth >= 450
+                            return constraints.maxWidth >= (compact ? 245 : 450)
                                 ? Row(
                                   children: [
                                     Expanded(child: progress),
@@ -769,19 +793,55 @@ class _HomeTabState extends State<HomeTab> {
                   onTap: () => pushPage(context, const SyncPage()),
                 ),
               ],
-              gap,
-              if (constraints.maxWidth >= 820)
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(flex: 3, child: primary),
-                    const SizedBox(width: 20),
-                    Expanded(flex: 2, child: parcelDetails),
-                  ],
-                )
-              else ...[
-                primary,
-                parcelDetails,
+              if (compact) ...[
+                smallGap,
+                weather,
+                const SizedBox(height: 8),
+                Text(
+                  '¿Qué observaste hoy?',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                const SizedBox(height: 6),
+                dailyActions(crop, compact: true),
+                const SizedBox(height: 8),
+                reportHistory,
+                const SizedBox(height: 5),
+                ActionRow(
+                  icon: Icons.science_outlined,
+                  title: 'Guías de campo',
+                  subtitle: 'Consultas prácticas y fichas técnicas',
+                  compact: true,
+                  onTap:
+                      () => pushPage(
+                        context,
+                        const ParcelServicePage(ParcelService.library),
+                      ),
+                ),
+                if (tasks.isNotEmpty) ...[
+                  const SizedBox(height: 5),
+                  ActionRow(
+                    icon: Icons.event_note_outlined,
+                    title: 'Próximas tareas',
+                    subtitle: 'Ver labores pendientes',
+                    compact: true,
+                    onTap: widget.onOpenApply,
+                  ),
+                ],
+              ] else ...[
+                gap,
+                if (constraints.maxWidth >= 820)
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(flex: 3, child: primary),
+                      const SizedBox(width: 20),
+                      Expanded(flex: 2, child: parcelDetails),
+                    ],
+                  )
+                else ...[
+                  primary,
+                  parcelDetails,
+                ],
               ],
             ],
           ),
@@ -790,7 +850,7 @@ class _HomeTabState extends State<HomeTab> {
     );
   }
 
-  Widget dailyActions(Json crop) => LayoutBuilder(
+  Widget dailyActions(Json crop, {bool compact = false}) => LayoutBuilder(
     builder: (context, constraints) {
       const spacing = 8.0;
       final columns = constraints.maxWidth >= 640 ? 4 : 2;
@@ -801,19 +861,23 @@ class _HomeTabState extends State<HomeTab> {
         children: [
           for (final action in [
             HomeActionCard(
-              title: 'Estado de mi parcela',
+              title: compact ? 'Estado de la parcela' : 'Estado de mi parcela',
+              compact: compact,
               image: 'field-aerial.webp',
               onTap:
                   () => pushPage(context, const ReportFormPage(kind: 'plot')),
             ),
             HomeActionCard(
-              title: 'Estado de mi cultivo',
+              title: compact ? 'Estado del cultivo' : 'Estado de mi cultivo',
+              compact: compact,
               image: cropImage(crop),
               onTap:
                   () => pushPage(context, const ReportFormPage(kind: 'crop')),
             ),
             HomeActionCard(
-              title: 'Reportar incidencias',
+              title: compact ? 'Reportar incidencia' : 'Reportar incidencias',
+              compact: compact,
+              icon: Icons.photo_camera_outlined,
               image: 'leaf-report.webp',
               orange: true,
               onTap:
@@ -821,7 +885,8 @@ class _HomeTabState extends State<HomeTab> {
                       pushPage(context, const ReportFormPage(kind: 'incident')),
             ),
             HomeActionCard(
-              title: savingVisit ? 'Guardando visita…' : 'Nada relevante',
+              title: savingVisit ? 'Guardando visita…' : 'Sin novedades',
+              compact: compact,
               icon: Icons.task_alt,
               onTap: () => saveVisit(crop),
             ),
@@ -864,6 +929,7 @@ class HomeActionCard extends StatelessWidget {
     this.image,
     this.icon,
     this.orange = false,
+    this.compact = false,
   });
 
   final String title;
@@ -871,21 +937,25 @@ class HomeActionCard extends StatelessWidget {
   final String? image;
   final IconData? icon;
   final bool orange;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.agroColors;
     final accent = orange ? colors.orange : colors.accent;
     return Surface(
-      padding: const EdgeInsets.all(6),
+      padding: compact ? EdgeInsets.zero : const EdgeInsets.all(6),
       onTap: onTap,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           ClipRRect(
-            borderRadius: BorderRadius.circular(10),
+            borderRadius:
+                compact
+                    ? const BorderRadius.vertical(top: Radius.circular(10))
+                    : BorderRadius.circular(10),
             child: AspectRatio(
-              aspectRatio: 4 / 3,
+              aspectRatio: compact ? 2.1 : 4 / 3,
               child:
                   image == null
                       ? ColoredBox(
@@ -899,21 +969,34 @@ class HomeActionCard extends StatelessWidget {
                       ),
             ),
           ),
-          const SizedBox(height: 6),
+          if (!compact) const SizedBox(height: 6),
           Container(
             alignment: Alignment.center,
-            constraints: const BoxConstraints(minHeight: 48),
+            constraints: BoxConstraints(minHeight: compact ? 34 : 48),
             padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 4),
             decoration: BoxDecoration(
               color: accent.withValues(alpha: .12),
-              borderRadius: BorderRadius.circular(8),
+              borderRadius:
+                  compact
+                      ? const BorderRadius.vertical(bottom: Radius.circular(10))
+                      : BorderRadius.circular(8),
             ),
-            child: Text(
-              title,
-              textAlign: TextAlign.center,
-              style: Theme.of(
-                context,
-              ).textTheme.labelLarge?.copyWith(color: colors.text),
+            child: Wrap(
+              alignment: WrapAlignment.center,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 4,
+              children: [
+                if (compact && image != null && icon != null)
+                  Icon(icon, size: 15, color: accent),
+                Text(
+                  title,
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                    color: colors.text,
+                    fontSize: compact ? 12 : null,
+                  ),
+                ),
+              ],
             ),
           ),
         ],
@@ -923,8 +1006,13 @@ class HomeActionCard extends StatelessWidget {
 }
 
 class ParcelWeatherCard extends StatefulWidget {
-  const ParcelWeatherCard({super.key, required this.crop});
+  const ParcelWeatherCard({
+    super.key,
+    required this.crop,
+    this.compact = false,
+  });
   final Json crop;
+  final bool compact;
 
   @override
   State<ParcelWeatherCard> createState() => _ParcelWeatherCardState();
@@ -960,24 +1048,35 @@ class _ParcelWeatherCardState extends State<ParcelWeatherCard> {
     super.dispose();
   }
 
+  static const metrics = [
+    ('Lluvia', 'precipitation', 'mm', Icons.umbrella_outlined),
+    ('Viento', 'wind_speed_10m', 'km/h', Icons.air),
+    ('Humedad', 'relative_humidity_2m', '%', Icons.water_drop_outlined),
+  ];
+
   @override
   Widget build(BuildContext context) => Surface(
+    padding:
+        widget.compact
+            ? const EdgeInsets.symmetric(horizontal: 10, vertical: 8)
+            : const EdgeInsets.all(14),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            Icon(Icons.cloud_outlined, color: context.agroColors.accent),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                'Clima de la parcela',
-                style: Theme.of(context).textTheme.titleMedium,
+        if (!widget.compact || weather == null)
+          Row(
+            children: [
+              Icon(Icons.cloud_outlined, color: context.agroColors.accent),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Clima de la parcela',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
               ),
-            ),
-          ],
-        ),
-        gap,
+            ],
+          ),
+        if (!widget.compact || weather == null) smallGap,
         if (weather == null) ...[
           const Text(
             'Añade la ubicación para consultar el clima de tu parcela.',
@@ -1028,6 +1127,133 @@ class _ParcelWeatherCardState extends State<ParcelWeatherCard> {
                   current[key] == null
                       ? '—'
                       : '${current[key]} ${units[key] ?? unit}';
+              if (widget.compact) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    LayoutBuilder(
+                      builder: (context, constraints) {
+                        final scaledWidth =
+                            MediaQuery.textScalerOf(context).scale(12) / 12;
+                        final inline =
+                            constraints.maxWidth >= 292 * scaledWidth;
+                        final temperature = Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.wb_cloudy_outlined,
+                              size: 24,
+                              color: context.agroColors.accent,
+                            ),
+                            const SizedBox(width: 5),
+                            Flexible(
+                              child: Text(
+                                reading('temperature_2m', '°C'),
+                                style: TextStyle(
+                                  fontSize: 20,
+                                  fontWeight: FontWeight.w800,
+                                  color: context.agroColors.accent,
+                                ),
+                              ),
+                            ),
+                          ],
+                        );
+                        final details = Row(
+                          children: [
+                            for (final metric in metrics)
+                              Expanded(
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 5,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    border: Border(
+                                      left: BorderSide(
+                                        color: context.agroColors.border,
+                                      ),
+                                    ),
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Wrap(
+                                        spacing: 3,
+                                        crossAxisAlignment:
+                                            WrapCrossAlignment.center,
+                                        children: [
+                                          Icon(
+                                            metric.$4,
+                                            size: 12,
+                                            color: context.agroColors.muted,
+                                          ),
+                                          Text(
+                                            metric.$1,
+                                            style: TextStyle(
+                                              fontSize: 10,
+                                              color: context.agroColors.muted,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      Text(
+                                        reading(metric.$2, metric.$3),
+                                        style: const TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                          ],
+                        );
+                        return inline
+                            ? Row(
+                              children: [
+                                SizedBox(
+                                  width: 101 * scaledWidth,
+                                  child: temperature,
+                                ),
+                                const SizedBox(width: 6),
+                                Expanded(child: details),
+                              ],
+                            )
+                            : Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                temperature,
+                                const SizedBox(height: 6),
+                                details,
+                              ],
+                            );
+                      },
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      [
+                        'Open-Meteo',
+                        if (readTime != null) readTime,
+                        if (stale) 'Última lectura',
+                      ].join(' · '),
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: context.agroColors.muted,
+                      ),
+                    ),
+                    if (stale &&
+                        snapshot.connectionState != ConnectionState.waiting)
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton(
+                          onPressed: refreshReading,
+                          child: const Text('Actualizar clima'),
+                        ),
+                      ),
+                  ],
+                );
+              }
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -1045,11 +1271,7 @@ class _ParcelWeatherCardState extends State<ParcelWeatherCard> {
                     spacing: 8,
                     runSpacing: 8,
                     children: [
-                      for (final metric in [
-                        ('Lluvia', 'precipitation', 'mm'),
-                        ('Viento', 'wind_speed_10m', 'km/h'),
-                        ('Humedad', 'relative_humidity_2m', '%'),
-                      ])
+                      for (final metric in metrics)
                         Chip(
                           label: Text(
                             '${metric.$1} · ${reading(metric.$2, metric.$3)}',

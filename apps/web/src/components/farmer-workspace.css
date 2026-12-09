@@ -317,6 +317,55 @@
 .field-weather-readings > div { padding: .55rem .65rem; border-radius: 10px; background: var(--app-raised); }
 .field-weather-readings dt { display: flex; align-items: center; gap: .35rem; color: var(--app-muted); font-size: .84rem; }
 .field-weather-readings dd { margin: .22rem 0 0; font-weight: 650; }
+
+.farmer-workspace :is(.field-mobile-only, .field-mobile-greeting) { display: none; }
+
+@media (max-width: 639px) {
+  .farmer-workspace .field-mobile-only { display: revert; }
+  .workspace.farmer-app-layout .field-home-topbar { padding: .25rem .55rem; }
+  .field-home-topbar > div:first-child { min-width: 0; }
+  .farmer-workspace .field-home-topbar :is(.farmer-points, .farmer-compact-brand) { display: none; }
+  .farmer-workspace .field-mobile-greeting { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1.35rem; line-height: 1.15; margin: 0; }
+  .workspace.farmer-app-layout:has(.field-home-topbar) .workspace-body { padding-top: .55rem; }
+  .farmer-workspace .parcel-hero-home { padding: .75rem; }
+  .parcel-hero-home .parcel-hero-content { gap: .45rem; }
+  .parcel-hero-home .parcel-hero-title { font-size: clamp(1.3rem, 6vw, 1.65rem); }
+  .parcel-hero-home .parcel-hero-progress { grid-template-columns: minmax(0, 1fr) auto; gap: .45rem; padding-top: .4rem; }
+  .parcel-hero-home .parcel-hero-progress p { font-size: .78rem; margin-bottom: .25rem; }
+  .parcel-hero-home .parcel-hero-button { min-height: 36px; padding: .3rem .55rem; font-size: .8rem; }
+  .farmer-workspace .field-home-column { display: contents; }
+  .farmer-workspace .field-home-grid { gap: .4rem; }
+  .field-home-grid .field-weather { order: 0; gap: .4rem; padding: .6rem; }
+  .field-home-grid .field-weather-has-reading { grid-template-columns: minmax(0, 1fr) minmax(0, 2.3fr); align-items: center; }
+  .field-weather-has-reading .field-weather-heading { grid-column: 1 / -1; justify-content: flex-end; }
+  .field-weather-has-reading .field-weather-heading:not(:has(> .icon-button)),
+  .field-weather-has-reading :is(.field-weather-heading .field-card-title, .field-weather-temperature span) { display: none; }
+  .field-weather-has-reading > p { grid-column: 1 / -1; }
+  .field-weather-temperature { gap: .25rem; }
+  .field-weather-temperature strong { font-size: 1.18rem; }
+  .field-weather-temperature > svg { color: var(--app-accent); }
+  .field-weather-readings { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; }
+  .field-weather-readings > div { background: transparent; border-radius: 0; border-inline-start: 1px solid var(--app-border); padding: 0 .25rem; }
+  .field-weather-readings dt { flex-wrap: wrap; gap: .15rem; font-size: .69rem; }
+  .field-weather-readings dt svg { width: 12px; height: 12px; }
+  .field-weather-readings dd { margin-top: .1rem; font-size: .77rem; overflow-wrap: anywhere; }
+  .farmer-workspace .field-home-grid .field-daily { order: 1; padding: .25rem 0 0; border: 0; background: transparent; box-shadow: none; }
+  .field-daily .farmer-section-title { font-size: 1.3rem; margin-bottom: .4rem; }
+  .field-daily .field-daily-grid { gap: .45rem; }
+  .field-daily .field-daily-action { gap: 0; padding: 0; border-radius: .7rem; overflow: hidden; }
+  .field-daily .field-daily-visual { aspect-ratio: 2.1; border-radius: 0; }
+  .field-daily .field-daily-label { align-items: center; justify-content: center; display: flex; gap: .25rem; min-height: 34px; border-radius: 0; font-size: .8rem; }
+  .field-daily-action[data-kind="visit"] .field-daily-label { background: var(--app-green-soft); }
+  .farmer-workspace .field-home-grid :is(.field-ficha, .field-home-tasks),
+  .farmer-workspace .field-discovery > :is(.field-discovery-heading, .field-category-list),
+  .workspace.farmer-app-layout .field-camera { display: none; }
+  .workspace.farmer-app-layout:has(.field-camera) .workspace-body { padding-bottom: calc(82px + env(safe-area-inset-bottom)); }
+  .farmer-workspace .field-home-grid .field-discovery { order: 3; padding: 0; border: 0; box-shadow: none; }
+  .farmer-workspace .field-home-grid .field-history-link { order: 2; display: flex; padding: .38rem .55rem; min-height: 44px; gap: .55rem; }
+  .farmer-workspace .field-home-grid .field-history-link small { margin-top: .1rem; }
+  .farmer-workspace .field-home-grid .field-tasks-link { order: 4; }
+  .field-history-link .list-icon { width: 32px; height: 32px; flex: none; }
+}
 .farmer-workspace .field-profile-grid { align-items: stretch; }
 .field-profile-grid > .card { padding: clamp(16px,2vw,25px); }
 .field-profile-grid .profile-header h3 { margin: 0; overflow-wrap: anywhere; }

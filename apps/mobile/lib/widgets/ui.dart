@@ -368,6 +368,7 @@ class ActionRow extends StatelessWidget {
     this.onTap,
     this.trailing,
     this.orange = false,
+    this.compact = false,
   });
   final IconData icon;
   final String title;
@@ -375,14 +376,19 @@ class ActionRow extends StatelessWidget {
   final VoidCallback? onTap;
   final Widget? trailing;
   final bool orange;
+  final bool compact;
   @override
   Widget build(BuildContext context) => Surface(
     onTap: onTap,
+    padding:
+        compact
+            ? const EdgeInsets.symmetric(vertical: 7, horizontal: 10)
+            : const EdgeInsets.all(14),
     child: Row(
       children: [
         Container(
-          width: 46,
-          height: 46,
+          width: compact ? 32 : 46,
+          height: compact ? 32 : 46,
           decoration: BoxDecoration(
             color: (orange
                     ? context.agroColors.orange
@@ -392,23 +398,29 @@ class ActionRow extends StatelessWidget {
           ),
           child: Icon(
             icon,
+            size: compact ? 19 : 24,
             color:
                 orange ? context.agroColors.orange : context.agroColors.accent,
           ),
         ),
-        const SizedBox(width: 14),
+        SizedBox(width: compact ? 9 : 14),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(title, style: Theme.of(context).textTheme.titleMedium),
+              Text(
+                title,
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  fontSize: compact ? 14 : null,
+                ),
+              ),
               if (subtitle != null) ...[
                 const SizedBox(height: 3),
                 Text(
                   subtitle!,
                   style: TextStyle(
                     color: context.agroColors.muted,
-                    fontSize: 13,
+                    fontSize: compact ? 12 : 13,
                   ),
                 ),
               ],
@@ -418,9 +430,12 @@ class ActionRow extends StatelessWidget {
         const SizedBox(width: 8),
         trailing ??
             Icon(
-              Icons.arrow_forward_rounded,
-              color: context.agroColors.orange,
-              size: 22,
+              compact ? Icons.chevron_right : Icons.arrow_forward_rounded,
+              color:
+                  compact
+                      ? context.agroColors.muted
+                      : context.agroColors.orange,
+              size: compact ? 19 : 22,
             ),
       ],
     ),

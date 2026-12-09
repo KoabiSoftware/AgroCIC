@@ -352,7 +352,7 @@ function guideClassification(entry:Row) {
   return entry.classification || ({pest:"Plaga",disease:"Enfermedad",deficiency:"Deficiencia",work:"Labor"} as Row)[entry.category];
 }
 
-type GuideView = "pests" | "deficiency" | "work" | "search" | "favorites";
+type GuideView = "pests" | "deficiency" | "work" | "search" | "favorites" | "all";
 
 export function FarmerLibrary({crop,onReport}: {crop:Crop;onReport:(entry:Row)=>void}) {
   const [view,setView] = useState<GuideView>();
@@ -362,7 +362,7 @@ export function FarmerLibrary({crop,onReport}: {crop:Crop;onReport:(entry:Row)=>
   const [reactions,setReactions] = useState<Record<string,Row>>({});
   const browserPanel=useRef<HTMLDivElement>(null);
   const library = useResource<Row[]>(view ? "/library?q=" : null);
-  const title = view === "search" ? "Buscar guías" : view === "favorites" ? "Guías favoritas" :
+  const title = view === "all" ? "Guías de campo" : view === "search" ? "Buscar guías" : view === "favorites" ? "Guías favoritas" :
     guideCategories.find(category=>category.id===view)?.title;
   const cropEntries = library.data?.filter(entry=>!entry.crop_type_id || entry.crop_type_id===crop.crop_type_id);
   const current = detail ? cropEntries?.find(entry=>entry.id===detail) : undefined;
@@ -378,15 +378,16 @@ export function FarmerLibrary({crop,onReport}: {crop:Crop;onReport:(entry:Row)=>
   },[view,detail]);
   const normalize = (value:string) => value.toLocaleLowerCase("es").normalize("NFD").replace(/[\u0300-\u036f]/g,"");
   const search = normalize(query.trim());
+  const searchable = view === "search" || view === "all";
   const groups = new Map<string,Row[]>();
   function open(next:GuideView) {
     setQuery(""); setFilter(""); setDetail(undefined); setView(next);
   }
   for (const entry of cropEntries ?? []) {
-    const category = view === "search" || view === "favorites" ? filter : view;
+    const category = searchable || view === "favorites" ? filter : view;
     if (category && (category === "pests" ? !["pest","disease"].includes(entry.category) : category !== entry.category)) continue;
     if (view === "favorites" && !(reactions[entry.id] ?? entry.engagement)?.favorite) continue;
-    if (view === "search" && search && !normalize([entry.title,entry.classification,entry.symptoms,entry.body].join(" ")).includes(search)) continue;
+    if (searchable && search && !normalize([entry.title,entry.classification,entry.symptoms,entry.body].join(" ")).includes(search)) continue;
     const stages:string[]=entry.stages??[];
     const stage=stages.includes(crop.stage) ? crop.stage : stages[0] || "";
     const group=groups.get(stage)??[];
@@ -395,6 +396,11 @@ export function FarmerLibrary({crop,onReport}: {crop:Crop;onReport:(entry:Row)=>
   }
   const stages=[...new Set([crop.stage,"nursery","growing","productive","harvest",...groups.keys()])].filter(stage=>groups.has(stage));
   return <section className="card coffee-services field-discovery" id="biblioteca">
+    <button type="button" className="card field-history-link field-mobile-only" onClick={()=>open("all")}>
+      <span className="list-icon"><Leaf size={20} aria-hidden="true"/></span>
+      <span><strong>Guías de campo</strong><small>Consultas prácticas y fichas técnicas</small></span>
+      <ChevronRight size={18} aria-hidden="true"/>
+    </button>
     <div className="field-discovery-heading">
       <h2 className="farmer-section-title">Descubre y reporta</h2>
       <div>
@@ -416,10 +422,11 @@ export function FarmerLibrary({crop,onReport}: {crop:Crop;onReport:(entry:Row)=>
             onReaction={saved=>setReactions(previous=>({...previous,[current.id]:saved}))}
             onReport={entry=>{setView(undefined);onReport(entry);}}/>
         </> : <>
-          {view==="search" && <label className="field">Enfermedad, síntoma o labor
+          {searchable && <label className="field">Enfermedad, síntoma o labor
             <input type="search" placeholder="Ej. roya o deshierbo" value={query} onChange={event=>setQuery(event.target.value)}/>
           </label>}
-          {(view==="search" || view==="favorites") && <label className="field">Categoría
+          {searchable && <button type="button" className="button button-outline field-mobile-only" onClick={()=>open("favorites")}><Star size={16} aria-hidden="true"/> Favoritas</button>}
+          {(searchable || view==="favorites") && <label className="field">Categoría
             <select value={filter} onChange={event=>setFilter(event.target.value)}><option value="">Todas</option>
               {guideCategories.map(category=><option value={category.id} key={category.id}>{category.title}</option>)}
             </select>
@@ -429,7 +436,7 @@ export function FarmerLibrary({crop,onReport}: {crop:Crop;onReport:(entry:Row)=>
           {cropEntries && !stages.length && <Empty
             title={view==="favorites" ? "Sin guías favoritas" : "Sin guías para mostrar"}
             description={view==="favorites" ? "Usa la estrella de una ficha para guardarla aquí." :
-              view==="search" && (search || filter) ? "Prueba con otro término o categoría." : "Las guías aparecerán cuando el equipo técnico las publique."}/>}
+              searchable && (search || filter) ? "Prueba con otro término o categoría." : "Las guías aparecerán cuando el equipo técnico las publique."}/>}
           <div className="field-guide-groups">
             {stages.map(stage=><section className="field-guide-group" key={stage}>
               <h3>{stage ? label(stage) : "Todas las etapas"}</h3>

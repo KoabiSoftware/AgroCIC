@@ -532,6 +532,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
     ));
   const farmerNavigation = auth.profile.role === "farmer";
   const useFarmerBar = !embedded && farmerNavigation;
+  const mobileGreeting = view === "home" && selected ? auth.profile.full_name?.trim().split(/\s+/)[0] : undefined;
   const sectionTitle = view === "profile" ? "Perfil" : fieldSections.find((item) => item.id === view)?.title || "Notificaciones";
   function goToFarmerView(section: string) {
     if(accountPage && section !== "profile") { router.push(`/app?section=${section}`); return; }
@@ -563,11 +564,12 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
         <WorkspaceModules active="field" field={sections} compact={!sidebar.open} onExpand={sidebar.expand}/>
       </aside>}
       <main className="workspace-main">
-        <header className="workspace-topbar">
+        <header className={`workspace-topbar${useFarmerBar && mobileGreeting ? " field-home-topbar" : ""}`}>
           <div>
             {useFarmerBar ? <>
               <div className="farmer-compact-brand"><Brand dark linked={false} /></div>
               <span className="breadcrumb farmer-desktop-section">{sectionTitle}</span>
+              {mobileGreeting && <h1 className="field-mobile-greeting">Hola, {mobileGreeting}</h1>}
             </> : <span className="breadcrumb">
               {accountPage ? "Mi cuenta" : farmerNavigation ? sectionTitle : `Mi campo / ${sectionTitle}`}
             </span>}
@@ -670,6 +672,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
                         <progress max={information.total} value={information.completed} aria-label="Datos de la parcela completados"/>
                       </div>
                       {incomplete.length>0 && <button type="button" className="button parcel-hero-button" onClick={()=>open("crop",selected)}>Completar ficha</button>}
+                      {incomplete.length===0 && <button type="button" className="button parcel-hero-button field-mobile-only" onClick={()=>open("crop",selected)}>Editar ficha</button>}
                     </div>}
                   </ParcelHero>
                   {summary.error && (
@@ -678,18 +681,18 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
                   <div className="field-home-grid">
                     <div className="field-home-column">
                       <section className="card field-daily" aria-labelledby="field-daily-title">
-                        <h2 className="farmer-section-title" id="field-daily-title">¿Cómo está tu parcela hoy?</h2>
+                        <h2 className="farmer-section-title" id="field-daily-title">¿Qué observaste hoy?</h2>
                         <div className="field-daily-grid">
                           {[
-                            {kind:"plot",title:"Estado de mi parcela",photo:"/images/field-aerial.webp",icon:MapPin},
-                            {kind:"crop",title:"Estado de mi cultivo",photo:cropImage(selected),icon:Sprout},
-                            {kind:"incident",title:"Reportar incidencias",photo:"/images/leaf-report.webp",icon:Camera},
-                            {kind:"visit",title:"Nada relevante",icon:CheckCircle2},
+                            {kind:"plot",title:"Estado de la parcela",photo:"/images/field-aerial.webp",icon:MapPin},
+                            {kind:"crop",title:"Estado del cultivo",photo:cropImage(selected),icon:Sprout},
+                            {kind:"incident",title:"Reportar incidencia",photo:"/images/leaf-report.webp",icon:Camera},
+                            {kind:"visit",title:"Sin novedades",icon:CheckCircle2},
                           ].map(item=><button type="button" className="field-daily-action" data-kind={item.kind} key={item.kind} onClick={()=>open("report",undefined,item.kind)}>
                             <span className="field-daily-visual">
                               {item.photo ? <img src={item.photo} alt="" /> : <item.icon size={44} aria-hidden="true"/>}
                             </span>
-                            <span className="field-daily-label">{item.title}</span>
+                            <span className="field-daily-label">{item.kind==="incident" && <Camera size={16} aria-hidden="true"/>}{item.title}</span>
                           </button>)}
                         </div>
                       </section>
@@ -717,18 +720,19 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
                         <span><strong>Historial de reportes</strong><small>{summary.loading ? "Cargando reportes…" : lastReport ? `Última observación · ${date(lastReport.observed_at)}` : "Aún no hay reportes guardados"}</small></span>
                         <ChevronRight size={18}/>
                       </button>
-                      <section className="card">
+                      {pending.length>0 && <button type="button" className="card field-history-link field-tasks-link field-mobile-only" onClick={()=>goToFarmerView("tasks")}>
+                        <span className="list-icon"><CalendarDays size={19} aria-hidden="true"/></span>
+                        <span><strong>Próximas tareas</strong><small>Ver labores pendientes</small></span>
+                        <ChevronRight size={18} aria-hidden="true"/>
+                      </button>}
+                      {pending.length>0 && <section className="card field-home-tasks">
                         <div className="card-header">
                           <h2>Próximas tareas</h2>
                           <button onClick={() => setView("tasks")}>
                             Ver agenda <ChevronRight size={14} />
                           </button>
                         </div>
-                        {summary.error&&<ErrorNotice message={summary.error} onRetry={reload}/>}
-                        {summary.loading ? (
-                          <Loading />
-                        ) : pending.length ? (
-                          <div className="list-stack">
+                        <div className="list-stack">
                             {pending.slice(0, 4).map((t) => (
                               <button
                                 className="list-row"
@@ -745,11 +749,8 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
                                 <ChevronRight size={16} />
                               </button>
                             ))}
-                          </div>
-                        ) : summary.data&&(
-                          <Empty title="Tu agenda está despejada." description="Las próximas labores recomendadas aparecerán en Aplicar." />
-                        )}
-                      </section>
+                        </div>
+                      </section>}
                     </div>
                   </div>
                   {!useFarmerBar && <ParcelServices key={`services:${selected.id}`} cropId={selected.id} professional={embedded != null} onOpenPlan={() => setView("tasks")} />}

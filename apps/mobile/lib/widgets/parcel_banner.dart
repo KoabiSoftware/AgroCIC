@@ -11,6 +11,7 @@ class ParcelBanner extends StatelessWidget {
     required this.onSelect,
     this.onAdd,
     this.footer,
+    this.compact = false,
   });
 
   final Json crop;
@@ -18,6 +19,7 @@ class ParcelBanner extends StatelessWidget {
   final ValueChanged<String> onSelect;
   final VoidCallback? onAdd;
   final Widget? footer;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -66,7 +68,7 @@ class ParcelBanner extends StatelessWidget {
             ),
           ),
           Padding(
-            padding: const EdgeInsets.all(16),
+            padding: EdgeInsets.all(compact ? 12 : 16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -87,16 +89,16 @@ class ParcelBanner extends StatelessWidget {
                             ),
                         ],
                     child: ConstrainedBox(
-                      constraints: const BoxConstraints(minHeight: 44),
+                      constraints: BoxConstraints(minHeight: compact ? 36 : 44),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Flexible(
                             child: Text(
                               name,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 color: Colors.white,
-                                fontSize: 25,
+                                fontSize: compact ? 23 : 25,
                                 fontWeight: FontWeight.w800,
                               ),
                             ),
@@ -129,18 +131,19 @@ class ParcelBanner extends StatelessWidget {
                     text: area ?? 'Superficie por completar',
                   ),
                 if (onAdd case final add?) ...[
-                  smallGap,
+                  SizedBox(height: compact ? 5 : 8),
                   Align(
                     alignment: Alignment.centerLeft,
                     child: ParcelBannerButton(
                       label: 'Agregar parcela',
+                      compact: compact,
                       icon: Icons.add,
                       onPressed: add,
                     ),
                   ),
                 ],
                 if (footer case final details?) ...[
-                  const SizedBox(height: 12),
+                  SizedBox(height: compact ? 6 : 12),
                   details,
                 ],
               ],
@@ -180,21 +183,26 @@ class ParcelBannerButton extends StatelessWidget {
     required this.label,
     required this.onPressed,
     this.icon,
+    this.compact = false,
   });
 
   final String label;
   final VoidCallback onPressed;
   final IconData? icon;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
     final style = FilledButton.styleFrom(
       backgroundColor: Colors.white,
       foregroundColor: const Color(0xFF17552A),
-      minimumSize: const Size(0, 44),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      minimumSize: Size(0, compact ? 32 : 44),
+      padding: EdgeInsets.symmetric(horizontal: 12, vertical: compact ? 5 : 8),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
-      textStyle: const TextStyle(fontWeight: FontWeight.w700),
+      textStyle: TextStyle(
+        fontWeight: FontWeight.w700,
+        fontSize: compact ? 12 : null,
+      ),
     );
     final text = Text(label, textAlign: TextAlign.center);
     return icon != null

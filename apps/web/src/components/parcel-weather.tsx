@@ -58,7 +58,7 @@ export function ParcelWeather({crop,revision,onEditLocation}:{crop:Crop;revision
   },[path,weather.loading,reading,stale,attempt]);
 
   const measure=(key:string,unit:string)=>reading?.current[key]==null ? "—" : `${reading.current[key]} ${reading.units?.[key]??unit}`;
-  return <section className="card field-weather" aria-label="Clima de la parcela">
+  return <section className={`card field-weather${reading ? " field-weather-has-reading" : ""}`} aria-label="Clima de la parcela">
     <div className="field-weather-heading">
       <div className="field-card-title"><CloudSun size={24} aria-hidden="true"/><h2>Clima de la parcela</h2></div>
       {hasLocation&&(!reading||stale)&&<button type="button" className="icon-button" aria-label="Actualizar clima" title="Actualizar clima"
@@ -69,6 +69,7 @@ export function ParcelWeather({crop,revision,onEditLocation}:{crop:Crop;revision
       <button className="button button-outline" type="button" onClick={onEditLocation}>Completar ubicación</button>
     </> : reading ? <>
       <div className="field-weather-temperature">
+        <CloudSun className="field-mobile-only" size={25} aria-hidden="true"/>
         <strong>{measure("temperature_2m","°C")}</strong><span>{stale?"Última lectura disponible":"Temperatura actual"}</span>
       </div>
       <dl className="field-weather-readings">
@@ -76,7 +77,7 @@ export function ParcelWeather({crop,revision,onEditLocation}:{crop:Crop;revision
         <div><dt><Wind size={16} aria-hidden="true"/> Viento</dt><dd>{measure("wind_speed_10m","km/h")}</dd></div>
         <div><dt><Droplets size={16} aria-hidden="true"/> Humedad</dt><dd>{measure("relative_humidity_2m","%")}</dd></div>
       </dl>
-      <p className="notice-small">Open-Meteo · {new Intl.DateTimeFormat("es-PE",{dateStyle:"short",timeStyle:"short",timeZone:"America/Lima"}).format(new Date(reading.fetched_at))}</p>
+      <p className="notice-small">Open-Meteo · {new Intl.DateTimeFormat("es-PE",{timeStyle:"short",timeZone:"America/Lima"}).format(new Date(reading.fetched_at))}{stale&&" · Última lectura disponible"}</p>
     </> : <p role="status">El clima aparecerá cuando se reciba una lectura de la parcela.</p>}
   </section>;
 }

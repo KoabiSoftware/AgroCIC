@@ -6,10 +6,31 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:agrocic_mobile/core/app_state.dart';
 import 'package:agrocic_mobile/core/theme.dart';
 import 'package:agrocic_mobile/screens/home.dart';
+import 'package:agrocic_mobile/widgets/parcel_banner.dart';
+
+class _HomeState extends AppState {
+  _HomeState(super.client, super.prefs);
+
+  @override
+  Future<dynamic> downloaded(String path, {Object? offlineDefault}) async {
+    if (!path.contains('/weather?')) {
+      return super.downloaded(path, offlineDefault: offlineDefault);
+    }
+    return {
+      'fetched_at': DateTime.now().toUtc().toIso8601String(),
+      'current': {
+        'temperature_2m': 23.5,
+        'precipitation': 0,
+        'wind_speed_10m': 11.7,
+        'relative_humidity_2m': 72,
+      },
+    };
+  }
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  for (final width in [320.0, 390.0, 600.0]) {
+  for (final width in [320.0, 390.0, 600.0, 1024.0]) {
     testWidgets('farmer home fits ${width.toInt()}px without overflow', (
       tester,
     ) async {
@@ -19,7 +40,7 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
       SharedPreferences.setMockInitialValues({});
       final prefs = await SharedPreferences.getInstance();
-      final state = AppState(
+      final state = _HomeState(
         SupabaseClient(
           'http://localhost:54321',
           'test-key',
@@ -34,6 +55,8 @@ void main() {
           'id': 'crop-a',
           'name': 'Key cacao',
           'location_label': 'Trujillo',
+          'latitude': -8.11,
+          'longitude': -79.03,
           'stage': 'unknown',
           'area_ha': 1.2,
           'crop_type': {
@@ -59,21 +82,39 @@ void main() {
         'badges': [],
       };
       await tester.pumpWidget(
-        ChangeNotifierProvider.value(
+        ChangeNotifierProvider<AppState>.value(
           value: state,
           child: MaterialApp(theme: agroTheme(), home: const AppShell()),
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Key cacao'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(ParcelBanner).first,
+          matching: find.text('Key cacao'),
+        ),
+        findsOneWidget,
+      );
       expect(find.text('Agregar parcela'), findsOneWidget);
       expect(find.text('Completar ficha'), findsOneWidget);
+      final compact = width < 640;
+      final link = find.text(compact ? 'Guías de campo' : 'Ficha del cultivo');
+      if (compact) {
+        expect(find.text('Hola, Ana'), findsOneWidget);
+        expect(find.text('23.5 °C'), findsOneWidget);
+        expect(find.text('11.7 km/h'), findsOneWidget);
+        expect(
+          tester.getTopLeft(find.byType(ParcelWeatherCard)).dy,
+          lessThan(tester.getTopLeft(find.text('¿Qué observaste hoy?')).dy),
+        );
+        expect(find.text('Próximas tareas'), findsNothing);
+      }
       await tester.scrollUntilVisible(
-        find.text('Ficha del cultivo'),
+        link,
         180,
         scrollable: find.byType(Scrollable).first,
       );
-      expect(find.text('Ficha del cultivo'), findsOneWidget);
+      expect(link, findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
       state.dispose();
