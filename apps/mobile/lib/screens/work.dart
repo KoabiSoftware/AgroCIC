@@ -82,6 +82,7 @@ class WorkTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
+    final compact = MediaQuery.sizeOf(context).width < 640;
     final cropId = state.selectedCropId;
     if (cropId == null) {
       return const Padding(
@@ -114,6 +115,7 @@ class WorkTab extends StatelessWidget {
               crop: parcel,
               parcels: state.crops,
               onSelect: state.selectCrop,
+              compact: compact,
             ),
           gap,
           const Text('Cargando el plan de tu parcela…'),
@@ -184,9 +186,11 @@ class WorkTab extends StatelessWidget {
                 crop: parcel,
                 parcels: state.crops,
                 onSelect: state.selectCrop,
+                compact: compact,
                 footer: _ParcelPlanDetails(
                   details: planDetails,
                   onEdit: editPlan,
+                  compact: compact,
                 ),
               ),
             gap,
@@ -335,10 +339,15 @@ class WorkTab extends StatelessWidget {
 }
 
 class _ParcelPlanDetails extends StatelessWidget {
-  const _ParcelPlanDetails({required this.details, required this.onEdit});
+  const _ParcelPlanDetails({
+    required this.details,
+    required this.onEdit,
+    required this.compact,
+  });
 
   final Json details;
   final VoidCallback onEdit;
+  final bool compact;
 
   String _date(Object? value) =>
       value == null ? 'Por completar' : dateLabel(value);
@@ -364,7 +373,7 @@ class _ParcelPlanDetails extends StatelessWidget {
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: const Color(0x55FFFFFF)),
       ),
-      padding: const EdgeInsets.all(10),
+      padding: EdgeInsets.all(compact ? 8 : 10),
       child: LayoutBuilder(
         builder: (context, constraints) {
           final wide = constraints.maxWidth >= 740;
@@ -386,13 +395,17 @@ class _ParcelPlanDetails extends StatelessWidget {
                         children: [
                           Text(
                             item.key,
-                            style: const TextStyle(color: Color(0xFFE8F4E8)),
+                            style: TextStyle(
+                              color: const Color(0xFFE8F4E8),
+                              fontSize: compact ? 12 : null,
+                            ),
                           ),
                           Text(
                             item.value,
-                            style: const TextStyle(
+                            style: TextStyle(
                               color: Colors.white,
                               fontWeight: FontWeight.w700,
+                              fontSize: compact ? 13 : null,
                             ),
                           ),
                         ],
@@ -406,6 +419,7 @@ class _ParcelPlanDetails extends StatelessWidget {
             label: 'Editar datos y fechas',
             icon: Icons.edit_outlined,
             onPressed: onEdit,
+            compact: compact,
           );
           return wide
               ? Row(
@@ -1664,15 +1678,6 @@ class _ApplicationGuidePageState extends State<ApplicationGuidePage> {
   );
 }
 
-String? validAmount(String? value, {bool allowZero = true}) {
-  final amount = double.tryParse((value ?? '').trim().replaceAll(',', '.'));
-  return amount != null &&
-          amount.isFinite &&
-          (allowZero ? amount >= 0 : amount > 0)
-      ? null
-      : 'Importe no válido.';
-}
-
 class ActivityHistoryPage extends StatefulWidget {
   const ActivityHistoryPage({super.key});
 
@@ -1821,10 +1826,6 @@ class _ActivityHistoryPageState extends State<ActivityHistoryPage> {
                           style: TextStyle(color: context.agroColors.muted),
                         ),
                       ],
-                      if (asJson(item['details'])['expense'] != null)
-                        Text(
-                          'Gasto: ${asJson(item['details'])['expense']} ${asJson(item['details'])['currency']}',
-                        ),
                     ],
                   ),
                 ),

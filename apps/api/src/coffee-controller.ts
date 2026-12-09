@@ -6,12 +6,12 @@ import sharp from 'sharp';
 import { z } from 'zod';
 import { AuthRequest, Context, Roles, SupabaseFactory } from './security';
 import { DomainService, unwrap } from './domain';
-import { AgreementDraft, CalculationRequest, CaseMessage, CaseProposal, ExpenseRecord, FormulaDraft, LabDraft, LibraryEntry, ModalityConfiguration, ProductDraft, ProductionRecord, QuestionnaireDraft, ReadMessages, SoilReferenceImport, SupplierDraft } from './coffee-dto';
+import { AgreementDraft, CalculationRequest, CaseMessage, CaseProposal, FormulaDraft, LabDraft, LibraryEntry, ModalityConfiguration, ProductDraft, QuestionnaireDraft, ReadMessages, SoilReferenceImport, SupplierDraft } from './coffee-dto';
 import { extractSoilText } from './soil-extraction';
 import { SoilParcelService } from './soil-parcel';
 import { sampleReview } from './soil-review';
 import { checked } from './soil-methods';
-import { ApprovalBasis, CorrectionProposal, FertilizationSetup, LibraryEngagement, SaleRecord, SampleAssignment, SampleRegistration, SoilConsent, SoilValidation, StageAnswers } from './coffee-dto';
+import { ApprovalBasis, CorrectionProposal, FertilizationSetup, LibraryEngagement, SampleAssignment, SampleRegistration, SoilConsent, SoilValidation, StageAnswers } from './coffee-dto';
 
 const uuid = new ParseUUIDPipe();
 const soilBucket = 'agrocic-soil';
@@ -44,12 +44,6 @@ async function requireCapability(ctx:AuthRequest, capability:string) {
   }
 }
 
-async function requirePremium(ctx:AuthRequest) {
-  const profile = unwrap<{modality:string}>(await ctx.db.rpc('my_account_profile'));
-  if (profile?.modality !== 'premium') {
-    throw new ForbiddenException('Esta acción requiere una cuenta Premium.');
-  }
-}
 
 @ApiTags('Parcel workflow') @ApiBearerAuth() @Controller()
 export class CoffeeController {
@@ -246,20 +240,6 @@ export class CoffeeController {
       p_version:body.plan_version_id??null,p_values:body.proposed_values,p_justification:body.justification,p_basis:body.technical_basis}).then(unwrap);
   }
 
-  @Get('crops/:id/sales')
-  async sales(@Context() ctx:AuthRequest,@Param('id',uuid) id:string) {
-    await requirePremium(ctx);
-    await this.domain.ownCrop(ctx,id);
-    return this.domain.listCrop(ctx,'coffee_sales',id,'sold_on');
-  }
-
-  @Post('crops/:id/sales')
-  async recordSale(@Context() ctx:AuthRequest,@Param('id',uuid) id:string,@Body() body:SaleRecord) {
-    await requirePremium(ctx);
-    await this.domain.ownCrop(ctx,id);
-    return unwrap(await ctx.db.from('coffee_sales').insert({...body,crop_id:id}).select('*').single());
-  }
-
   @Get('commercial/catalog')
   catalog(@Context() ctx:AuthRequest) {
     return ctx.db.rpc('coffee_commercial_catalog').then(unwrap);
@@ -322,26 +302,6 @@ export class CoffeeController {
     return unwrap(await ctx.db.from('case_proposals').insert({...body,crop_id:id}).select('*').single());
   }
 
-  @Get('crops/:id/production')
-  production(@Context() ctx: AuthRequest, @Param('id',uuid) id: string) {
-    return this.domain.listCrop(ctx,'production_records',id,'harvested_on');
-  }
-
-  @Post('crops/:id/production')
-  async recordHarvest(@Context() ctx: AuthRequest, @Param('id',uuid) id:string, @Body() body: ProductionRecord) {
-    return unwrap(await ctx.db.from('production_records').insert({...body,crop_id:id}).select('*').single());
-  }
-
-  @Get('crops/:id/expenses')
-  expenses(@Context() ctx: AuthRequest, @Param('id',uuid) id: string) {
-    return this.domain.listCrop(ctx,'expense_records',id,'incurred_on');
-  }
-
-  @Post('crops/:id/expenses')
-  async recordExpense(@Context() ctx: AuthRequest, @Param('id',uuid) id: string, @Body() body: ExpenseRecord) {
-    return unwrap(await ctx.db.from('expense_records').insert({...body,crop_id:id}).select('*').single());
-  }
-
   @Get('crops/:id/laboratory-followups')
   labDrafts(@Context() ctx: AuthRequest, @Param('id',uuid) id: string) {
     return this.domain.listCrop(ctx,'laboratory_followups',id,'created_at');
@@ -352,10 +312,6 @@ export class CoffeeController {
     return unwrap(await ctx.db.from('laboratory_followups').insert({...body,crop_id:id}).select('*').single());
   }
 
-  @Get('crops/:id/record-totals')
-  async recordTotals(@Context() ctx: AuthRequest, @Param('id',uuid) id: string) {
-    return unwrap(await ctx.db.rpc('parcel_record_totals',{p_crop_id:id}));
-  }
   @Get('library')
   async library(@Context() ctx: AuthRequest, @Query('q') q?: string) {
     const [catalog, reactions] = await Promise.all([

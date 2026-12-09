@@ -13,7 +13,7 @@ export function unwrap<T>(result:DbResult<T>):T {
   const error=result.error;
   const code=error.code;
   if (code==='P0001' && 'details' in error && error.details==='TASK_RESULT_REQUIRED') throw new BadRequestException({code:error.details,message:error.message});
-  if (code==='P0001' && 'details' in error && /^(PARCEL_LIMIT_PENDING|PARCEL_LIMIT_REACHED|MESSAGE_LIMIT_PENDING)$/.test(error.details ?? '')) throw new ConflictException({code:error.details,message:error.message});
+  if (code==='P0001' && 'details' in error && /^(PARCEL_LIMIT_PENDING|PARCEL_LIMIT_REACHED|MESSAGE_LIMIT_PENDING|REWARD_LEVEL_REQUIRED|REWARD_PRICE_CHANGED|INSUFFICIENT_COINS)$/.test(error.details ?? '')) throw new ConflictException({code:error.details,message:error.message});
   if (code==='42501') throw new ForbiddenException('No tienes permiso para acceder o modificar este registro.');
   if (code==='23505') throw new ConflictException('El registro ya existe o este identificador pertenece a otro contenido.');
   if (code==='PGRST116' || code==='P0002') throw new NotFoundException('Registro no encontrado.');

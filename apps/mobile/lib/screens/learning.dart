@@ -8,6 +8,7 @@ import '../widgets/learning_media.dart';
 import '../widgets/realtime_body.dart';
 import '../widgets/ui.dart';
 import 'course_detail.dart';
+import 'course_reward.dart';
 import 'parcel_services.dart';
 import 'training_admin.dart';
 import 'uploaded_course_video.dart';
@@ -50,29 +51,21 @@ class CoursesPage extends StatelessWidget {
               builder: (data, reload) {
                 final courses = asList((data as List)[0]);
                 final balance = asJson(data[1]);
-                final points = (balance['points'] as num?)?.toInt() ?? 0;
+                final coins =
+                    balance['available_coins'] ?? balance['points'] ?? 0;
                 final level = asJson(balance['level']);
-                final next = asJson(balance['next_level']);
                 return ListView(
                   padding: const EdgeInsets.all(20),
                   children: [
                     ActionRow(
                       icon: Icons.download_outlined,
                       title: 'Guías descargadas',
-                      onTap:
-                          () => pushPage(
-                            context,
-                            const ParcelServicePage(ParcelService.library),
-                          ),
+                      onTap: () => pushPage(context, const ParcelServicePage()),
                     ),
                     const SectionTitle('Capacitaciones'),
                     Text(
-                      '$points puntos · ${stringOf(level['label'], 'Inicio')}',
+                      "$coins monedas disponibles · ${stringOf(level['label'], 'Productor inicial')}",
                     ),
-                    if (next.isNotEmpty)
-                      Text(
-                        'Faltan ${(next['minimum_points'] as num).toInt() - points} puntos para ${next['label']}.',
-                      ),
                     if (admin) ...[
                       ActionRow(
                         icon: Icons.edit_note,
@@ -134,30 +127,20 @@ class CoursesPage extends StatelessWidget {
                                         course['institution'],
                                       ].whereType<String>().join(' · '),
                                     ),
-                                  if (course['locked'] == true) ...[
-                                    gap,
-                                    Text(
-                                      'Disponible desde ${course['required_level']} · Faltan ${course['points_needed']} puntos',
-                                    ),
-                                  ] else ...[
-                                    gap,
-                                    Row(
-                                      children: [
-                                        Text(
-                                          'Ver contenido',
-                                          style: TextStyle(
-                                            color: context.agroColors.orange,
-                                            fontWeight: FontWeight.w700,
-                                          ),
+                                  gap,
+                                  CourseRewardAction(
+                                    course: course,
+                                    onChange: reload,
+                                    onOpen: () async {
+                                      await pushPage(
+                                        context,
+                                        CourseDetailPage(
+                                          id: stringOf(course['id']),
                                         ),
-                                        Spacer(),
-                                        Icon(
-                                          Icons.arrow_forward,
-                                          color: context.agroColors.orange,
-                                        ),
-                                      ],
-                                    ),
-                                  ],
+                                      );
+                                      if (context.mounted) reload();
+                                    },
+                                  ),
                                 ],
                               ),
                             ),

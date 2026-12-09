@@ -235,12 +235,9 @@ void main() {
             const ReportFormPage(kind: 'incident'),
             const ReportsPage(),
             const CoursesPage(),
-            for (final service in ParcelService.values)
-              ParcelServicePage(service),
+            const ParcelServicePage(),
             const Scaffold(body: ProfileTab()),
             const Scaffold(body: ProgressTab()),
-            const ChallengesPage(),
-            const RecognitionPage(badge: {'title': 'Primeros pasos'}),
           ]) {
             await tester.pumpWidget(
               ChangeNotifierProvider<AppState>.value(
@@ -307,8 +304,7 @@ void main() {
                   '${screen is Scaffold ? screen.body.runtimeType : screen.runtimeType}, width=$width, scale=$scale',
             );
             final scroll = find.byType(Scrollable).first;
-            if (screen is ParcelServicePage &&
-                screen.service == ParcelService.library) {
+            if (screen is ParcelServicePage) {
               for (final title in [
                 'Ficha de prueba en crecimiento',
                 'Ficha de prueba en producción',

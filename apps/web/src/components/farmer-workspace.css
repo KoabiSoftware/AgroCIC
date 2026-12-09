@@ -335,6 +335,16 @@
   .parcel-hero-home .parcel-hero-progress { grid-template-columns: minmax(0, 1fr) auto; gap: .45rem; padding-top: .4rem; }
   .parcel-hero-home .parcel-hero-progress p { font-size: .78rem; margin-bottom: .25rem; }
   .parcel-hero-home .parcel-hero-button { min-height: 36px; padding: .3rem .55rem; font-size: .8rem; }
+  .farmer-workspace .parcel-hero-apply { padding: .85rem; margin-bottom: .75rem; }
+  .parcel-hero-apply .parcel-hero-content { gap: .65rem; }
+  .parcel-hero-apply .parcel-hero-title { font-size: clamp(1.35rem, 6vw, 1.8rem); }
+  .parcel-hero-apply .parcel-hero-meta,
+  .parcel-hero-apply .parcel-hero-identity :is(.parcel-hero-location, .parcel-hero-area) { font-size: .86rem; }
+  .parcel-hero-apply .parcel-hero-details { gap: .55rem; padding: .55rem; }
+  .parcel-hero-apply .parcel-hero-details dl > div { padding: .12rem .45rem; }
+  .parcel-hero-apply .parcel-hero-details dt { font-size: .74rem; }
+  .parcel-hero-apply .parcel-hero-details dd { font-size: .82rem; }
+  .parcel-hero-apply .parcel-hero-button { min-height: 40px; font-size: .82rem; }
   .farmer-workspace .field-home-column { display: contents; }
   .farmer-workspace .field-home-grid { gap: .4rem; }
   .field-home-grid .field-weather { order: 0; gap: .4rem; padding: .6rem; }

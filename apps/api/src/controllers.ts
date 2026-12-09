@@ -4,7 +4,7 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 import { Context, AuthRequest, Public, Roles, SupabaseFactory } from './security';
 import { DomainService, observationGuidance, unwrap } from './domain';
-import { AccountStatusDto, CourseResourceDto, CourseWatchDto, CreateAccountDto, EditAccountDto } from './dto';
+import { AccountStatusDto, CourseResourceDto, CourseWatchDto, CreateAccountDto, EditAccountDto, RedeemCourseDto } from './dto';
 import { storePublicImage } from './public-image';
 import { avatarLinks } from './avatar-links';
 import { parcelLocality } from './parcel-location';
@@ -66,19 +66,28 @@ export class FarmerController {
  @Get('uploads/url') url(@Context()ctx:AuthRequest,@Query('path')path:string){return this.service.signedUrl(ctx,path??'');}
  @Get('progress') progress(@Context()ctx:AuthRequest){return this.service.progress(ctx);}
  @Get('learning/courses') async courses(@Context()ctx:AuthRequest){return unwrap(await ctx.db.rpc('learning_catalog'));}
+ @Roles('farmer','admin') @Post('learning/courses/:id/redeem') @HttpCode(200)
+ async redeemCourse(@Context()ctx:AuthRequest,@Param('id',uuid)id:string,@Body()body:RedeemCourseDto){
+  return unwrap(await ctx.db.rpc('redeem_course',{p_course:id,p_expected_cost:body.expected_cost}));
+ }
  @Get('learning/courses/:id') async course(@Context()ctx:AuthRequest,@Param('id',uuid)id:string){
+  await this.requireLearningCourse(ctx,id);
   const [record,viewed]=await Promise.all([
-   ctx.db.from('courses').select('*,cover:course_resources(url)').eq('id',id).is('archived_at',null).eq('published',true).single(),
+   ctx.db.from('courses').select('*,cover:course_resources(url),lessons(title,body,position)').eq('id',id).is('archived_at',null).eq('published',true).single(),
    ctx.db.from('course_video_progress').select('video_url,finished_at,marked_at').eq('user_id',ctx.user.id).eq('course_id',id).maybeSingle(),
   ]);
   const row=unwrap<any>(record), progress=unwrap<any>(viewed);
-  return {...row,image:row.cover?.url??row.image,watch:progress?.video_url===(row.video_path??row.youtube_url)?progress:null};
+  return {...row,lessons:row.lessons.sort((a:{position:number},b:{position:number})=>a.position-b.position),image:row.cover?.url??row.image,watch:progress?.video_url===(row.video_path??row.youtube_url)?progress:null};
  }
  @Get('learning/courses/:id/video') @Header('Cache-Control','private, no-store')
  async courseVideo(@Context()ctx:AuthRequest,@Param('id',uuid)id:string,@Query('download')download?:string){
+  await this.requireLearningCourse(ctx,id);
   const row=unwrap(await ctx.db.from('courses').select('video_path,slug').eq('id',id).is('archived_at',null).eq('published',true).maybeSingle<{video_path:string|null;slug:string}>());
   if(!row?.video_path)throw new NotFoundException('El video no está disponible para esta cuenta.');
   return {url:await courseVideoLink(this.factory,row.video_path,download==='1'?`${row.slug}.mp4`:undefined)};
+ }
+ private async requireLearningCourse(ctx:AuthRequest,id:string) {
+  if(!unwrap(await ctx.db.rpc('learning_course_access',{p_course:id}))) throw new NotFoundException('La capacitación no está disponible para esta cuenta.');
  }
  @Post('learning/courses/:id/watch') @HttpCode(200)
  async courseWatch(@Context()ctx:AuthRequest,@Param('id',uuid)id:string,@Body()body:CourseWatchDto) {

@@ -57,6 +57,10 @@ class CourseDetailPage extends StatelessWidget {
                 ),
               gap,
               TrainingDescription(text: stringOf(row['description'])),
+              for (final lesson in asList(row['lessons'])) ...[
+                SectionTitle(stringOf(lesson['title'])),
+                SelectableText(stringOf(lesson['body'])),
+              ],
             ],
           );
         },

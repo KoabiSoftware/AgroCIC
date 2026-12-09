@@ -16,16 +16,6 @@ import '../core/theme.dart';
 import '../widgets/realtime_body.dart';
 import '../widgets/ui.dart';
 import 'reports.dart' show ReportFormPage;
-import 'work.dart' show validAmount;
-
-enum ParcelService {
-  progress('Producción y gastos', 'production'),
-  library('Biblioteca y aprendizaje', '');
-
-  const ParcelService(this.title, this.path);
-  final String title;
-  final String path;
-}
 
 const _guideCategories = {
   'pests': 'Plagas y enfermedades',
@@ -107,14 +97,12 @@ class _GuideGalleryState extends State<GuideGallery> {
 }
 
 class ParcelServicePage extends StatefulWidget {
-  const ParcelServicePage(
-    this.service, {
+  const ParcelServicePage({
     super.key,
     this.category,
     this.openSearch = false,
     this.favoritesOnly = false,
   });
-  final ParcelService service;
   final String? category;
   final bool openSearch;
   final bool favoritesOnly;
@@ -128,7 +116,6 @@ class _ParcelServicePageState extends State<ParcelServicePage> {
   late final String? actor;
   late final int sessionEpoch;
   late final String? crop;
-  late final String endpoint;
   late Future<Json> data;
   final search = TextEditingController();
   bool busy = false;
@@ -140,11 +127,7 @@ class _ParcelServicePageState extends State<ParcelServicePage> {
   final pendingGuides = <String>{};
   String? failure;
 
-  ParcelService get service => widget.service;
-  String get base => '/crops/$crop';
-  String get cacheKey =>
-      'agrocic.download.$actor.${service.name}.${service == ParcelService.library ? 'all' : crop}';
-  bool get downloadable => service == ParcelService.library;
+  String get cacheKey => 'agrocic.download.$actor.library.all';
   bool get activeSession =>
       app.userId == actor && app.api.sessionEpoch == sessionEpoch;
 
@@ -155,8 +138,6 @@ class _ParcelServicePageState extends State<ParcelServicePage> {
     actor = app.userId;
     sessionEpoch = app.api.sessionEpoch;
     crop = app.selectedCropId;
-    endpoint =
-        service == ParcelService.library ? '/library' : '$base/${service.path}';
     data = load();
   }
 
@@ -175,7 +156,7 @@ class _ParcelServicePageState extends State<ParcelServicePage> {
   }
 
   Future<Json> load() async {
-    if (actor == null || (crop == null && service != ParcelService.library)) {
+    if (actor == null) {
       return {};
     }
     Future<dynamic> read(String path) {
@@ -184,19 +165,12 @@ class _ParcelServicePageState extends State<ParcelServicePage> {
     }
 
     try {
-      final response = await read(endpoint);
+      final response = await read('/library');
       final result = <String, dynamic>{'response': response};
-      if (service == ParcelService.progress) {
-        result['totals'] = await read('$base/record-totals');
-        result['expenses'] = await read('$base/expenses');
-        if (app.profile['modality'] == 'premium') {
-          result['sales'] = await read('$base/sales');
-        }
-      }
       if (!activeSession) throw StateError('La sesión cambió.');
       return result;
     } catch (error) {
-      if (!downloadable || !canRetryOffline(error) || !activeSession) {
+      if (!canRetryOffline(error) || !activeSession) {
         rethrow;
       }
       final saved = app.prefs.getString(cacheKey);
@@ -227,72 +201,6 @@ class _ParcelServicePageState extends State<ParcelServicePage> {
     }
   }
 
-  Future<Json?> fields(
-    String title,
-    Map<String, String> labels, {
-    Set<String> optional = const {},
-  }) {
-    final form = GlobalKey<FormState>();
-    final values = <String, dynamic>{};
-    return showDialog<Json>(
-      context: context,
-      builder:
-          (dialog) => AlertDialog(
-            title: Text(title),
-            content: Form(
-              key: form,
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    for (final entry in labels.entries)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 12),
-                        child: TextFormField(
-                          decoration: InputDecoration(labelText: entry.value),
-                          initialValue: entry.key == 'currency' ? 'PEN' : null,
-                          validator: (value) {
-                            if (entry.key == 'quantity' ||
-                                entry.key == 'amount') {
-                              return validAmount(
-                                value,
-                                allowZero: entry.key == 'amount',
-                              );
-                            }
-                            if (!optional.contains(entry.key) &&
-                                (value ?? '').trim().isEmpty) {
-                              return 'Completa este campo.';
-                            }
-                            return null;
-                          },
-                          onSaved: (value) {
-                            final trimmed = value?.trim() ?? '';
-                            if (trimmed.isNotEmpty) values[entry.key] = trimmed;
-                          },
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(dialog),
-                child: const Text('Cancelar'),
-              ),
-              TextButton(
-                onPressed: () {
-                  if (!form.currentState!.validate()) return;
-                  form.currentState!.save();
-                  Navigator.pop(dialog, values);
-                },
-                child: const Text('Continuar'),
-              ),
-            ],
-          ),
-    );
-  }
-
   Future<void> download(Json snapshot) async {
     final copy =
         Map<String, dynamic>.from(snapshot)
@@ -300,7 +208,7 @@ class _ParcelServicePageState extends State<ParcelServicePage> {
           ..remove('catalog')
           ..['downloaded_at'] = DateTime.now().toIso8601String();
     final sizeLimit = (kIsWeb ? 2 : 8) * 1024 * 1024;
-    if (service == ParcelService.library) {
+    {
       final entries =
           asList(
             copy['response'],
@@ -366,138 +274,6 @@ class _ParcelServicePageState extends State<ParcelServicePage> {
     if (mounted && activeSession) {
       showMessage(context, 'Guardado en el teléfono.');
     }
-  }
-
-  List<Widget> progress(Json snapshot) {
-    final totals = asJson(snapshot['totals']);
-    final production = asList(snapshot['response']);
-    final premium = app.profile['modality'] == 'premium';
-    return [
-      const Text(
-        'Totales de los registros de esta parcela por unidad y moneda.',
-      ),
-      if (!premium) const Text('Los indicadores económicos requieren Premium.'),
-      for (final row in premium ? asList(totals['expenses']) : <Json>[])
-        ListTile(
-          title: Text(
-            "${row['origin'] == 'fertilization'
-                ? 'Fertilización'
-                : row['origin'] == 'other_activity'
-                ? 'Otras labores'
-                : 'Gastos independientes'} · ${row['total']} ${row['currency']}${row['campaign'] == null ? '' : ' · ${row['campaign']}'}",
-          ),
-        ),
-      for (final row in asList(totals['production']))
-        ListTile(
-          title: Text('Producción registrada · ${row['total']} ${row['unit']}'),
-        ),
-      OutlinedButton(
-        onPressed:
-            busy
-                ? null
-                : () => perform(() async {
-                  final harvest = await fields(
-                    'Registrar cosecha de café cereza',
-                    {
-                      'harvested_on': 'Fecha (AAAA-MM-DD)',
-                      'quantity': 'Cantidad',
-                      'unit': 'Unidad (kg o quintal)',
-                      'notes': 'Notas',
-                    },
-                    optional: {'notes'},
-                  );
-                  if (harvest == null || !activeSession) return;
-                  harvest['quantity'] = double.parse(
-                    (harvest['quantity'] as String).replaceAll(',', '.'),
-                  );
-                  await app.api.post(endpoint, harvest);
-                }),
-        child: const Text('Registrar cosecha de café cereza'),
-      ),
-      OutlinedButton(
-        onPressed:
-            busy
-                ? null
-                : () => perform(() async {
-                  final expense =
-                      await fields('Registrar gasto independiente', {
-                        'incurred_on': 'Fecha (AAAA-MM-DD)',
-                        'description': 'Concepto',
-                        'campaign': 'Campaña',
-                        'amount': 'Importe',
-                        'currency': 'Moneda',
-                      });
-                  if (expense == null || !activeSession) return;
-                  expense['amount'] = double.parse(
-                    (expense['amount'] as String).replaceAll(',', '.'),
-                  );
-                  expense['currency'] =
-                      (expense['currency'] as String).toUpperCase();
-                  await app.api.post('$base/expenses', expense);
-                }),
-        child: const Text('Registrar gasto independiente'),
-      ),
-      for (final row in asList(snapshot['expenses']))
-        ListTile(
-          title: Text('${row['amount']} ${row['currency']}'),
-          subtitle: Text(
-            "${row['incurred_on']} · ${row['description']}${row['campaign'] == null ? '' : ' · ${row['campaign']}'}",
-          ),
-        ),
-      if (production.isEmpty)
-        const Text('Todavía no hay registros de producción.'),
-      for (final row in production)
-        ListTile(
-          title: Text('${row['quantity']} ${row['unit']}'),
-          subtitle: Text('${row['harvested_on']} · ${row['notes']}'),
-        ),
-      if (premium) ...[
-        const SectionTitle('Ventas de café cereza'),
-        const Text(
-          'Los indicadores de rentabilidad esperan el Excel financiero.',
-        ),
-        OutlinedButton(
-          onPressed:
-              busy
-                  ? null
-                  : () => perform(() async {
-                    final sale = await fields('Registrar venta', {
-                      'sold_on': 'Fecha (AAAA-MM-DD)',
-                      'quantity': 'Cantidad',
-                      'unit': 'Unidad (kg o quintal)',
-                      'unit_price': 'Precio por unidad',
-                      'currency': 'Moneda',
-                    });
-                    if (sale == null || !activeSession) return;
-                    final quantity = double.tryParse(
-                      sale['quantity'].toString().replaceAll(',', '.'),
-                    );
-                    final price = double.tryParse(
-                      sale['unit_price'].toString().replaceAll(',', '.'),
-                    );
-                    if (quantity == null ||
-                        price == null ||
-                        !['kg', 'quintal'].contains(sale['unit'])) {
-                      throw StateError('Revisa la cantidad, unidad y precio.');
-                    }
-                    await app.api.post('$base/sales', {
-                      ...sale,
-                      'quantity': quantity,
-                      'unit_price': price,
-                      'currency': sale['currency'].toString().toUpperCase(),
-                    });
-                  }),
-          child: const Text('Registrar venta'),
-        ),
-        for (final row in asList(snapshot['sales']))
-          ListTile(
-            title: Text(
-              '${row['quantity']} ${row['unit']} · ${row['unit_price']} ${row['currency']} por unidad',
-            ),
-            subtitle: Text(stringOf(row['sold_on'])),
-          ),
-      ],
-    ];
   }
 
   Future<Json?> saveGuide(Json entry, Json payload) async {
@@ -747,27 +523,22 @@ class _ParcelServicePageState extends State<ParcelServicePage> {
   @override
   Widget build(BuildContext context) => AgroPage(
     title:
-        service == ParcelService.library
-            ? widget.favoritesOnly
-                ? 'Guías favoritas'
-                : widget.openSearch
-                ? 'Buscar guías'
-                : _guideCategories[widget.category] ?? 'Descubre y reporta'
-            : service.title,
-    actions:
-        service == ParcelService.library
-            ? [
-              IconButton(
-                tooltip: searchOpen ? 'Cerrar búsqueda' : 'Buscar guías',
-                icon: Icon(searchOpen ? Icons.close : Icons.search),
-                onPressed:
-                    () => setState(() {
-                      searchOpen = !searchOpen;
-                      if (!searchOpen) search.clear();
-                    }),
-              ),
-            ]
-            : null,
+        widget.favoritesOnly
+            ? 'Guías favoritas'
+            : widget.openSearch
+            ? 'Buscar guías'
+            : _guideCategories[widget.category] ?? 'Descubre y reporta',
+    actions: [
+      IconButton(
+        tooltip: searchOpen ? 'Cerrar búsqueda' : 'Buscar guías',
+        icon: Icon(searchOpen ? Icons.close : Icons.search),
+        onPressed:
+            () => setState(() {
+              searchOpen = !searchOpen;
+              if (!searchOpen) search.clear();
+            }),
+      ),
+    ],
     child: FutureBuilder<Json>(
       future: data,
       builder: (context, state) {
@@ -786,16 +557,12 @@ class _ParcelServicePageState extends State<ParcelServicePage> {
         final list = ListView(
           padding: const EdgeInsets.all(20),
           children: [
-            if (service != ParcelService.library) const CropContext(),
             if (downloaded != null)
               Text('Datos descargados · ${dateLabel(downloaded)}'),
             if (failure != null) ErrorPanel(failure!),
             if (busy) const LinearProgressIndicator(),
-            ...switch (service) {
-              ParcelService.progress => progress(snapshot),
-              ParcelService.library => library(snapshot),
-            },
-            if (downloadable && downloaded == null)
+            ...library(snapshot),
+            if (downloaded == null)
               OutlinedButton(
                 onPressed:
                     busy
@@ -810,14 +577,12 @@ class _ParcelServicePageState extends State<ParcelServicePage> {
             ),
           ],
         );
-        return service == ParcelService.library
-            ? Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 820),
-                child: list,
-              ),
-            )
-            : list;
+        return Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 820),
+            child: list,
+          ),
+        );
       },
     ),
   );

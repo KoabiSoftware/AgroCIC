@@ -356,6 +356,26 @@ class AppState extends ChangeNotifier {
     if (userId == actor) await refresh();
   }
 
+  Future<void> redeemCourse(String courseId, int cost) async {
+    final actor = userId;
+    final epoch = api.sessionEpoch;
+    final result = asJson(
+      await api.post('/learning/courses/$courseId/redeem', {
+        'expected_cost': cost,
+      }),
+    );
+    if (actor == null || userId != actor || api.sessionEpoch != epoch) return;
+    if (result['available_coins'] case final num coins) {
+      progress = {
+        ...progress,
+        'available_coins': coins,
+        if (progress['points'] case final num points)
+          'spent_coins': points - coins,
+      };
+      notifyListeners();
+    }
+  }
+
   Future<void> sync({bool onlyIfSent = false}) async {
     final actor = userId;
     final epoch = api.sessionEpoch;

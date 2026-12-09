@@ -191,7 +191,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     final showSidebar =
         width >= 1024 &&
         (state.profile['role'] == 'farmer' || state.profile['role'] == 'admin');
-    final points = state.progress['points'] ?? 0;
+    final coins =
+        state.progress['available_coins'] ?? state.progress['points'] ?? 0;
     final tabs = [
       HomeTab(onOpenApply: () => selectTab(1)),
       WorkTab(refreshRevision: applyVisits),
@@ -230,9 +231,12 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         actions: [
           if (!compactHome && width < 380)
             IconButton(
-              tooltip: 'Ver progreso, $points puntos',
+              tooltip: 'Ver progreso, $coins monedas',
               onPressed: () => selectTab(2),
-              icon: Icon(Icons.eco_outlined, color: context.agroColors.orange),
+              icon: Icon(
+                Icons.monetization_on_outlined,
+                color: context.agroColors.orange,
+              ),
             )
           else if (!compactHome)
             Padding(
@@ -240,12 +244,12 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
               child: TextButton.icon(
                 onPressed: () => selectTab(2),
                 icon: Icon(
-                  Icons.eco_outlined,
+                  Icons.monetization_on_outlined,
                   size: 18,
                   color: context.agroColors.orange,
                 ),
                 label: Text(
-                  '$points pts',
+                  '$coins',
                   style: TextStyle(color: context.agroColors.orange),
                 ),
                 style: TextButton.styleFrom(
@@ -401,7 +405,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                 : content,
       ),
       floatingActionButton:
-          tab == 0 && !compactHome && state.crop != null
+          state.profile['role'] != 'agronomist'
               ? FloatingActionButton(
                 tooltip: 'Reportar con foto',
                 backgroundColor: context.agroColors.orange,
@@ -409,7 +413,12 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                 onPressed:
                     () => pushPage(
                       context,
-                      const ReportFormPage(kind: 'incident', openCamera: true),
+                      state.crop == null
+                          ? const CropWizardPage()
+                          : const ReportFormPage(
+                            kind: 'incident',
+                            openCamera: true,
+                          ),
                     ),
                 child: const Icon(Icons.photo_camera_outlined, size: 28),
               )
@@ -580,10 +589,7 @@ class _HomeTabState extends State<HomeTab> {
                 onPressed:
                     () => pushPage(
                       context,
-                      const ParcelServicePage(
-                        ParcelService.library,
-                        openSearch: true,
-                      ),
+                      const ParcelServicePage(openSearch: true),
                     ),
               ),
               IconButton(
@@ -592,10 +598,7 @@ class _HomeTabState extends State<HomeTab> {
                 onPressed:
                     () => pushPage(
                       context,
-                      const ParcelServicePage(
-                        ParcelService.library,
-                        favoritesOnly: true,
-                      ),
+                      const ParcelServicePage(favoritesOnly: true),
                     ),
               ),
             ],
@@ -627,13 +630,8 @@ class _HomeTabState extends State<HomeTab> {
             subtitle: category.$3,
             orange: category.$1 == 'pests',
             onTap:
-                () => pushPage(
-                  context,
-                  ParcelServicePage(
-                    ParcelService.library,
-                    category: category.$1,
-                  ),
-                ),
+                () =>
+                    pushPage(context, ParcelServicePage(category: category.$1)),
           ),
           smallGap,
         ],
@@ -811,11 +809,7 @@ class _HomeTabState extends State<HomeTab> {
                   title: 'Guías de campo',
                   subtitle: 'Consultas prácticas y fichas técnicas',
                   compact: true,
-                  onTap:
-                      () => pushPage(
-                        context,
-                        const ParcelServicePage(ParcelService.library),
-                      ),
+                  onTap: () => pushPage(context, const ParcelServicePage()),
                 ),
                 if (tasks.isNotEmpty) ...[
                   const SizedBox(height: 5),

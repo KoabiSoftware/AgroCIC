@@ -191,6 +191,9 @@ class _TrainingEditorState extends State<_TrainingEditor> {
   late final _institution = TextEditingController(
     text: stringOf(widget.row?['institution']),
   );
+  late final _coinCost = TextEditingController(
+    text: '${widget.row?['coin_cost'] ?? 0}',
+  );
   late String? _resource = widget.row?['cover_resource_id'] as String?;
   late String? _level = widget.row?['required_level_id'] as String?;
   late bool _published = widget.row?['published'] == true;
@@ -216,6 +219,7 @@ class _TrainingEditorState extends State<_TrainingEditor> {
       _url,
       _teacher,
       _institution,
+      _coinCost,
     ]) {
       field.dispose();
     }
@@ -282,6 +286,7 @@ class _TrainingEditorState extends State<_TrainingEditor> {
             _institution.text.trim().isEmpty ? null : _institution.text.trim(),
         'cover_resource_id': _resource,
         'required_level_id': _level,
+        'coin_cost': int.parse(_coinCost.text.trim()),
         'published': _published,
       };
       if (id == null) {
@@ -426,6 +431,19 @@ class _TrainingEditorState extends State<_TrainingEditor> {
                   _saving
                       ? null
                       : (value) => setState(() => _videoSource = value!),
+            ),
+            TextFormField(
+              controller: _coinCost,
+              decoration: const InputDecoration(
+                labelText: 'Costo en monedas (0 para acceso libre)',
+              ),
+              keyboardType: TextInputType.number,
+              validator: (value) {
+                final cost = int.tryParse(value?.trim() ?? '');
+                return cost == null || cost < 0 || cost > 100000
+                    ? 'Indica un costo entero entre 0 y 100000.'
+                    : null;
+              },
             ),
             if (_videoSource == 'device') ...[
               smallGap,

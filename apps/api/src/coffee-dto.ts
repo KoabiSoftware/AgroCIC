@@ -39,19 +39,6 @@ export class CaseProposal {
   @IsString() @MinLength(1) @MaxLength(10000) justification: string;
   @IsOptional() @IsObject() proposed_values?: Record<string,unknown>;
 }
-export class ProductionRecord {
-  @Matches(/^\d{4}-\d{2}-\d{2}$/) @IsDateString() harvested_on: string;
-  @IsNumber() @Min(0.000001) @Max(1000000000) quantity: number;
-  @IsIn(['kg','quintal']) unit: string;
-  @IsOptional() @IsString() @MaxLength(10000) notes?: string;
-}
-export class ExpenseRecord {
-  @Matches(/^\d{4}-\d{2}-\d{2}$/) @IsDateString() incurred_on: string;
-  @IsString() @MinLength(1) @MaxLength(200) description: string;
-  @IsNumber() @Min(0) @Max(1000000000) amount: number;
-  @Matches(/^[A-Z]{3}$/) currency: string;
-  @IsOptional() @IsString() @MinLength(1) @MaxLength(120) campaign?: string;
-}
 export class LabDraft {
   @IsOptional() @IsUUID() analysis_id?: string;
 }
@@ -135,13 +122,6 @@ export class CorrectionProposal {
   @IsObject() proposed_values: Record<string,unknown>;
   @IsString() @MinLength(1) @MaxLength(10000) justification: string;
   @IsString() @MinLength(1) @MaxLength(10000) technical_basis: string;
-}
-export class SaleRecord {
-  @Matches(/^\d{4}-\d{2}-\d{2}$/) @IsDateString() sold_on: string;
-  @IsNumber() @Min(.000001) @Max(1000000000) quantity: number;
-  @IsIn(['kg','quintal']) unit: string;
-  @IsNumber() @Min(0) @Max(1000000000) unit_price: number;
-  @Matches(/^[A-Z]{3}$/) currency: string;
 }
 export class AgreementDraft {
   @IsUUID() product_id: string;

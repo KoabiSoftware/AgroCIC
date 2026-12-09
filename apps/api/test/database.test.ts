@@ -901,5 +901,27 @@ test('PostgreSQL migrations, tenant isolation, permissions and atomic workflows'
   }
   assert.equal((await scalar('select count(*)::int n from crops where id=$1',[another])).n,1);
  });
+ await runSql('202612090004_progress_redemptions.sql');
+ await t.test('Course coin redemptions are private, price-checked, and leave the earned level intact',async()=>{
+  const learner='a0000000-0000-4000-a000-000000000051';
+  await db.query("insert into auth.users(id,raw_user_meta_data) values($1,$2)",[learner,{full_name:'Estudiante de prueba'}]);
+  await asUser(learner,()=>db.query('select ensure_my_profile()'));
+  const course=(await scalar("select id from courses where slug='observaciones-utiles-parcela'")).id;
+  const account=async()=>(await asUser(learner,()=>db.query<{data:any}>('select learning_account() data'))).rows[0].data;
+  const redeem=(amount:number)=>asUser(learner,()=>db.query<{result:{available_coins:number}}>('select redeem_course($1,$2) result',[course,amount]));
+  assert.deepEqual((await account()).levels.map((item:any)=>item.minimum_points),[0,60,150]);
+  await assert.rejects(redeem(20),{code:'P0001',detail:'INSUFFICIENT_COINS'});
+  assert.equal((await asUser(learner,()=>db.query('select title from lessons where course_id=$1',[course]))).rows.length,0);
+  await db.query("insert into reward_ledger(user_id,event_key,action,points) values($1,'test-award','report',65)",[learner]);
+  await assert.rejects(redeem(5),{code:'P0001',detail:'REWARD_PRICE_CHANGED'});
+  for(let attempt=0;attempt<2;attempt++)assert.equal((await redeem(20)).rows[0].result.available_coins,45);
+  assert.equal((await account()).points,65);
+  assert.equal((await account()).level.tier,2);
+  assert.ok((await account()).bonuses[0].items.length);
+  assert.equal((await account()).bonuses[1].items,null);
+  assert.equal((await asUser(learner,()=>db.query('select title from lessons where course_id=$1',[course]))).rows.length,3);
+  assert.equal((await asUser(F2,()=>db.query('select title from lessons where course_id=$1',[course]))).rows.length,0);
+  await rejectsAs(learner,'select parcel_record_totals($1)',[C1],'42501');
+ });
  }finally{await db.close();}
 });

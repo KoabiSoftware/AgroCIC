@@ -28,6 +28,7 @@ import {
   RefreshCw,
   BookOpen,
   CheckCircle2,
+  Coins,
   Scan,
   Sprout,
   History,
@@ -48,6 +49,7 @@ import { AccountAvatar, AccountMenu, SidebarToggle, useSidebar } from "./account
 import { AccountPlans, ParcelLimitNotice, type ParcelLimitCode } from "./account-plans";
 import { ParcelLocation } from "./parcel-location";
 import { ParcelWeather } from "./parcel-weather";
+import { CourseRewardAction, LearningProgress } from "./learning-progress";
 import { ApiRequestError } from "@/lib/scoped-request";
 import { invalidateResource, resourceKey } from "@/lib/resource-cache";
 import { createUuid } from "@/lib/uuid";
@@ -218,9 +220,9 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
     auth.session && fieldAccount ? "/progress" : null,
     revision,
   );
-  const learningRevision = useLearningRevision(!!auth.session && !!auth.profile && view === "learning" && modal?.type !== "course");
+  const learningRevision = useLearningRevision(!!auth.session && !!auth.profile && (view === "learning" || view === "progress") && modal?.type !== "course");
   const courses = useResource<Row[]>(
-    auth.session && auth.profile && view === "learning" ? "/learning/courses" : null,
+    auth.session && auth.profile && (view === "learning" || view === "progress") ? "/learning/courses" : null,
     revision + learningRevision,
     true,
   );
@@ -558,7 +560,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
         <header className="workspace-topbar">
           <h1 className="workspace-module-title">{sectionTitle}</h1>
           <div>
-            {useFarmerBar && progress.data && <button type="button" className="farmer-points" onClick={()=>goToFarmerView("progress")} aria-label={`Ver progreso, ${progress.data.points ?? 0} puntos`}><Leaf size={17} /> {progress.data.points ?? 0} pts</button>}
+            {useFarmerBar && progress.data && <button type="button" className="farmer-points" onClick={()=>goToFarmerView("progress")} aria-label={`Ver progreso, ${progress.data.available_coins ?? progress.data.points ?? 0} monedas`}><Coins size={17} aria-hidden="true"/> {progress.data.available_coins ?? progress.data.points ?? 0}</button>}
             <AppearanceButton />
             {(!accountPage || useFarmerBar) &&
             <button
@@ -715,12 +717,6 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
                       </section>}
                     </div>
                   </div>
-                  <button type="button" className="button field-camera" aria-label="Reportar con foto" title="Reportar con foto" onClick={()=>cameraInput.current?.click()}><Camera size={24} aria-hidden="true"/></button>
-                  <input hidden ref={cameraInput} type="file" accept="image/*" capture="environment" onChange={event=>{
-                    const photo=event.currentTarget.files?.[0];
-                    event.currentTarget.value="";
-                    if(photo)open("report",undefined,"incident",photo);
-                  }}/>
                 </>
               )}
             </>
@@ -1008,93 +1004,17 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
               )}
             </>
           )}
-          {view === "progress" && (
-            <>
-              {useFarmerBar && selected && <section className="card farmer-progression">
-                <h2>Actividad reciente</h2>
-                <div className="farmer-profile-links">
-                  <button type="button" className="card" onClick={()=>goToFarmerView("reports")}><ClipboardList size={20}/> Reportes recientes <strong>{summary.data?.reports?.length ?? "—"}</strong></button>
-                  <button type="button" className="card" onClick={()=>goToFarmerView("history")}><History size={20}/> Labores recientes <strong>{summary.data?.activities?.length ?? "—"}</strong></button>
-                  <button type="button" className="card" onClick={()=>open("parcel-service",undefined,"production")}><ChartNoAxesCombined size={20}/> Producción y gastos</button>
-                </div>
-              </section>}
-              {progress.error && <ErrorNotice message={progress.error} />}
-              {progress.loading ? (
-                <Loading />
-              ) : (
-                progress.data && (
-                  <>
-                    {progress.data.level && <p className="farmer-level"><strong>{progress.data.level.label}</strong>{progress.data.next_level && ` · ${Math.max(0,progress.data.next_level.minimum_points-progress.data.points)} puntos para ${progress.data.next_level.label}`}</p>}
-                    <div className="stats">
-                      <div className="stat">
-                        <span>Puntos de aprendizaje</span>
-                        <strong>{progress.data.points || 0}</strong>
-                        <small>Por hitos registrados</small>
-                      </div>
-                      <div className="stat">
-                        <span>Desafíos completados</span>
-                        <strong>
-                          {progress.data.completed_challenges || 0}/
-                          {progress.data.total_challenges || 0}
-                        </strong>
-                        <small>Tu avance personal</small>
-                      </div>
-                      <div className="stat">
-                        <span>Cultivos registrados</span>
-                        <strong>{crops.data?.length || 0}</strong>
-                        <small>Historias independientes</small>
-                      </div>
-                    </div>
-                    <div className="card">
-                      <div className="card-header">
-                        <h2>Tus desafíos</h2>
-                        <span className="badge badge-green">A tu ritmo</span>
-                      </div>
-                      <div className="list-stack">
-                        {progress.data.challenges?.map((c: Row) => (
-                          <div className="list-row" key={c.id}>
-                            <span className="list-icon">
-                              {c.completed ? (
-                                <CheckCircle2 size={21} />
-                              ) : (
-                                <Sprout size={21} />
-                              )}
-                            </span>
-                            <div className="list-copy">
-                              <strong>{c.title}</strong>
-                              <small>{c.description}</small>
-                            </div>
-                            <span
-                              className={
-                                "badge " + (c.completed ? "badge-green" : "")
-                              }
-                            >
-                              {c.completed
-                                ? "Completado"
-                                : `+${c.points} puntos`}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                      <p className="notice-small">
-                        Los reconocimientos son opcionales. Todas las
-                        herramientas de seguimiento y revisión están disponibles
-                        sin alcanzar un nivel.
-                      </p>
-                    </div>
-                    <div className="card">
-                      <h2>Logros obtenidos</h2>
-                      {progress.data.badges?.length ? <ul className="list-stack">{progress.data.badges.map((badge:Row)=><li className="list-row" key={badge.id}><CheckCircle2 size={20}/><strong>{badge.title}</strong></li>)}</ul> : <p>Tus reconocimientos aparecerán cuando completes tus desafíos.</p>}
-                      <button type="button" className="button button-outline" onClick={()=>useFarmerBar?goToFarmerView("learning"):setView("learning")}><GraduationCap size={17}/> Ver capacitaciones</button>
-                    </div>
-                  </>
-                )
-              )}
-            </>
-          )}
+          {view === "progress" && <>
+            {progress.error && <ErrorNotice message={progress.error} onRetry={reload}/>}
+            {courses.error && <ErrorNotice message={courses.error} onRetry={reload}/>}
+            {progress.loading && <Loading/>}
+            {progress.data && <LearningProgress data={progress.data} courses={courses.data??[]}
+              onRedeem={course=>open("redeem-course",course)} onOpen={course=>open("course",course)}
+              onCatalog={()=>goToFarmerView("learning")} onReports={selected ? ()=>goToFarmerView("reports") : undefined}/>}
+          </>}
           {view === "learning" && (
             <>
-              {progress.data && <p>{progress.data.points} puntos · {progress.data.level?.label ?? 'Inicio'}{progress.data.next_level && ` · Faltan ${progress.data.next_level.minimum_points-progress.data.points} para ${progress.data.next_level.label}`}</p>}
+              {progress.data && <p>{progress.data.available_coins ?? progress.data.points} monedas disponibles · {progress.data.level?.label ?? "Productor inicial"}</p>}
               {courses.error && <ErrorNotice message={courses.error} />}
               {courses.loading && !courses.data ? (
                 <Loading />
@@ -1107,14 +1027,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
                       <h3>{c.title}</h3>
                       <ExpandableDescription text={c.description} />
                       {(c.teacher || c.institution) && <p>{[c.teacher,c.institution].filter(Boolean).join(' · ')}</p>}
-                      {c.locked ? <p>Disponible desde {c.required_level} · Faltan {c.points_needed} puntos</p> : (
-                      <button
-                        className="button button-outline"
-                        onClick={() => open("course", c)}
-                      >
-                        Abrir capacitación <ArrowUpRight size={16} />
-                      </button>
-                      )}
+                      <CourseRewardAction course={c} onRedeem={course=>open("redeem-course",course)} onOpen={course=>open("course",course)}/>
                     </article>
                   ))}
                 </div>
@@ -1351,11 +1264,20 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
           )}
         </div>
       </main>
+      {useFarmerBar && <>
+        <button type="button" className="button field-camera" aria-label="Reportar con foto" title="Reportar con foto"
+          onClick={()=>selected ? cameraInput.current?.click() : open("crop")}><Camera size={24} aria-hidden="true"/></button>
+        <input hidden ref={cameraInput} type="file" accept="image/*" capture="environment" onChange={event=>{
+          const photo=event.currentTarget.files?.[0];
+          event.currentTarget.value="";
+          if(photo && selected)open("report",undefined,"incident",photo);
+        }}/>
+      </>}
       {modal && (
         <Modal
           title={modalTitle(modal)}
           subtitle={
-            ["crop", "delete-account", "delete-parcel", "course"].includes(modal.type)
+            ["crop", "delete-account", "delete-parcel", "course", "redeem-course"].includes(modal.type)
               ? undefined
               : cropLabel
           }
@@ -1530,6 +1452,16 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
               </p>
             </>
           )}
+          {modal.type === "redeem-course" && modal.row && (()=>{
+            const course=modal.row;
+            return <form className="form-stack" onSubmit={event=>{
+              event.preventDefault();
+              if (!busy) void action(()=>post(`/learning/courses/${course.id}/redeem`,{expected_cost:course.coin_cost}),"Capacitación canjeada.");
+            }}>
+              <p>Usarás <strong>{course.coin_cost} monedas</strong> para abrir <strong>{course.title}</strong>. Tus puntos para subir de nivel se conservan.</p>
+              <FormActions busy={busy} label="Confirmar canje" onClose={closeModal}/>
+            </form>;
+          })()}
           {modal.type === "archive" && modal.row && (
             <>
               <p className="detail-notes">
@@ -1635,7 +1567,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
             <CourseDetail courseId={modal.row.id} onComplete={() => reload()} />
           )}
           {modal.type === 'parcel-service' && selected && (
-            <ParcelServices cropId={selected.id} professional={false} initialTab={modal.kind as "calculations"|"soil"|"messages"|"production"} onOpenPlan={()=>open("plan",editablePlan)} />
+            <ParcelServices cropId={selected.id} professional={false} initialTab={modal.kind as "calculations"|"soil"|"messages"} onOpenPlan={()=>open("plan",editablePlan)} />
           )}
         </Modal>
       )}
@@ -1663,7 +1595,7 @@ function modalTitle(m: ModalState) {
     (
       {
         crop: m.row ? "Editar parcela" : "Agregar parcela",
-        "parcel-service": ({calculations:"Plan de abonamiento",soil:"Análisis de suelo",messages:"Soporte de la parcela",production:"Producción y gastos"} as Row)[m.kind??""] || "Servicios de la parcela",
+        "parcel-service": ({calculations:"Plan de abonamiento",soil:"Análisis de suelo",messages:"Soporte de la parcela"} as Row)[m.kind??""] || "Servicios de la parcela",
         report: "Registra lo que observas",
         "task-guide": m.row?.title || "Detalle de la labor",
         plan: "Prepara tu plan",
@@ -1675,6 +1607,7 @@ function modalTitle(m: ModalState) {
         "professional-access": "Acceso profesional",
         "free-plan": "Cambiar al plan Gratuito",
         course: "Tu capacitación",
+        "redeem-course": "Canjear capacitación",
       } as Record<string, string>
     )[m.type] || "AgroCIC"
   );
@@ -2130,5 +2063,6 @@ function CourseDetail({courseId,onComplete}:{courseId:string;onComplete:()=>void
       initialFinished={!!row.watch?.finished_at} initialMarked={!!row.watch?.marked_at} onSeen={onComplete} />
       : <LearningCover image={row.image} title={row.title} />}
     <ExpandableDescription text={row.description} />
+    {row.lessons?.map((lesson:Row)=><section className="card" key={lesson.position}><h3>{lesson.title}</h3><p>{lesson.body}</p></section>)}
   </div>;
 }

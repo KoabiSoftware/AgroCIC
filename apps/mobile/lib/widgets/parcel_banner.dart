@@ -73,7 +73,13 @@ class ParcelBanner extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 if (!isOverview)
-                  Text(caption, style: const TextStyle(color: Colors.white)),
+                  Text(
+                    caption,
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: compact ? 12 : null,
+                    ),
+                  ),
                 Align(
                   alignment: Alignment.centerLeft,
                   child: PopupMenuButton<String>(
@@ -124,11 +130,13 @@ class ParcelBanner extends StatelessWidget {
                     crop['location_label'],
                     'Ubicación por completar',
                   ),
+                  compact: compact,
                 ),
                 if (!isOverview)
                   _BannerLine(
                     icon: Icons.crop_free,
                     text: area ?? 'Superficie por completar',
+                    compact: compact,
                   ),
                 if (onAdd case final add?) ...[
                   SizedBox(height: compact ? 5 : 8),
@@ -156,10 +164,15 @@ class ParcelBanner extends StatelessWidget {
 }
 
 class _BannerLine extends StatelessWidget {
-  const _BannerLine({required this.icon, required this.text});
+  const _BannerLine({
+    required this.icon,
+    required this.text,
+    this.compact = false,
+  });
 
   final IconData icon;
   final String text;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -170,7 +183,13 @@ class _BannerLine extends StatelessWidget {
         Icon(icon, color: Colors.white, size: 17),
         const SizedBox(width: 5),
         Flexible(
-          child: Text(text, style: const TextStyle(color: Colors.white)),
+          child: Text(
+            text,
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: compact ? 12 : null,
+            ),
+          ),
         ),
       ],
     ),

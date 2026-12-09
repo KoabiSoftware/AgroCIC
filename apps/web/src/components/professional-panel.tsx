@@ -345,6 +345,7 @@ function ProfessionalPanelSession({ initialSection,accountPage }:PanelProps) {
         teacher: String(d.get('teacher')||'').trim() || null,
         institution: String(d.get('institution')||'').trim() || null,
         required_level_id: d.get('required_level_id') || null,
+        coin_cost: Number(d.get('coin_cost') || 0),
         published: d.has("published"),
       };
       return action(
@@ -1140,6 +1141,7 @@ function ProfessionalPanelSession({ initialSection,accountPage }:PanelProps) {
                 youtube={edit.row?.youtube_url} title={edit.row?.title || "Capacitación"} progress={courseVideoProgress}
                 onFileChange={()=>{uploadedCourseVideo.current=undefined;}} />
               <Input label="Docente" name="teacher" value={edit.row?.teacher ?? ''} />
+              <Input label="Costo en monedas (0 para acceso libre)" name="coin_cost" type="number" min={0} max={100000} step="1" value={edit.row?.coin_cost ?? 0} required />
               <Input label="Universidad o institución" name="institution" value={edit.row?.institution ?? ''} />
               <label className="field">Nivel mínimo<select name="required_level_id" defaultValue={edit.row?.required_level_id ?? ''}>
                 <option value="">Abierta a todos</option>

@@ -216,9 +216,7 @@ class ProfileTab extends StatelessWidget {
                             onPressed:
                                 () => pushPage(
                                   context,
-                                  const ParcelServicePage(
-                                    ParcelService.library,
-                                  ),
+                                  const ParcelServicePage(),
                                 ),
                             child: const Text('Biblioteca'),
                           ),

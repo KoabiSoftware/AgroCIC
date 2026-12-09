@@ -1,4 +1,4 @@
-import { IsArray, IsBoolean, IsDateString, IsEmail, IsIn, IsNumber, IsObject, IsOptional, IsString, IsUUID, Max, MaxLength, Min, MinLength, ArrayMaxSize, Matches } from 'class-validator';
+import { IsArray, IsBoolean, IsDateString, IsEmail, IsIn, IsInt, IsNumber, IsObject, IsOptional, IsString, IsUUID, Max, MaxLength, Min, MinLength, ArrayMaxSize, Matches } from 'class-validator';
 import { PartialType, OmitType, ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import { normalizeYoutubeUrl, youtubeWatchUrl } from './youtube';
@@ -96,6 +96,7 @@ export class CourseDto extends LearningVideoDto {
  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(160) teacher?: string|null;
  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(160) institution?: string|null;
  @ApiPropertyOptional() @IsOptional() @IsUUID() required_level_id?: string|null;
+ @IsOptional() @IsInt() @Min(0) @Max(100000) coin_cost?: number;
  @ApiProperty() @IsString() @Matches(/^[a-z0-9-]{2,80}$/) slug: string;
  @ApiProperty() @IsString() @MinLength(1) @MaxLength(160) title: string;
  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(3000) description?: string;
@@ -104,6 +105,9 @@ export class CourseDto extends LearningVideoDto {
  @ApiPropertyOptional() @IsOptional() @IsBoolean() published?: boolean;
 }
 export class UpdateCourseDto extends PartialType(CourseDto) {}
+export class RedeemCourseDto {
+ @IsInt() @Min(1) @Max(100000) expected_cost: number;
+}
 export class CourseResourceDto {
  @IsString() @Matches(/\S/) @MaxLength(100) name:string;
  @IsString() @MaxLength(2048) @Matches(/^(?:https:\/\/[^\s]+|[a-z0-9-]+\.webp|http:\/\/(?:localhost|127\.0\.0\.1):[0-9]+\/storage\/v1\/object\/public\/agrocic-landing\/resources\/[0-9a-f-]+\.webp)$/) url:string;

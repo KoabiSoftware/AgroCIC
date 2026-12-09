@@ -17,28 +17,25 @@ function values(event: FormEvent<HTMLFormElement>) {
   return new FormData(event.currentTarget);
 }
 
-export function ParcelServices({ cropId, professional, onOpenPlan, initialTab = "calculations" }: { cropId: string; professional: boolean; onOpenPlan?: () => void; initialTab?: "calculations" | "soil" | "messages" | "production" }) {
+export function ParcelServices({ cropId, professional, onOpenPlan, initialTab = "calculations" }: { cropId: string; professional: boolean; onOpenPlan?: () => void; initialTab?: "calculations" | "soil" | "messages" }) {
   const { api, post } = useApi();
   const { session, profile } = useAuth();
   const premium = profile?.modality === "premium";
-  const [tab, setTab] = useState<string>(professional ? initialTab : "production");
+  const [tab, setTab] = useState<string>(initialTab);
   const [localRevision, setRevision] = useState(0);
   const revision = localRevision + useSoilRevision(tab === "soil" || tab === "calculations");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const saving = useRef(false);
   const base = `/crops/${cropId}`;
-  const paths: Record<string, string> = { calculations: "calculations", soil: "soil-analyses", messages: "case/messages", proposals: "case/proposals", production: "production", activities: "activities", plans: "plans" };
+  const paths: Record<string, string> = { calculations: "calculations", soil: "soil-analyses", messages: "case/messages", proposals: "case/proposals", activities: "activities", plans: "plans" };
   const data = useResource<Row | Row[]>(`${base}/${paths[tab]}`, revision);
   const planVersions = useResource<Row[]>(tab === "plans" ? `${base}/plan-versions` : null, revision);
-  const expenses = useResource<Row[]>(tab === "production" ? `${base}/expenses` : null,revision);
   const labDrafts = useResource<Row[]>(tab === "soil" ? `${base}/laboratory-followups` : null,revision);
   const corrections = useResource<Row[]>(tab === "proposals" ? `${base}/activity-corrections` : null,revision);
   const correctionActivities = useResource<Row[]>(tab === "proposals" && professional ? `${base}/activities` : null,revision);
   const correctionPlans = useResource<Row[]>(tab === "proposals" && professional ? `${base}/plan-versions` : null,revision);
-  const sales = useResource<Row[]>(tab === "production" && premium && !professional ? `${base}/sales` : null,revision);
   const catalog = useResource<Row[]>(tab === "calculations" ? "/commercial/catalog" : null,revision);
-  const totals = useResource<Row>(tab === "production" ? `${base}/record-totals` : null, revision);
   const result = data.data;
   const calculation = tab === "calculations" && !Array.isArray(result) ? result : null;
   const issues: Row[] = calculation?.diagnostics ?? [];
@@ -75,10 +72,10 @@ export function ParcelServices({ cropId, professional, onOpenPlan, initialTab = 
   return <section className="card coffee-services" id="servicios">
     {professional && <><h2>Servicios de la parcela</h2>
     <nav aria-label="Servicios de la parcela">
-      {Object.entries({ calculations: "Abonamiento", soil: "Suelo", messages: "Soporte", proposals: "Revisiones", production: "Producción y gastos", activities: "Aplicaciones", plans: "Planes históricos" }).map(([id, label]) =>
+      {Object.entries({ calculations: "Abonamiento", soil: "Suelo", messages: "Soporte", proposals: "Revisiones", activities: "Aplicaciones", plans: "Planes históricos" }).map(([id, label]) =>
         <button type="button" key={id} aria-pressed={tab === id} onClick={() => { setTab(id); setError(""); }}>{label}</button>)}
     </nav></>}
-    {(error || data.error || totals.error || expenses.error || labDrafts.error) && <p role="alert">{error || data.error || totals.error || expenses.error || labDrafts.error}</p>}
+    {(error || data.error || labDrafts.error) && <p role="alert">{error || data.error || labDrafts.error}</p>}
     {data.loading && <Loading />}
     {tab === "calculations" && <>
       {calculation && <section className="fertilization-status" aria-labelledby="fertilization-title">
@@ -189,55 +186,9 @@ export function ParcelServices({ cropId, professional, onOpenPlan, initialTab = 
         <small> · {new Date(row.created_at).toLocaleString()}</small>
         <p>{row.justification}</p><pre>{JSON.stringify(row.proposed_values,null,2)}</pre></article>)}
     </>}
-    {tab === "production" && <>
-      <p>Totales por unidad y moneda de los registros de esta parcela.</p>
-      {premium && totals.data?.expenses?.map((row: Row) => <p key={row.currency+":"+row.origin+":"+row.campaign}>
-        {row.origin === "fertilization" ? "Fertilización" : row.origin === "other_activity" ? "Otras labores" : "Gastos independientes"} · {row.total} {row.currency}{row.campaign ? " · "+row.campaign : ""}
-      </p>)}
-      {totals.data?.production?.map((row: Row) => <p key={row.unit}>Producción registrada · {row.total} {row.unit}</p>)}
-      {!professional && <form onSubmit={event => submit(event, fields => post(`${base}/production`, {
-        harvested_on:fields.get("date"),quantity:Number(fields.get("quantity")),unit:fields.get("unit"),notes:fields.get("notes"),
-      }))}>
-        <label>Fecha<input type="date" name="date" required /></label>
-        <label>Cantidad<input type="number" name="quantity" min="0.000001" step="any" required /></label>
-        <label>Unidad original<select name="unit"><option value="kg">kg</option><option value="quintal">Quintal</option></select></label>
-        <label>Notas<textarea name="notes" /></label>
-        <button disabled={busy}>Guardar producción</button>
-      </form>}
-      {!professional && <form onSubmit={event => submit(event, fields => post(`${base}/expenses`, {
-        incurred_on:fields.get("date"),description:fields.get("description"),amount:Number(fields.get("amount")),currency:fields.get("currency"),
-        campaign:fields.get("campaign") || undefined,
-      }))}>
-        <label>Fecha del gasto<input type="date" name="date" required /></label>
-        <label>Concepto<input name="description" required maxLength={200} /></label>
-        <label>Campaña<input name="campaign" maxLength={120} required /></label>
-        <label>Importe<input type="number" name="amount" min="0" step="0.01" required /></label>
-        <label>Moneda<input name="currency" defaultValue="PEN" pattern="[A-Z]{3}" required /></label>
-        <button disabled={busy}>Guardar gasto independiente</button>
-      </form>}
-      {expenses.data?.map(row => <p key={row.id}>{row.incurred_on} · {row.description} · {row.amount} {row.currency}{row.campaign ? " · "+row.campaign : ""}</p>)}
-      {rows.map(row => <p key={row.id}>{row.harvested_on} · {row.quantity} {row.unit} · {row.notes}</p>)}
-      {premium && !professional && <>
-        <h3>Ventas de café cereza</h3>
-        <p>Los indicadores de rentabilidad esperan el Excel financiero.</p>
-        <form onSubmit={event => submit(event,fields=>post(`${base}/sales`,{
-          sold_on:fields.get("date"),quantity:Number(fields.get("quantity")),unit:fields.get("unit"),
-          unit_price:Number(fields.get("price")),currency:fields.get("currency"),
-        }))}>
-          <label>Fecha<input type="date" name="date" required /></label>
-          <label>Cantidad<input type="number" name="quantity" min="0.000001" step="any" required /></label>
-          <label>Unidad<select name="unit"><option value="kg">kg</option><option value="quintal">Quintal</option></select></label>
-          <label>Precio por unidad<input type="number" name="price" min="0" step="any" required /></label>
-          <label>Moneda<input name="currency" defaultValue="PEN" pattern="[A-Z]{3}" required /></label>
-          <button disabled={busy}>Guardar venta</button>
-        </form>
-        {sales.data?.map(sale=><p key={sale.id}>{sale.sold_on} · {sale.quantity} {sale.unit} · {sale.unit_price} {sale.currency} por unidad</p>)}
-      </>}
-    </>}
     {tab === "activities" && rows.filter(row => row.category === "fertilization").map(row => <article key={row.id}>
       <strong>{row.title} · {({completed:"Completa",partial:"Parcial",skipped:"No realizada"} as Row)[row.status]}</strong>
       <p>{new Date(row.performed_at).toLocaleDateString()} · {row.details?.product} {row.details?.quantity} {row.details?.unit}</p>
-      {row.details?.expense != null && <p>Gasto · {row.details.expense} {row.details.currency}</p>}
       <p>{row.notes}</p>
     </article>)}
     {tab === "plans" && rows.map(row => <article key={row.id}><strong>{row.details?.goal || "Plan histórico"}</strong>
