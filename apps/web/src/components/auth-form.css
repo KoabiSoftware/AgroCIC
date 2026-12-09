@@ -16,7 +16,7 @@
 .auth-compact .auth-back { position: static; min-height: 40px; color: #425c42; font-size: .85rem; }
 .auth-compact .auth-shell {
   display: grid; grid-template-columns: minmax(0, 1.06fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr);
-  gap: clamp(18px, 3.25vw, 42px); height: clamp(470px, calc(100svh - 82px), 610px);
+  gap: clamp(18px, 3.25vw, 42px); height: clamp(470px, calc(100svh - 88px), 610px);
   background: transparent;
 }
 .auth-compact .auth-photo {
@@ -85,7 +85,7 @@
   .auth-compact .auth-wrap { max-width: 490px; }
   .auth-compact .auth-topbar { margin-bottom: 10px; }
   .auth-compact .auth-shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto; gap: 12px; height: auto; }
-  .auth-compact .auth-photo { display: flex; height: clamp(128px, 36vw, 158px); padding: 14px 16px; }
+  .auth-compact .auth-photo { display: flex; min-height: clamp(142px, 37vw, 158px); padding: 14px 16px; }
   .auth-compact .auth-photo > img { object-position: 54% 57%; }
   .auth-compact .auth-photo .auth-photo-title { font-size: clamp(1.42rem, 5.9vw, 1.95rem); }
   .auth-compact .auth-photo p:not(.auth-photo-title) { max-width: 29ch; margin-top: 6px; font-size: .78rem; }
