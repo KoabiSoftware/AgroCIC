@@ -585,7 +585,13 @@ class _ReportFormPageState extends State<ReportFormPage> {
             }, (value) => apparentHealth = value),
             gap,
           ],
-          if (kind == 'incident') ...[
+          if (widget.libraryEntryId != null) ...[
+            const Text(
+              'Registra las señales que observaste. El reporte quedará en el historial como observación de campo.',
+            ),
+            smallGap,
+          ],
+          if (kind == 'incident' && widget.libraryEntryId == null) ...[
             observationChoice('¿Qué ocurrió?', incident, {
               'waterlogging': 'Suelo encharcado',
               'standing_water': 'Acumulación de agua',

@@ -71,7 +71,8 @@ export class DomainService {
  async summary(ctx:AuthRequest,id:string) {
   const crop=await this.crop(ctx,id);
   const result=await Promise.all([
-   ctx.db.from('tasks').select('*').eq('crop_id',id).eq('field_obsolete',false).in('status',['pending','partial']).order('due_at',{ascending:true,nullsFirst:false}).limit(10),
+   ctx.db.from('tasks').select('*').eq('crop_id',id).not('field_rule_id','is',null).eq('field_obsolete',false)
+     .in('status',['pending','partial']).order('due_at',{ascending:true,nullsFirst:false}).limit(10),
    ctx.db.from('reports').select('*').eq('crop_id',id).order('observed_at',{ascending:false}).limit(10),
    ctx.db.from('activities').select('*').eq('crop_id',id).order('performed_at',{ascending:false}).limit(10),
    ctx.db.from('plans').select('*').eq('crop_id',id).order('created_at',{ascending:false}).limit(1)
@@ -120,16 +121,20 @@ export class DomainService {
   const crop=await this.crop(ctx,report.crop_id);
   const selection='id,title,observed_at,notes,kind,details';
   const older=new Date(new Date(report.observed_at).getTime()-366*86400000).toISOString();
+  const guide=report.details?.library_entry_id;
+  const history=ctx.db.from('reports').select(selection).eq('crop_id',report.crop_id)
+    .lt('observed_at',report.observed_at).gte('observed_at',older);
+  if(guide) history.eq('details->>library_entry_id',guide);
+  else history.eq('kind',report.kind);
   const [guides,past,linked]=await Promise.all([
    ctx.db.from('agronomic_rules').select('id,title,body,version').eq('active',true).or(`crop_type_id.is.null,crop_type_id.eq.${crop.crop_type_id}`).limit(5),
-   ctx.db.from('reports').select(selection).eq('crop_id',report.crop_id).eq('kind',report.kind).lt('observed_at',report.observed_at).gte('observed_at',older).order('observed_at',{ascending:false}).limit(150),
+   history.order('observed_at',{ascending:false}).limit(guide ? 5 : 150),
    ctx.db.from('reports').select(selection).eq('crop_id',report.crop_id).eq('details->>parent_report_id',id).order('observed_at',{ascending:false}).limit(50),
   ]);
   const antecedents=unwrap<any[]>(past).filter(row=>{
    const symptom=report.details?.symptom;
    const condition=report.details?.soil_condition;
    const issue=report.details?.incident_type;
-   const guide=report.details?.library_entry_id;
    const color=report.details?.leaf_color;
    if(guide) return row.details?.library_entry_id===guide;
    if(issue && issue!=='other') return row.details?.incident_type===issue;

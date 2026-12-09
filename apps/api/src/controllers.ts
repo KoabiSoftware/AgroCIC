@@ -51,8 +51,8 @@ export class FarmerController {
  @Get('reports/:id/guidance') async guidance(@Context()ctx:AuthRequest,@Param('id',uuid)id:string){return this.service.guidance(ctx,id);}
  @Get('crops/:id/tasks') tasks(@Context()ctx:AuthRequest,@Param('id',uuid)id:string){return this.service.listCrop(ctx,'tasks',id,'created_at');}
  @Get('tasks/:id') task(@Context()ctx:AuthRequest,@Param('id',uuid)id:string){return this.service.row(ctx,'tasks',id);}
- @Post('crops/:id/tasks') async createTask(@Context()ctx:AuthRequest,@Param('id',uuid)id:string,@Body()body:TaskDto){await this.service.ownCrop(ctx,id);return unwrap(await ctx.db.from('tasks').insert({...body,crop_id:id,owner_id:ctx.user.id}).select('*').single());}
- @Patch('tasks/:id') updateTask(@Context()ctx:AuthRequest,@Param('id',uuid)id:string,@Body()body:UpdateTaskDto){return this.service.updateOwned(ctx,'tasks',id,body as Record<string,unknown>);}
+ @Roles('admin') @Post('crops/:id/tasks') async createTask(@Context()ctx:AuthRequest,@Param('id',uuid)id:string,@Body()body:TaskDto){await this.service.ownCrop(ctx,id);return unwrap(await ctx.db.from('tasks').insert({...body,crop_id:id,owner_id:ctx.user.id}).select('*').single());}
+ @Roles('admin') @Patch('tasks/:id') updateTask(@Context()ctx:AuthRequest,@Param('id',uuid)id:string,@Body()body:UpdateTaskDto){return this.service.updateOwned(ctx,'tasks',id,body as Record<string,unknown>);}
  @Get('crops/:id/activities') activities(@Context()ctx:AuthRequest,@Param('id',uuid)id:string){return this.service.listCrop(ctx,'activities',id,'performed_at');}
  @Post('crops/:id/activities') activity(@Context()ctx:AuthRequest,@Param('id',uuid)id:string,@Body()body:ActivityDto){return this.service.recordActivity(ctx,id,body);}
  @Get('crops/:id/plans') plans(@Context()ctx:AuthRequest,@Param('id',uuid)id:string){return this.service.listCrop(ctx,'plans',id,'created_at');}

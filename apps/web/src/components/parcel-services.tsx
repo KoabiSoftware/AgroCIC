@@ -1,13 +1,14 @@
 "use client";
 
 import "./coffee-services.css";
-import { FormEvent, useRef, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import { useApi, useAuth } from "./auth-provider";
-import { Loading, useResource, useTransientNotice } from "./workspace-ui";
+import { invalidateResource, resourceKey } from "@/lib/resource-cache";
+import { Empty, Loading, Modal, useResource, useTransientNotice } from "./workspace-ui";
 import { useSoilRevision } from "./soil-live";
 import { SoilIssues } from "./soil-issues";
 import { label, type Crop } from "@/lib/types";
-import { Bug, ChevronRight, FlaskConical, Leaf, Shovel } from "lucide-react";
+import { ArrowLeft, Bug, ChevronLeft, ChevronRight, FlaskConical, Leaf, Search, Share2, Shovel, Star } from "lucide-react";
 
 type Row = Record<string, any>;
 
@@ -347,74 +348,129 @@ const guideCategories = [
   {id:"work",title:"Labores del cultivo",description:"Consulta guías y registra tus labores",icon:Shovel},
 ];
 
-export function FarmerLibrary({crop,onReport,onActivity}: {crop?:Crop;onReport?:(entry:Row)=>void;onActivity?:(entry:Row)=>void}) {
+function guideClassification(entry:Row) {
+  return entry.classification || ({pest:"Plaga",disease:"Enfermedad",deficiency:"Deficiencia",work:"Labor"} as Row)[entry.category];
+}
+
+type GuideView = "pests" | "deficiency" | "work" | "search" | "favorites";
+
+export function FarmerLibrary({crop,onReport,onActivity}: {crop:Crop;onReport:(entry:Row)=>void;onActivity:(entry:Row)=>void}) {
+  const [view,setView] = useState<GuideView>();
+  const [detail,setDetail] = useState<string>();
   const [query,setQuery] = useState("");
-  const [category,setCategory] = useState("");
-  const [favorites,setFavorites] = useState(false);
+  const [filter,setFilter] = useState("");
   const [reactions,setReactions] = useState<Record<string,Row>>({});
-  const library = useResource<Row[]>(`/library?q=${encodeURIComponent(query)}`);
-  const entries = library.data?.filter(entry =>
-    (!crop || !entry.crop_type_id || entry.crop_type_id === crop.crop_type_id) &&
-    (!category || (category === "pests" ? ["pest","disease"].includes(entry.category) : category === entry.category)) &&
-    (!favorites || (reactions[entry.id] ?? entry.engagement)?.favorite));
-  const byStage = new Map<string,Row[]>();
-  for (const entry of entries ?? []) {
-    const stages:string[] = entry.stages ?? [];
-    const stage = crop && stages.includes(crop.stage) ? crop.stage : stages[0] || "";
-    const group=byStage.get(stage);
-    if (group) group.push(entry);
-    else byStage.set(stage,[entry]);
+  const browserPanel=useRef<HTMLDivElement>(null);
+  const library = useResource<Row[]>(view ? "/library?q=" : null);
+  const title = view === "search" ? "Buscar guías" : view === "favorites" ? "Guías favoritas" :
+    guideCategories.find(category=>category.id===view)?.title;
+  const cropEntries = library.data?.filter(entry=>!entry.crop_type_id || entry.crop_type_id===crop.crop_type_id);
+  const current = detail ? cropEntries?.find(entry=>entry.id===detail) : undefined;
+  useEffect(()=>{
+    if(!view) return;
+    const cancel=requestAnimationFrame(()=>{
+      const panel=browserPanel.current;
+      panel?.closest(".modal")?.scrollTo({top:0});
+      if(view==="search" && !detail) panel?.querySelector<HTMLInputElement>('input[type="search"]')?.focus();
+      else if(detail) panel?.querySelector<HTMLButtonElement>(".guide-back")?.focus();
+    });
+    return ()=>cancelAnimationFrame(cancel);
+  },[view,detail]);
+  const normalize = (value:string) => value.toLocaleLowerCase("es").normalize("NFD").replace(/[\u0300-\u036f]/g,"");
+  const search = normalize(query.trim());
+  const groups = new Map<string,Row[]>();
+  function open(next:GuideView) {
+    setQuery(""); setFilter(""); setDetail(undefined); setView(next);
   }
-  const stageOrder = [crop?.stage,"nursery","growing","productive","harvest",""].filter((stage,index,all)=>stage != null && all.indexOf(stage)===index);
-  const rank = (stage:string) => {
-    const index=stageOrder.indexOf(stage);
-    return index<0 ? stageOrder.length : index;
-  };
-  const sortedStages = Array.from(byStage).sort(([a],[b])=>rank(a)-rank(b));
-  const showEntries = !crop || !!(query || category || favorites);
-  const renderEntry = (entry:Row) => <GuideCard key={entry.id} entry={entry} grouped={!!crop}
-    engagement={reactions[entry.id] ?? entry.engagement} onReaction={saved=>setReactions(previous=>({...previous,[entry.id]:saved}))} onReport={onReport} onActivity={onActivity} />;
-  return <section className={crop ? "card coffee-services field-discovery" : "card coffee-services"} id="biblioteca">
-    <h2 className={crop ? "farmer-section-title" : undefined}>{crop ? "Descubre y reporta" : "Biblioteca técnica"}</h2>
-    {crop && <div className="field-category-list" aria-label="Categorías de guías">
-      {guideCategories.map(item=><button key={item.id} type="button" aria-pressed={category === item.id} className="field-category"
-        onClick={()=>setCategory(category === item.id ? "" : item.id)}>
+  for (const entry of cropEntries ?? []) {
+    const category = view === "search" || view === "favorites" ? filter : view;
+    if (category && (category === "pests" ? !["pest","disease"].includes(entry.category) : category !== entry.category)) continue;
+    if (view === "favorites" && !(reactions[entry.id] ?? entry.engagement)?.favorite) continue;
+    if (view === "search" && search && !normalize([entry.title,entry.classification,entry.symptoms,entry.body].join(" ")).includes(search)) continue;
+    const stages:string[]=entry.stages??[];
+    const stage=stages.includes(crop.stage) ? crop.stage : stages[0] || "";
+    const group=groups.get(stage)??[];
+    group.push(entry);
+    groups.set(stage,group);
+  }
+  const stages=[...new Set([crop.stage,"nursery","growing","productive","harvest",...groups.keys()])].filter(stage=>groups.has(stage));
+  return <section className="card coffee-services field-discovery" id="biblioteca">
+    <div className="field-discovery-heading">
+      <h2 className="farmer-section-title">Descubre y reporta</h2>
+      <div>
+        <button type="button" className="icon-button" aria-label="Buscar guías" title="Buscar guías" onClick={()=>open("search")}><Search size={20}/></button>
+        <button type="button" className="icon-button" aria-label="Guías favoritas" title="Guías favoritas" onClick={()=>open("favorites")}><Star size={20}/></button>
+      </div>
+    </div>
+    <div className="field-category-list" aria-label="Categorías de guías">
+      {guideCategories.map(item=><button key={item.id} type="button" className="field-category" onClick={()=>open(item.id as GuideView)}>
         <span className={`field-guide-mark${item.id === "pests" ? " field-guide-mark-incident" : ""}`}><item.icon size={22} aria-hidden="true"/></span>
         <span><strong>{item.title}</strong><small>{item.description}</small></span><ChevronRight size={18} aria-hidden="true"/>
       </button>)}
-    </div>}
-    <form onSubmit={event => setQuery(String(values(event).get("query") ?? "").trim())}>
-      <label>Buscar guías<input name="query" type="search" placeholder="Ej. suelo, café o cosecha" /></label>
-      <button type="submit">Buscar</button>
-      {crop && <button type="button" aria-pressed={favorites} onClick={()=>setFavorites(!favorites)}>Favoritas</button>}
-    </form>
-    {library.loading && <Loading />}
-    {library.error && <p role="alert">{library.error}</p>}
-    {showEntries && entries?.length === 0 && <p role="status">{favorites ? "No hay favoritas en esta vista." : query || category ? "No hay guías publicadas que coincidan con este filtro." : "Las guías aparecerán aquí cuando el equipo las revise y publique."}</p>}
-    {showEntries && (crop ? <div className="field-guide-groups">
-      {sortedStages.map(([stage,group])=><section className="field-guide-group" key={stage}>
-        <h3>{stage ? label(stage) : "Todas las etapas"}</h3>
-        {group.map(renderEntry)}
-      </section>)}
-    </div> : entries?.map(renderEntry))}
+    </div>
+    {view && <Modal title={current?.title ?? title ?? "Guías"} onClose={()=>setView(undefined)}>
+      <div className="guide-browser" ref={browserPanel} key={current?.id ?? view}>
+        {current ? <>
+          <button type="button" className="guide-back" onClick={()=>setDetail(undefined)}><ArrowLeft size={17}/> {title}</button>
+          <GuideDetail entry={current} engagement={reactions[current.id] ?? current.engagement}
+            onReaction={saved=>setReactions(previous=>({...previous,[current.id]:saved}))}
+            onReport={entry=>{setView(undefined);onReport(entry);}}
+            onActivity={entry=>{setView(undefined);onActivity(entry);}}/>
+        </> : <>
+          {view==="search" && <label className="field">Enfermedad, síntoma o labor
+            <input type="search" placeholder="Ej. roya o deshierbo" value={query} onChange={event=>setQuery(event.target.value)}/>
+          </label>}
+          {(view==="search" || view==="favorites") && <label className="field">Categoría
+            <select value={filter} onChange={event=>setFilter(event.target.value)}><option value="">Todas</option>
+              {guideCategories.map(category=><option value={category.id} key={category.id}>{category.title}</option>)}
+            </select>
+          </label>}
+          {library.loading && <Loading/>}
+          {library.error && <p role="alert">{library.error}</p>}
+          {cropEntries && !stages.length && <Empty
+            title={view==="favorites" ? "Sin guías favoritas" : "Sin guías para mostrar"}
+            description={view==="favorites" ? "Usa la estrella de una ficha para guardarla aquí." :
+              view==="search" && (search || filter) ? "Prueba con otro término o categoría." : "Las guías aparecerán cuando el equipo técnico las publique."}/>}
+          <div className="field-guide-groups">
+            {stages.map(stage=><section className="field-guide-group" key={stage}>
+              <h3>{stage ? label(stage) : "Todas las etapas"}</h3>
+              {groups.get(stage)?.map(entry=>{
+                const icon=guideCategories.find(category=>category.id===(["pest","disease"].includes(entry.category) ? "pests" : entry.category))?.icon ?? Leaf;
+                const Icon=icon;
+                return <button type="button" className="guide-result" key={entry.id} onClick={()=>setDetail(entry.id)}>
+                  <span className={`field-guide-mark${["pest","disease"].includes(entry.category) ? " field-guide-mark-incident" : ""}`}><Icon size={20}/></span>
+                  <span><strong>{entry.title}</strong><small>{guideClassification(entry)}</small></span>
+                  {(reactions[entry.id]??entry.engagement)?.favorite && <Star size={16} fill="currentColor" aria-label="Favorita"/>}
+                  <ChevronRight size={18} aria-hidden="true"/>
+                </button>;
+              })}
+            </section>)}
+          </div>
+        </>}
+      </div>
+    </Modal>}
   </section>;
 }
 
-function GuideCard({entry,grouped,engagement,onReaction,onReport,onActivity}: {entry:Row;grouped:boolean;engagement?:Row;onReaction:(saved:Row)=>void;onReport?:(entry:Row)=>void;onActivity?:(entry:Row)=>void}) {
+function GuideDetail({entry,engagement,onReaction,onReport,onActivity}: {entry:Row;engagement?:Row;onReaction:(saved:Row)=>void;onReport:(entry:Row)=>void;onActivity:(entry:Row)=>void}) {
   const {patch} = useApi();
+  const {scope,profile} = useAuth();
   const [image,setImage] = useState(0);
   const [negative,setNegative] = useState(false);
   const [busy,setBusy] = useState(false);
-  const [message,setMessage] = useState("");
+  const [message,setMessage] = useTransientNotice();
   const images:string[] = [entry.image_url || (entry.image ? `/images/${entry.image}` : null),...(entry.gallery_urls || [])].filter(Boolean);
   const galleryIndex = Math.min(image, images.length-1);
-  const GuideIcon = entry.category === "pest" || entry.category === "disease" ? Bug : entry.category === "deficiency" ? FlaskConical : entry.category === "work" ? Shovel : Leaf;
-  const classification = entry.classification || ({pest:"Plaga",disease:"Enfermedad",deficiency:"Deficiencia",work:"Labor"} as Row)[entry.category];
+  const favorite=!!engagement?.favorite;
+  const stages=(entry.stages??[]).map(label);
+  const symptoms=String(entry.symptoms??"").split("\n").map(line=>line.trim().replace(/^[-•]\s*/,"")).filter(Boolean);
   async function save(fields:Row) {
     if (busy) return;
     setBusy(true);
     try {
-      onReaction(await patch<Row>(`/library/${entry.id}/engagement`,fields));
+      const saved=await patch<Row>(`/library/${entry.id}/engagement`,fields);
+      invalidateResource(scope,resourceKey(profile?.role,"/library?q="));
+      onReaction(saved);
       if (fields.helpful != null) {setNegative(false);setMessage("Gracias por tu opinión.");}
     } catch {setMessage("No se pudo guardar. Vuelve a intentarlo cuando tengas conexión.");}
     finally {setBusy(false);}
@@ -428,27 +484,27 @@ function GuideCard({entry,grouped,engagement,onReaction,onReport,onActivity}: {e
       if (!(error instanceof DOMException && error.name === "AbortError")) setMessage("No se pudo compartir la ficha.");
     }
   }
-  const metadata=[...(grouped ? [] : [classification]),...(entry.stages || []).map(label)].filter(Boolean);
-  return <details className="field-guide"><summary>{grouped ? <>
-    <span className={`field-guide-mark${["pest","disease"].includes(entry.category) ? " field-guide-mark-incident" : ""}`}><GuideIcon size={20} aria-hidden="true"/></span>
-    <span><strong>{entry.title}</strong>{classification && <small>{classification}</small>}</span><ChevronRight size={18} aria-hidden="true"/>
-  </> : entry.title}</summary>
-    {metadata.length > 0 && <p className="muted">{metadata.join(" · ")}</p>}
-    {images.length > 0 && <figure>
-      <img src={images[galleryIndex]} alt={`Ilustración ${galleryIndex+1} de ${entry.title}`} />
-      {images.length > 1 && <figcaption className="form-actions">
-        <button type="button" onClick={()=>setImage((galleryIndex+images.length-1)%images.length)}>Anterior</button>
-        <span>{galleryIndex+1} de {images.length}</span>
-        <button type="button" onClick={()=>setImage((galleryIndex+1)%images.length)}>Siguiente</button>
+  return <article className="guide-detail">
+    <header className="guide-detail-actions">
+      <p><strong>{guideClassification(entry)}</strong>{stages.length ? ` · ${stages.join(", ")}` : ""}</p>
+      <button type="button" className="icon-button" disabled={busy} aria-pressed={favorite} aria-label={favorite?"Quitar de favoritas":"Guardar en favoritas"} title={favorite?"Quitar de favoritas":"Guardar en favoritas"}
+        onClick={()=>save({favorite:!favorite})}><Star size={20} fill={favorite?"currentColor":"none"}/></button>
+      <button type="button" className="icon-button" onClick={share} aria-label="Compartir guía" title="Compartir guía"><Share2 size={20}/></button>
+    </header>
+    {images.length > 0 && <figure className="guide-gallery">
+      <img src={images[galleryIndex]} alt={`Foto ${galleryIndex+1} de ${entry.title}`}/>
+      {images.length > 1 && <figcaption>
+        <button type="button" className="icon-button" aria-label="Foto anterior" onClick={()=>setImage((galleryIndex+images.length-1)%images.length)}><ChevronLeft size={20}/></button>
+        <span aria-live="polite">{galleryIndex+1} de {images.length}</span>
+        <button type="button" className="icon-button" aria-label="Foto siguiente" onClick={()=>setImage((galleryIndex+1)%images.length)}><ChevronRight size={20}/></button>
       </figcaption>}
     </figure>}
-    {entry.symptoms && <><h3>Síntomas</h3><p>{entry.symptoms}</p></>}
-    <p className="field-guide-body">{entry.body}</p><small>{entry.source}</small>
+    {symptoms.length > 0 && <section><h3>Síntomas</h3><ul>{symptoms.map((symptom,index)=><li key={index}>{symptom}</li>)}</ul></section>}
+    <p className="field-guide-body">{entry.body}</p>
+    {entry.source && <small>Fuente técnica · {entry.source}</small>}
     <div className="form-actions">
-      <button type="button" disabled={busy} aria-pressed={!!engagement?.favorite} onClick={()=>save({favorite:!engagement?.favorite})}>{engagement?.favorite ? "Quitar de favoritas" : "Guardar en favoritas"}</button>
-      <button type="button" onClick={share}>Compartir</button>
-      {onReport && entry.category !== "work" && <button type="button" onClick={()=>onReport(entry)}>Ocurre en mi parcela</button>}
-      {onActivity && entry.category !== "deficiency" && <button type="button" onClick={()=>onActivity(entry)}>{entry.category === "work" ? "Registrar labor realizada" : "Registrar control realizado"}</button>}
+      {entry.category !== "work" && <button type="button" className="button button-green" onClick={()=>onReport(entry)}>Ocurre en mi parcela</button>}
+      {entry.category !== "deficiency" && <button type="button" className="button button-outline" onClick={()=>onActivity(entry)}>{entry.category === "work" ? "Registrar labor realizada" : "Registrar control realizado"}</button>}
     </div>
     <p>¿Te ayudó esta ficha?</p>
     <div className="form-actions">
@@ -467,7 +523,7 @@ function GuideCard({entry,grouped,engagement,onReaction,onReport,onActivity}: {e
       <button disabled={busy}>Enviar opinión</button>
     </form>}
     {message && <p role="status">{message}</p>}
-  </details>;
+  </article>;
 }
 
 export function CalculationAmounts({ result }: { result: Record<string, { value: number; unit: string }> }) {

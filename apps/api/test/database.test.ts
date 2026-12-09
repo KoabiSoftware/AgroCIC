@@ -838,5 +838,34 @@ test('PostgreSQL migrations, tenant isolation, permissions and atomic workflows'
   await rejectsAs(newOwner,"insert into crops(owner_id,crop_type_id,name,photo_path) values($1,$2,'Otra parcela',$3)",[newOwner,coffee,newPath],'23514');
   assert.equal((await scalar('select path from media_files where path=$1',[path])).path,path);
  });
+ await runSql('202612090002_guides_and_automatic_agenda.sql');
+ await t.test('Field guides can be published by agronomists and schedule one approved task on distinct observation days',async()=>{
+  const writeGuide="insert into library_entries(title,category,body,symptoms,source,published,reviewed_at) values('Guía de prueba','pest','Detalle','Señal registrada','QA',true,now()) returning id";
+  await rejectsAs(fieldOwner,writeGuide,[],'42501');
+  const guide=(await asUser(AGR,()=>db.query<{id:string}>(writeGuide))).rows[0].id;
+  await rejectsAs(fieldOwner,`insert into tasks(crop_id,owner_id,title,status) values($1,$2,'Manual','pending')`,[fieldCrop,fieldOwner],'42501');
+  await asUser(fieldOwner,()=>db.query("update crops set stage='nursery' where id=$1",[fieldCrop]));
+  const rule=(await asUser(AGR,()=>db.query<{id:string}>(`
+    insert into field_rules(rule_key,version,stage,event,offset_days,title,category,explanation,steps,observation_conditions,observation_days,observation_window_days)
+    values('qa-recurring-guide',1,'nursery','observation',1,'Seguimiento de guía','observation','Observaciones en días distintos','{"Registrar evidencia"}',$1,2,7) returning id
+  `,[{library_entry_id:guide}]))).rows[0].id;
+  await asUser(AGR,()=>db.query('select approve_field_rule($1)',[rule]));
+  const create=(days:number,sec=0)=>asUser(fieldOwner,()=>db.query('select create_report($1,$2)',[fieldCrop,{
+    kind:'incident',title:'Señal observada',observed_at:new Date(Date.now()-days*86400000+sec*1000).toISOString(),details:{library_entry_id:guide},
+  }]));
+  const evaluate=()=>asUser(fieldOwner,()=>db.query('select evaluate_field_agenda($1)',[fieldCrop]));
+  const taskCount=async()=>(await scalar('select count(*)::int n from tasks where field_rule_id=$1 and not field_obsolete',[rule])).n;
+  await create(0,1); await create(0,2); await evaluate();
+  assert.equal(await taskCount(),0);
+  await create(1); await evaluate(); await evaluate();
+  assert.equal(await taskCount(),1);
+  await create(0,3); await evaluate();
+  assert.equal((await scalar('select count(*)::int n from tasks where field_rule_id=$1',[rule])).n,1);
+  const changed=await asUser(fieldOwner,()=>db.query("update tasks set title='Cambio manual' where field_rule_id=$1 returning id",[rule]));
+  assert.equal(changed.rows.length,0);
+  await asUser(AGR,()=>db.query('update library_entries set published=false where id=$1',[guide]));
+  await evaluate();
+  assert.equal(await taskCount(),0);
+ });
  }finally{await db.close();}
 });

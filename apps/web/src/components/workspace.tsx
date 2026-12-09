@@ -47,6 +47,7 @@ import { AccountPlans, ParcelLimitNotice, type ParcelLimitCode } from "./account
 import { ParcelLocation } from "./parcel-location";
 import { ParcelWeather } from "./parcel-weather";
 import { ApiRequestError } from "@/lib/scoped-request";
+import { invalidateResource, resourceKey } from "@/lib/resource-cache";
 import { createUuid } from "@/lib/uuid";
 import { listPendingRecords, prepareOfflineShell, removePendingRecord, saveOfflineDownload, savePendingRecord, sendFieldRecord, type PendingFieldRecord } from "@/lib/farmer-offline";
 import { supabase } from "@/lib/supabase";
@@ -124,6 +125,13 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
   const syncLock=useRef(false);
   const scope=auth.scope;
   const farmerAccount=auth.profile?.role==="farmer";
+  const persistFieldRecord=useCallback(async(record:PendingFieldRecord)=>{
+    await sendFieldRecord(client,record);
+    const parcel=`/crops/${record.cropId}`;
+    for(const section of ["summary","agenda",record.collection]) {
+      invalidateResource(scope,resourceKey(auth.profile?.role,`${parcel}/${section}`));
+    }
+  },[auth.profile?.role,client,scope]);
   const refreshPending=useCallback(async()=>{
     if(!farmerAccount||!scope.userId||!scope.isCurrent())return [];
     const records=(await listPendingRecords(scope.userId)).sort((a,b)=>a.createdAt-b.createdAt);
@@ -141,7 +149,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
       let sent=0;
       for(const record of records){
         if(!scope.isCurrent())return;
-        await sendFieldRecord(client,record);
+        await persistFieldRecord(record);
         await removePendingRecord(record);
         sent++;
       }
@@ -153,7 +161,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
       syncLock.current=false;
       if(scope.isCurrent())setSyncing(false);
     }
-  },[client,farmerAccount,refreshPending,scope]);
+  },[farmerAccount,persistFieldRecord,refreshPending,scope]);
   useEffect(()=>{
     if(!farmerAccount)return;
     const update=()=>{void syncField();};
@@ -408,21 +416,6 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
       },photos:files.map((file,index)=>({file,id:modal.photoIds![index]}))};
     await saveField(record,"Observación guardada en el historial del cultivo.");
   }
-  async function submitTask(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    if (!selected) return;
-    const d = new FormData(e.currentTarget);
-    await action(
-      () =>
-        post(`/crops/${selected.id}/tasks`, {
-          title: d.get("title"),
-          category: d.get("category"),
-          due_at: new Date(`${d.get("due_at")}T12:00:00`).toISOString(),
-          notes: d.get("notes") || "",
-        }),
-      "Tarea añadida a tu agenda.",
-    );
-  }
   async function submitActivity(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!selected || !modal?.recordId || !scope.userId) return;
@@ -459,7 +452,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
         await savePendingRecord(record);
         await refreshPending();
         savedOffline=true;
-      } else await sendFieldRecord(client,record);
+      } else await persistFieldRecord(record);
     },()=>savedOffline ? "Guardado en este dispositivo. Se enviará al recuperar la conexión." : message);
   }
 
@@ -779,17 +772,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
                             ))}
                           </div>
                         ) : summary.data&&(
-                          <Empty
-                            title="Tu agenda está despejada."
-                            description={useFarmerBar ? "Las próximas labores aparecerán en Aplicar." : "Añade una tarea para recordar la próxima visita o labor."}
-                          >
-                            {!useFarmerBar && <button
-                              className="button button-outline"
-                              onClick={() => open("task")}
-                            >
-                              Crear una tarea
-                            </button>}
-                          </Empty>
+                          <Empty title="Tu agenda está despejada." description="Las próximas labores recomendadas aparecerán en Aplicar." />
                         )}
                       </section>
                     </div>
@@ -1040,16 +1023,12 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
                               <button type="button" className="button button-outline" onClick={()=>open("task-guide",task)}>{task.blocked_reason ? "Ver detalle" : "Comenzar"}</button>
                             </li>)}
                           </ul>
-                        </> : <Empty title="Sin labores programadas" description="Cuando haya labores para tu parcela, aparecerán aquí." />}
+                        </> : <Empty title="Sin labores programadas" description="AgroCIC programa labores cuando tus reportes y datos coinciden con una regla aprobada." />}
                         {((fullTasks.data.missing?.length ?? 0) > 0 || fullTasks.data.review_count > 0) && <ul className="field-agenda-notes">
                           {fullTasks.data.missing?.map((message:string)=><li key={message}>{message}</li>)}
                           {fullTasks.data.review_count > 0 && <li>Hay labores que requieren revisión del agrónomo.</li>}
                         </ul>}
                       </>}
-                      <div className="field-apply-actions">
-                        <button type="button" className="button button-outline" onClick={()=>open("field-assistant")}>Consultar mi agenda</button>
-                        <button type="button" className="button button-outline" onClick={()=>open("task")}>Añadir tarea propia</button>
-                      </div>
                     </section>
                   </div>
                 </>
@@ -1552,41 +1531,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
             </form>
           )}
           {modal.type === "report" && (
-            <FarmerReportForm key={modal.recordId} kind={modal.kind} entryTitle={modal.row?.title} cameraPhoto={modal.cameraPhoto} followup={!!modal.row?.parent_report_id} busy={busy} onClose={closeModal} onSubmit={submitReport} />
-          )}
-          {modal.type === "task" && (
-            <form className="form-stack" onSubmit={submitTask}>
-              <Input
-                label="Nombre de la tarea"
-                name="title"
-                placeholder="Ej. Revisar las hojas del sector norte"
-                required
-              />
-              <Select
-                label="Tipo de labor"
-                name="category"
-                options={options([
-                  "observation",
-                  "fertilization",
-                  "maintenance",
-                  "harvest",
-                  "other",
-                ])}
-              />
-              <Input
-                label="Fecha prevista"
-                name="due_at"
-                type="date"
-                value={localToday()}
-                required
-              />
-              <Textarea label="Indicaciones o notas (opcional)" name="notes" />
-              <FormActions
-                busy={busy}
-                onClose={closeModal}
-                label="Crear tarea"
-              />
-            </form>
+            <FarmerReportForm key={modal.recordId} kind={modal.kind} entryTitle={modal.row?.title} fromGuide={!!modal.row?.library_entry_id} cameraPhoto={modal.cameraPhoto} followup={!!modal.row?.parent_report_id} busy={busy} onClose={closeModal} onSubmit={submitReport} />
           )}
           {modal.type === "activity" && (
             <form className="form-stack" onSubmit={submitActivity}>
@@ -1841,13 +1786,6 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
           {modal.type === "course" && modal.row && (
             <CourseDetail courseId={modal.row.id} onComplete={() => reload()} />
           )}
-          {modal.type === 'field-assistant' && selected && (
-            <FieldAssistant cropId={selected.id} onDraft={(draft) => {
-              if (!crops.data?.some(crop => crop.id === draft.crop_id)) return;
-              setSelectedId(draft.crop_id);
-              open('activity', {...draft, draft_status:draft.status});
-            }} />
-          )}
           {modal.type === 'parcel-service' && selected && (
             <ParcelServices cropId={selected.id} professional={false} initialTab={modal.kind as "calculations"|"soil"|"messages"|"production"} onOpenPlan={()=>open("plan",editablePlan)} />
           )}
@@ -1896,10 +1834,8 @@ function modalTitle(m: ModalState) {
     (
       {
         crop: m.row ? "Editar parcela" : "Agregar parcela",
-        "field-assistant": "Consulta de campo",
         "parcel-service": ({calculations:"Plan de abonamiento",soil:"Análisis de suelo",messages:"Soporte de la parcela",production:"Producción y gastos"} as Row)[m.kind??""] || "Servicios de la parcela",
         report: "Registra lo que observas",
-        task: "Planifica una tarea",
         "task-guide": m.row?.title || "Detalle de la labor",
         activity: "Registra lo realizado",
         plan: "Prepara tu plan",
@@ -1915,33 +1851,6 @@ function modalTitle(m: ModalState) {
   );
 }
 
-function FieldAssistant({cropId,onDraft}:{cropId:string;onDraft:(draft:Row)=>void}) {
-  const {post}=useApi();
-  const [answer,setAnswer]=useState<Row|null>(null);
-  const [busy,setBusy]=useState(false);
-  const [error,setError]=useState('');
-  async function ask(event:FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if(busy)return;
-    const message=String(new FormData(event.currentTarget).get('message')??'').trim();
-    if(!message)return;
-    setBusy(true);setError('');setAnswer(null);
-    try {setAnswer(await post('/assistant',{message,crop_id:cropId}));}
-    catch(failure){setError((failure as Error).message);} finally{setBusy(false);}
-  }
-  return <>
-    <form className="form-stack" onSubmit={ask}>
-      <Textarea name="message" label="¿Qué quieres consultar?" hint="¿Qué me toca hacer hoy?" required />
-      <button className="button button-green" disabled={busy}>Consultar</button>
-    </form>
-    {error && <ErrorNotice message={error} />}
-    {answer && <section className="guidance-box">
-      <p>{answer.message}</p>
-      {answer.tasks?.map((task:Row)=><p key={task.id}>{date(task.due_at)} · {task.title}</p>)}
-      {answer.draft && <button className="button button-outline" type="button" onClick={()=>onDraft(answer.draft)}>Revisar la aplicación · {answer.draft.date}</button>}
-    </section>}
-  </>;
-}
 const observationTitles: Record<string,string> = {
   plot:"Estado de mi parcela", crop:"Estado de mi cultivo", incident:"Incidencia en mi parcela", visit:"Visita sin novedades",
 };
@@ -1950,8 +1859,8 @@ const incidentLabels = {
   frost:"Helada", strong_wind:"Viento fuerte", other:"Otro problema",
 };
 
-function FarmerReportForm({kind: initialKind, entryTitle, cameraPhoto, followup, busy, onClose, onSubmit}: {
-  kind?:string; entryTitle?:string; cameraPhoto?:File; followup:boolean; busy:boolean; onClose:()=>void; onSubmit:(event:FormEvent<HTMLFormElement>)=>void;
+function FarmerReportForm({kind: initialKind, entryTitle, fromGuide, cameraPhoto, followup, busy, onClose, onSubmit}: {
+  kind?:string; entryTitle?:string; fromGuide?:boolean; cameraPhoto?:File; followup:boolean; busy:boolean; onClose:()=>void; onSubmit:(event:FormEvent<HTMLFormElement>)=>void;
 }) {
   const [kind,setKind] = useState(initialKind || "crop");
   const [rain,setRain] = useState("");
@@ -1969,6 +1878,7 @@ function FarmerReportForm({kind: initialKind, entryTitle, cameraPhoto, followup,
       <input type="hidden" name="severity" value="unknown"/>
       <p>Guarda que hoy visitaste la parcela y no observaste cambios importantes.</p>
     </> : <Input key={kind} label="Título de la observación" name="title" value={entryTitle || observationTitles[kind]} required/>}
+    {fromGuide && <p>Registra las señales que observaste. El reporte quedará en el historial como observación de campo.</p>}
     <label className="field">Fecha y hora de observación (Perú)<input type="datetime-local" name="observed_at" defaultValue={limaDateTime()} step="1" required/></label>
     {followup && <Select name="location_match" label="¿Dónde lo observaste?" options={choices({same_plant:"En la misma planta",same_sector:"En el mismo sector",different:"En otro lugar"})} required={false}/>}
     {kind === "plot" && <>
@@ -1986,7 +1896,7 @@ function FarmerReportForm({kind: initialKind, entryTitle, cameraPhoto, followup,
       <Select name="leaf_color" label="Color de las hojas" options={choices({yellowish:"Amarillentas",light_green:"Verdes claras",dark_green:"Verdes oscuras"})} required={false}/>
       <Select name="apparent_health" label="Sanidad aparente" options={choices({poor:"Mala",fair:"Regular",good:"Buena"})} required={false}/>
     </>}
-    {kind === "incident" && <>
+    {kind === "incident" && !fromGuide && <>
       <label className="field">¿Qué ocurrió?<select name="incident_type" value={incident} onChange={e=>setIncident(e.target.value)}>
         {choices(incidentLabels).map(option=><option key={option.value} value={option.value}>{option.label}</option>)}
       </select></label>

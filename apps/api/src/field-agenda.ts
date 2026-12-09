@@ -27,6 +27,8 @@ class FieldRuleDraft {
   @IsOptional() @Matches(keys) requires_rule_key?:string;
   @IsOptional() @IsBoolean() review_only?:boolean;
   @IsOptional() @IsObject() observation_conditions?:Record<string,string>;
+  @IsOptional() @IsInt() @Min(1) @Max(366) observation_days?:number;
+  @IsOptional() @IsInt() @Min(1) @Max(366) observation_window_days?:number;
   @IsOptional() @IsArray() @ArrayMaxSize(20) @IsString({each:true}) @MaxLength(300,{each:true}) materials?:string[];
   @IsOptional() @IsArray() @ArrayMaxSize(20) @IsString({each:true}) @MaxLength(500,{each:true}) warnings?:string[];
   @IsOptional() @IsArray() @ArrayMaxSize(20) @Matches(/^[a-z][a-z0-9_]{0,59}$/,{each:true}) result_keys?:string[];
@@ -53,7 +55,8 @@ export class FieldAgendaController {
     }
     const evaluation=ownsActiveCrop
       ? unwrap<any>(await ctx.db.rpc('evaluate_field_agenda',{p_crop_id:id})) : {missing:[],review_count:0,routine_evaluated:false};
-    const tasks=unwrap<any[]>(await ctx.db.from('tasks').select('*,rule:field_rules(*)').eq('crop_id',id).eq('field_obsolete',false).order('due_at',{nullsFirst:false}).limit(500));
+    const tasks=unwrap<any[]>(await ctx.db.from('tasks').select('*,rule:field_rules(*)').eq('crop_id',id)
+      .not('field_rule_id','is',null).eq('field_obsolete',false).order('due_at',{nullsFirst:false}).limit(500));
     const today=limaDate();
     const result=tasks.map(task=>{
       if(!task.rule || !['pending','partial'].includes(task.status)) return task;
@@ -104,8 +107,13 @@ export class FieldAgendaController {
   @Post('field-rules') async draft(@Context() ctx:AuthRequest,@Body() body:FieldRuleDraft) {
     await this.principal(ctx);
     const conditions=Object.entries(body.observation_conditions??{});
-    if(conditions.length && (body.event!=='observation'||conditions.some(([field,value])=>!Object.hasOwn(observationOptions,field)||!observationOptions[field].includes(value))))
+    if(conditions.length && (body.event!=='observation'||conditions.some(([field,value])=>
+      field==='library_entry_id' ? typeof value!=='string' || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value) :
+        !Object.hasOwn(observationOptions,field)||!observationOptions[field].includes(value))))
       throw new BadRequestException('Elige condiciones válidas para la observación.');
+    if((body.observation_days??1)>(body.observation_window_days??1) ||
+      ((body.observation_days??1)>1 || (body.observation_window_days??1)>1) && !body.observation_conditions?.library_entry_id)
+      throw new BadRequestException('Selecciona una guía y un periodo suficiente para las observaciones.');
     return unwrap(await ctx.db.from('field_rules').insert(body).select('*').single());
   }
   @Post('field-rules/:id/approve') @HttpCode(200) async approve(@Context() ctx:AuthRequest,@Param('id',uuid)id:string) {

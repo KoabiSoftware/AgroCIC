@@ -17,6 +17,7 @@ export function CoffeeStaff() {
   const fieldRules = useResource<Row[]>(can("principal_agronomist") ? "/field-rules" : null, revision);
   const questionnaires = useResource<Row[]>(can("principal_agronomist") ? "/agronomic-rules/questionnaires" : null, revision);
   const soilMethods=useResource<Row[]>(can("principal_agronomist") ? "/soil-workspace/methods" : null,revision);
+  const observationGuides=useResource<Row[]>(can("principal_agronomist") && ruleEvent==="observation" ? "/admin/library" : null,revision);
   const guidePreview = useResource<Row>(previewRule && can("principal_agronomist") ? `/field-rules/${previewRule}/guide` : null, revision);
   const products = useResource<Row[]>(can("commercial_approval") ? "/commercial/review" : null, revision);
 
@@ -50,7 +51,8 @@ export function CoffeeStaff() {
         materials:String(fields.get('materials')||'').split('\n').map(line=>line.trim()).filter(Boolean),
         warnings:String(fields.get('warnings')||'').split('\n').map(line=>line.trim()).filter(Boolean),
         ...(fields.get('event')==='observation' ? {observation_conditions:Object.fromEntries(
-          ['soil_condition','rain','vigor','leaf_color','apparent_health','incident_type'].filter(name=>fields.get(name)).map(name=>[name,fields.get(name)])),} : {}),
+          ['soil_condition','rain','vigor','leaf_color','apparent_health','incident_type','library_entry_id'].filter(name=>fields.get(name)).map(name=>[name,fields.get(name)])),
+          observation_days:Number(fields.get('observation_days')||1),observation_window_days:Number(fields.get('observation_window_days')||1),} : {}),
         ...(fields.get('event')==='plan_calculated' ? {method_version_id:fields.get('method_version_id'),
           result_keys:String(fields.get('result_keys')||'').split(',').map(key=>key.trim()).filter(Boolean)} : {}),
       }))}>
@@ -63,6 +65,12 @@ export function CoffeeStaff() {
         </select></label>}
         <label>Señal para observación<select name="symptom"><option value="">Cualquiera</option><option value="spots">Manchas</option><option value="yellowing">Amarillamiento</option><option value="insects">Insectos</option><option value="low_vigor">Menor vigor</option><option value="other">Otra</option></select></label>
         {ruleEvent==='observation' && <fieldset><legend>Condiciones observadas</legend>
+          <label>Guía vinculada<select name="library_entry_id" defaultValue="">
+            <option value="">Cualquier observación</option>
+            {observationGuides.data?.filter(row=>row.published && row.reviewed_at && row.category!=="work").map(row=><option key={row.id} value={row.id}>{row.title}</option>)}
+          </select></label>
+          <label>Días distintos con observaciones<input name="observation_days" type="number" min="1" max="366" defaultValue="1" required/></label>
+          <label>Periodo en días<input name="observation_window_days" type="number" min="1" max="366" defaultValue="1" required/></label>
           {Object.entries({soil_condition:["Suelo",{dry:"Seco",moist:"Húmedo",waterlogged:"Encharcado"}],rain:["¿Llovió?",{yes:"Sí",no:"No"}],
             vigor:["Vigor",{low:"Bajo",medium:"Medio",high:"Alto"}],leaf_color:["Hojas",{yellowish:"Amarillentas",light_green:"Verdes claras",dark_green:"Verdes oscuras"}],
             apparent_health:["Sanidad aparente",{poor:"Mala",fair:"Regular",good:"Buena"}],incident_type:["Incidencia",{waterlogging:"Encharcamiento",standing_water:"Acumulación de agua",physical_damage:"Daños físicos",frost:"Helada",strong_wind:"Viento fuerte",other:"Otra"}]}).map(([name,[caption,choices]])=>

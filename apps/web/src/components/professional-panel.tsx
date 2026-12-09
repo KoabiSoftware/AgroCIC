@@ -30,12 +30,12 @@ import {
   Sprout,
 } from "lucide-react";
 import { Brand } from "./brand";
-import { CoffeeAdministration } from "./coffee-administration";
+import { CoffeeAdministration, GuideAdministration } from "./coffee-administration";
 import { SoilWorkspace } from "./soil-workspace";
 import { PlanAdministration } from "./plan-administration";
 import { RewardAdministration } from "./reward-admin";
 import { CoffeeStaff, FieldReviewQueue } from "./coffee-staff";
-import { AssignedParcels, FarmerLibrary, PlanCorrections } from "./parcel-services";
+import { AssignedParcels, PlanCorrections } from "./parcel-services";
 import { useAuth, useApi } from "./auth-provider";
 import Workspace, { fieldSections } from "./workspace";
 import { SetupNotice } from "./auth-form";
@@ -71,6 +71,7 @@ const entries = [
   { id: "dashboard", title: "Dashboard", icon: LayoutDashboard },
   { id: "soil", title: "Suelo y fertilización", icon: Leaf },
   { id: "coffee", title: "Configuración de AgroCIC", icon: ShieldCheck, admin: true },
+  { id: "guides", title: "Guías de campo", icon: FileText },
   { id: "account-plans", title: "Planes de cuenta", icon: Layers, admin: true },
   { id: "reports", title: "Revisar reportes", icon: ClipboardList },
   { id: "plans", title: "Planes de manejo", icon: Leaf },
@@ -521,6 +522,7 @@ function ProfessionalPanelSession({ initialModule="manage",initialSection,accoun
           {view === "dashboard" && <ProfessionalDashboard navigate={openManageSection} openField={agronomist ? undefined : openFieldSection} />}
           {view === "soil" && <SoilWorkspace />}
           {view === "coffee" && admin && <CoffeeAdministration />}
+          {view === "guides" && <GuideAdministration admin={admin} />}
           {view === "account-plans" && admin && <PlanAdministration />}
           {view === "resources" && admin && <CourseResources />}
           {view === "landing" && admin && <LandingAdmin />}
@@ -868,7 +870,6 @@ function ProfessionalPanelSession({ initialModule="manage",initialSection,accoun
               )}
             </>
           )}
-          {view === "plans" && agronomist && <FarmerLibrary />}
         </div>
       </main>
       )}

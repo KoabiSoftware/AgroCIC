@@ -543,7 +543,38 @@ class _HomeTabState extends State<HomeTab> {
             ],
           ),
         ),
-        const SectionTitle('Descubre y reporta'),
+        SectionTitle(
+          'Descubre y reporta',
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              IconButton(
+                tooltip: 'Buscar guías',
+                icon: const Icon(Icons.search),
+                onPressed:
+                    () => pushPage(
+                      context,
+                      const ParcelServicePage(
+                        ParcelService.library,
+                        openSearch: true,
+                      ),
+                    ),
+              ),
+              IconButton(
+                tooltip: 'Guías favoritas',
+                icon: const Icon(Icons.star_border),
+                onPressed:
+                    () => pushPage(
+                      context,
+                      const ParcelServicePage(
+                        ParcelService.library,
+                        favoritesOnly: true,
+                      ),
+                    ),
+              ),
+            ],
+          ),
+        ),
         for (final category in [
           (
             'pests',

@@ -498,7 +498,7 @@ export class CoffeeAdminController {
     return unwrap(result);
   }
 
-  @Get('library')
+  @Roles('admin','agronomist') @Get('library')
   async library(@Context() ctx: AuthRequest) {
     return unwrap(await ctx.db.from('library_entries').select('*').order('title'));
   }
@@ -509,21 +509,21 @@ export class CoffeeAdminController {
       .not('rated_at','is',null).order('rated_at',{ascending:false}).limit(100));
   }
 
-  @Post('library')
+  @Roles('admin','agronomist') @Post('library')
   async addEntry(@Context() ctx: AuthRequest, @Body() body: LibraryEntry) {
     return unwrap(await ctx.db.from('library_entries').insert({
       ...body,reviewed_at:body.published ? new Date().toISOString() : null,
     }).select('*').single());
   }
 
-  @Patch('library/:id')
+  @Roles('admin','agronomist') @Patch('library/:id')
   async editEntry(@Context() ctx: AuthRequest, @Param('id',uuid) id: string, @Body() body: LibraryEntry) {
     return unwrap(await ctx.db.from('library_entries').update({
       ...body,published:body.published ?? false,reviewed_at:body.published ? new Date().toISOString() : null,
     }).eq('id',id).select('*').single());
   }
 
-  @Post('library/:id/image')
+  @Roles('admin','agronomist') @Post('library/:id/image')
   @UseInterceptors(FileInterceptor('file',{limits:{fileSize:10*1024*1024,files:1,fields:0}}))
   async uploadLibraryImage(@Context() ctx: AuthRequest, @Param('id',uuid) id:string, @UploadedFile() file:Express.Multer.File, @Query('append') append?: string) {
     const entry = unwrap<{image_path:string|null;gallery_paths:string[]}>(await ctx.db.from('library_entries').select('image_path,gallery_paths').eq('id',id).single());

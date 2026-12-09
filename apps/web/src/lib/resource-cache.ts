@@ -17,6 +17,12 @@ export function cachedResource<T>(scope:SessionScope,key:string):T|undefined {
   return scope.isCurrent()&&entry&&Date.now()-entry.readAt<keepFor?entry.data as T:undefined;
 }
 
+export function invalidateResource(scope:SessionScope,key:string) {
+  const entries=scopes.get(scope);
+  const previous=entries?.get(key);
+  if(previous) entries?.set(key,{data:previous.data,readAt:Math.min(previous.readAt,Date.now()-freshFor)});
+}
+
 export function loadResource<T>(scope:SessionScope,client:Pick<ApiClient,"api">,key:string,path:string,force=false):Promise<T> {
   let entries=scopes.get(scope);
   if(!entries){entries=new Map();scopes.set(scope,entries);}

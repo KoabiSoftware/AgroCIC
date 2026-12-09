@@ -105,9 +105,17 @@ class _GuideGalleryState extends State<GuideGallery> {
 }
 
 class ParcelServicePage extends StatefulWidget {
-  const ParcelServicePage(this.service, {super.key, this.category});
+  const ParcelServicePage(
+    this.service, {
+    super.key,
+    this.category,
+    this.openSearch = false,
+    this.favoritesOnly = false,
+  });
   final ParcelService service;
   final String? category;
+  final bool openSearch;
+  final bool favoritesOnly;
 
   @override
   State<ParcelServicePage> createState() => _ParcelServicePageState();
@@ -123,7 +131,8 @@ class _ParcelServicePageState extends State<ParcelServicePage> {
   final search = TextEditingController();
   bool busy = false;
   bool showDownloaded = false;
-  bool showFavorites = false;
+  late bool showFavorites = widget.favoritesOnly;
+  late bool searchOpen = widget.openSearch;
   late String? libraryCategory = widget.category;
   final guideEngagement = <String, Json>{};
   final pendingGuides = <String>{};
@@ -489,19 +498,20 @@ class _ParcelServicePageState extends State<ParcelServicePage> {
     ];
   }
 
-  Future<void> saveGuide(Json entry, Json payload) async {
+  Future<Json?> saveGuide(Json entry, Json payload) async {
     final id = stringOf(entry['id']);
-    if (!activeSession || pendingGuides.contains(id)) return;
+    if (!activeSession || pendingGuides.contains(id)) return null;
     setState(() => pendingGuides.add(id));
     try {
       final saved = asJson(
         await app.api.patch('/library/$id/engagement', payload),
       );
-      if (!mounted || !activeSession) return;
+      if (!mounted || !activeSession) return null;
       setState(() => guideEngagement[id] = saved);
       if (payload.containsKey('helpful')) {
         showMessage(context, 'Gracias por tu opinión.');
       }
+      return saved;
     } catch (_) {
       if (mounted && activeSession) {
         showMessage(
@@ -509,12 +519,13 @@ class _ParcelServicePageState extends State<ParcelServicePage> {
           'No se pudo guardar. Vuelve a intentarlo cuando tengas conexión.',
         );
       }
+      return null;
     } finally {
       if (mounted && activeSession) setState(() => pendingGuides.remove(id));
     }
   }
 
-  Future<void> rateGuide(Json entry) async {
+  Future<Json?> rateGuide(Json entry) async {
     var reason = '';
     var comment = '';
     final feedback = await showDialog<String>(
@@ -584,8 +595,9 @@ class _ParcelServicePageState extends State<ParcelServicePage> {
           ),
     );
     if (feedback != null && mounted) {
-      await saveGuide(entry, {'helpful': false, 'feedback': feedback});
+      return saveGuide(entry, {'helpful': false, 'feedback': feedback});
     }
+    return null;
   }
 
   List<Widget> library(Json snapshot) {
@@ -598,7 +610,7 @@ class _ParcelServicePageState extends State<ParcelServicePage> {
         visible = {};
       }
     }
-    final filter = search.text.trim().toLowerCase();
+    final filter = _guideSearch(search.text.trim());
     final selected = app.crops.where((item) => item['id'] == crop).firstOrNull;
     final entries =
         asList(visible['response']).where((entry) {
@@ -613,9 +625,9 @@ class _ParcelServicePageState extends State<ParcelServicePage> {
                       ? ['pest', 'disease'].contains(category)
                       : category == libraryCategory)) &&
               (!showFavorites || engagement['favorite'] == true) &&
-              '${entry['title']} ${entry['symptoms']} ${entry['body']}'
-                  .toLowerCase()
-                  .contains(filter);
+              _guideSearch(
+                '${entry['title']} ${entry['classification']} ${entry['symptoms']} ${entry['body']}',
+              ).contains(filter);
         }).toList();
     final byStage = <String, List<Json>>{};
     final activeStage = selected?['stage'];
@@ -671,15 +683,17 @@ class _ParcelServicePageState extends State<ParcelServicePage> {
           ],
         ),
       smallGap,
-      TextField(
-        controller: search,
-        onChanged: (_) => setState(() {}),
-        decoration: const InputDecoration(
-          labelText: 'Buscar guías',
-          hintText: 'Ej. suelo, café o cosecha',
-          prefixIcon: Icon(Icons.search),
+      if (searchOpen)
+        TextField(
+          autofocus: widget.openSearch,
+          controller: search,
+          onChanged: (_) => setState(() {}),
+          decoration: const InputDecoration(
+            labelText: 'Buscar guías',
+            hintText: 'Ej. suelo, café o cosecha',
+            prefixIcon: Icon(Icons.search),
+          ),
         ),
-      ),
       if (entries.isEmpty) ...[
         gap,
         Text(
@@ -695,164 +709,32 @@ class _ParcelServicePageState extends State<ParcelServicePage> {
         for (final entry in byStage[stage]!) ...[
           Surface(
             padding: EdgeInsets.zero,
-            child: ExpansionTile(
-              key: ValueKey(entry['id']),
-              tilePadding: const EdgeInsets.symmetric(
-                horizontal: 12,
-                vertical: 6,
-              ),
-              childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
-              shape: const Border(),
-              collapsedShape: const Border(),
-              leading: Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color:
-                      ['pest', 'disease'].contains(entry['category'])
-                          ? context.agroColors.softOrange
-                          : context.agroColors.softGreen,
-                  borderRadius: BorderRadius.circular(11),
-                ),
-                child: Icon(
-                  switch (entry['category']) {
-                    'pest' || 'disease' => Icons.pest_control_outlined,
-                    'deficiency' => Icons.science_outlined,
-                    'work' => Icons.agriculture_outlined,
-                    _ => Icons.menu_book_outlined,
-                  },
-                  color:
-                      ['pest', 'disease'].contains(entry['category'])
-                          ? context.agroColors.orange
-                          : context.agroColors.accent,
-                ),
+            child: ListTile(
+              leading: Icon(
+                _guideIcon(entry),
+                color: context.agroColors.accent,
               ),
               title: Text(
                 stringOf(entry['title']),
                 style: Theme.of(context).textTheme.titleMedium,
               ),
-              subtitle: Text(
-                stringOf(entry['classification'], switch (entry['category']) {
-                  'pest' => 'Plaga',
-                  'disease' => 'Enfermedad',
-                  'deficiency' => 'Deficiencia',
-                  'work' => 'Labor',
-                  _ => 'Guía técnica',
-                }),
-              ),
-              expandedCrossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                GuideGallery(entry: entry),
-                if (stringOf(entry['symptoms']).isNotEmpty) ...[
-                  smallGap,
-                  Text(
-                    'Síntomas',
-                    style: Theme.of(context).textTheme.titleSmall,
+              subtitle: Text(_guideClassification(entry)),
+              trailing: const Icon(Icons.chevron_right),
+              onTap:
+                  () => pushPage(
+                    context,
+                    _GuideDetailsPage(
+                      key: ValueKey(entry['id']),
+                      entry: entry,
+                      engagement:
+                          guideEngagement[entry['id']] ??
+                          asJson(entry['engagement']),
+                      canReport: selected != null,
+                      cropId: crop,
+                      onSave: (data) => saveGuide(entry, data),
+                      onRate: () => rateGuide(entry),
+                    ),
                   ),
-                  Text(stringOf(entry['symptoms'])),
-                ],
-                smallGap,
-                Text(stringOf(entry['body'])),
-                smallGap,
-                Text('Fuente: ${entry['source']}'),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 4,
-                  children: [
-                    TextButton(
-                      onPressed:
-                          pendingGuides.contains(entry['id'])
-                              ? null
-                              : () => saveGuide(entry, {
-                                'favorite':
-                                    (guideEngagement[entry['id']] ??
-                                        asJson(
-                                          entry['engagement'],
-                                        ))['favorite'] !=
-                                    true,
-                              }),
-                      child: Text(
-                        (guideEngagement[entry['id']] ??
-                                    asJson(entry['engagement']))['favorite'] ==
-                                true
-                            ? 'Quitar de favoritas'
-                            : 'Guardar en favoritas',
-                      ),
-                    ),
-                    TextButton(
-                      onPressed:
-                          () => SharePlus.instance.share(
-                            ShareParams(
-                              text:
-                                  '${entry['title']}\n${entry['symptoms'].toString().isEmpty ? entry['body'] : entry['symptoms']}\n${entry['source']}',
-                            ),
-                          ),
-                      child: const Text('Compartir'),
-                    ),
-                    if (selected != null && entry['category'] != 'work')
-                      TextButton(
-                        onPressed:
-                            () => pushPage(
-                              context,
-                              ReportFormPage(
-                                kind:
-                                    entry['category'] == 'deficiency'
-                                        ? 'crop'
-                                        : 'incident',
-                                initialTitle:
-                                    stringOf(
-                                      entry['title'],
-                                    ).characters.take(160).toString(),
-                                libraryEntryId: stringOf(entry['id']),
-                              ),
-                            ),
-                        child: const Text('Ocurre en mi parcela'),
-                      ),
-                    if (selected != null && entry['category'] != 'deficiency')
-                      TextButton(
-                        onPressed:
-                            () => pushPage(
-                              context,
-                              ActivityFormPage(
-                                draft: {
-                                  'crop_id': crop,
-                                  'title':
-                                      stringOf(
-                                        entry['title'],
-                                      ).characters.take(160).toString(),
-                                  'library_entry_id': entry['id'],
-                                  'category': 'maintenance',
-                                },
-                              ),
-                            ),
-                        child: Text(
-                          entry['category'] == 'work'
-                              ? 'Registrar labor realizada'
-                              : 'Registrar control realizado',
-                        ),
-                      ),
-                  ],
-                ),
-                const Text('¿Te ayudó esta ficha?'),
-                Wrap(
-                  children: [
-                    TextButton(
-                      onPressed:
-                          pendingGuides.contains(entry['id'])
-                              ? null
-                              : () => saveGuide(entry, {'helpful': true}),
-                      child: const Text('Sí'),
-                    ),
-                    TextButton(
-                      onPressed:
-                          pendingGuides.contains(entry['id'])
-                              ? null
-                              : () => rateGuide(entry),
-                      child: const Text('No'),
-                    ),
-                  ],
-                ),
-              ],
             ),
           ),
           smallGap,
@@ -865,8 +747,26 @@ class _ParcelServicePageState extends State<ParcelServicePage> {
   Widget build(BuildContext context) => AgroPage(
     title:
         service == ParcelService.library
-            ? _guideCategories[widget.category] ?? 'Descubre y reporta'
+            ? widget.favoritesOnly
+                ? 'Guías favoritas'
+                : widget.openSearch
+                ? 'Buscar guías'
+                : _guideCategories[widget.category] ?? 'Descubre y reporta'
             : service.title,
+    actions:
+        service == ParcelService.library
+            ? [
+              IconButton(
+                tooltip: searchOpen ? 'Cerrar búsqueda' : 'Buscar guías',
+                icon: Icon(searchOpen ? Icons.close : Icons.search),
+                onPressed:
+                    () => setState(() {
+                      searchOpen = !searchOpen;
+                      if (!searchOpen) search.clear();
+                    }),
+              ),
+            ]
+            : null,
     child: FutureBuilder<Json>(
       future: data,
       builder: (context, state) {
@@ -920,6 +820,184 @@ class _ParcelServicePageState extends State<ParcelServicePage> {
       },
     ),
   );
+}
+
+String _guideSearch(String value) {
+  const accents = {'á': 'a', 'é': 'e', 'í': 'i', 'ó': 'o', 'ú': 'u', 'ü': 'u'};
+  return value.toLowerCase().replaceAllMapped(
+    RegExp('[áéíóúü]'),
+    (match) => accents[match[0]]!,
+  );
+}
+
+String _guideClassification(Json entry) =>
+    stringOf(entry['classification']).trim().isNotEmpty
+        ? stringOf(entry['classification'])
+        : switch (entry['category']) {
+          'pest' => 'Plaga',
+          'disease' => 'Enfermedad',
+          'deficiency' => 'Deficiencia',
+          'work' => 'Labor del cultivo',
+          _ => 'Guía técnica',
+        };
+
+IconData _guideIcon(Json entry) => switch (entry['category']) {
+  'pest' || 'disease' => Icons.pest_control_outlined,
+  'deficiency' => Icons.science_outlined,
+  'work' => Icons.agriculture_outlined,
+  _ => Icons.menu_book_outlined,
+};
+
+class _GuideDetailsPage extends StatefulWidget {
+  const _GuideDetailsPage({
+    super.key,
+    required this.entry,
+    required this.engagement,
+    required this.canReport,
+    required this.cropId,
+    required this.onSave,
+    required this.onRate,
+  });
+  final Json entry;
+  final Json engagement;
+  final bool canReport;
+  final String? cropId;
+  final Future<Json?> Function(Json) onSave;
+  final Future<Json?> Function() onRate;
+
+  @override
+  State<_GuideDetailsPage> createState() => _GuideDetailsPageState();
+}
+
+class _GuideDetailsPageState extends State<_GuideDetailsPage> {
+  late Json engagement = widget.engagement;
+  bool busy = false;
+
+  Future<void> save(Future<Json?> Function() operation) async {
+    if (busy) return;
+    setState(() => busy = true);
+    try {
+      final updated = await operation();
+      if (mounted && updated != null) setState(() => engagement = updated);
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final entry = widget.entry;
+    final title = stringOf(entry['title']).characters.take(160).toString();
+    final category = entry['category'];
+    final favorite = engagement['favorite'] == true;
+    final symptoms = stringOf(entry['symptoms'])
+        .split('\n')
+        .map((line) => line.trim().replaceFirst(RegExp(r'^[-•]\s*'), ''))
+        .where((line) => line.isNotEmpty);
+    return AgroPage(
+      title: title,
+      actions: [
+        IconButton(
+          tooltip: favorite ? 'Quitar de favoritas' : 'Guardar en favoritas',
+          icon: Icon(favorite ? Icons.star : Icons.star_border),
+          onPressed:
+              busy
+                  ? null
+                  : () => save(() => widget.onSave({'favorite': !favorite})),
+        ),
+        IconButton(
+          tooltip: 'Compartir guía',
+          icon: const Icon(Icons.share_outlined),
+          onPressed:
+              () => SharePlus.instance.share(
+                ShareParams(
+                  text:
+                      '$title\n${stringOf(entry['symptoms'], stringOf(entry['body']))}\n${entry['source']}',
+                ),
+              ),
+        ),
+      ],
+      child: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          Text(
+            _guideClassification(entry),
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          smallGap,
+          GuideGallery(entry: entry),
+          if (symptoms.isNotEmpty) ...[
+            gap,
+            const SectionTitle('Síntomas'),
+            for (final symptom in symptoms)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text('• $symptom'),
+              ),
+          ],
+          gap,
+          Text(stringOf(entry['body'])),
+          if (stringOf(entry['source']).isNotEmpty) ...[
+            smallGap,
+            Text('Fuente técnica · ${entry['source']}'),
+          ],
+          gap,
+          if (widget.canReport && category != 'work') ...[
+            PrimaryButton(
+              'Ocurre en mi parcela',
+              onPressed:
+                  () => pushPage(
+                    context,
+                    ReportFormPage(
+                      kind: category == 'deficiency' ? 'crop' : 'incident',
+                      initialTitle: title,
+                      libraryEntryId: stringOf(entry['id']),
+                    ),
+                  ),
+            ),
+            smallGap,
+          ],
+          if (widget.canReport && category != 'deficiency')
+            OutlinedButton(
+              onPressed:
+                  () => pushPage(
+                    context,
+                    ActivityFormPage(
+                      draft: {
+                        'crop_id': widget.cropId,
+                        'title': title,
+                        'library_entry_id': entry['id'],
+                        'category': 'maintenance',
+                      },
+                    ),
+                  ),
+              child: Text(
+                category == 'work'
+                    ? 'Registrar labor realizada'
+                    : 'Registrar control realizado',
+              ),
+            ),
+          gap,
+          const Text('¿Te ayudó esta ficha?'),
+          Wrap(
+            children: [
+              TextButton(
+                onPressed:
+                    busy
+                        ? null
+                        : () => save(() => widget.onSave({'helpful': true})),
+                child: const Text('Sí'),
+              ),
+              TextButton(
+                onPressed: busy ? null : () => save(widget.onRate),
+                child: const Text('No'),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class ModalityPage extends StatelessWidget {
