@@ -144,6 +144,7 @@ class WorkTab extends StatelessWidget {
           (planData, reloadPlans) => RealtimeBody(
             table: 'soil_workspace_revision',
             accountScoped: true,
+            onPullToRefresh: reloadPlans,
             revision: state.recordsRevision + refreshRevision,
             initialData: savedAgenda ?? const <String, dynamic>{},
             load: () async {

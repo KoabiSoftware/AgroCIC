@@ -566,6 +566,7 @@ class RemoteBody extends StatefulWidget {
     this.initialData,
     this.loadingView,
     this.pullToRefresh = true,
+    this.onPullToRefresh,
   });
   final Future<dynamic> Function() load;
   final Widget Function(dynamic data, VoidCallback reload) builder;
@@ -574,6 +575,7 @@ class RemoteBody extends StatefulWidget {
   final Object? initialData;
   final Widget? loadingView;
   final bool pullToRefresh;
+  final VoidCallback? onPullToRefresh;
   @override
   State<RemoteBody> createState() => _RemoteBodyState();
 }
@@ -626,7 +628,13 @@ class _RemoteBodyState extends State<RemoteBody> {
         reload();
       });
       return widget.pullToRefresh
-          ? RefreshIndicator(onRefresh: reload, child: content)
+          ? RefreshIndicator(
+            onRefresh: () {
+              widget.onPullToRefresh?.call();
+              return reload();
+            },
+            child: content,
+          )
           : content;
     },
   );
