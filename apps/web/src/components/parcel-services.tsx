@@ -3,7 +3,7 @@
 import "./coffee-services.css";
 import { FormEvent, useRef, useState } from "react";
 import { useApi, useAuth } from "./auth-provider";
-import { Loading, useResource } from "./workspace-ui";
+import { Loading, useResource, useTransientNotice } from "./workspace-ui";
 import { useSoilRevision } from "./soil-live";
 import { SoilIssues } from "./soil-issues";
 import { label, type Crop } from "@/lib/types";
@@ -276,7 +276,7 @@ export function PlanCorrections({ cropId, planId, onChange }: { cropId: string; 
   const [revision, setRevision] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useTransientNotice();
   const path = `/crops/${cropId}`;
   const versions = useResource<Row[]>(`${path}/plan-versions`);
   const corrections = useResource<Row[]>(`${path}/activity-corrections`, revision);

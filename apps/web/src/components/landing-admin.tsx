@@ -6,7 +6,7 @@ import { uploadSignedFile } from "@/lib/signed-upload";
 import { API_URL } from "@/lib/api";
 import { useApi, useAuth } from "./auth-provider";
 import { defaultMaintenanceMessage, landingImage, landingImages, useLandingStatus, type ImageSlot, type LandingSettings } from "./platform-status";
-import { ErrorNotice, Loading, Modal, useResource } from "./workspace-ui";
+import { ErrorNotice, Loading, Modal, useResource, useTransientNotice } from "./workspace-ui";
 
 type Release={id:string;version_code:number;version_name:string;byte_size:number;pushed_at:string|null};
 type ApkTicket={release:Release}|{id:string;signedUrl:string};
@@ -30,7 +30,7 @@ export function LandingAdmin() {
   const settings=publicSettings??platform.data?.settings;
   const [busy,setBusy]=useState<string|null>(null);
   const [error,setError]=useState("");
-  const [notice,setNotice]=useState("");
+  const [notice,setNotice]=useTransientNotice();
   const [feedbackAction,setFeedbackAction]=useState("");
   const [editing,setEditing]=useState<ImageSlot|null>(null);
   const [uploadedRelease,setUploadedRelease]=useState<Release>();

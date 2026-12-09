@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { LocateFixed, MapPin } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
+import { ChevronDown, LocateFixed, MapPin } from "lucide-react";
 import type { CircleMarker, Map as LeafletMap } from "leaflet";
 import type { Crop } from "@/lib/types";
 import { useApi } from "./auth-provider";
@@ -21,6 +21,7 @@ export function ParcelLocation({crop,showMap=false}:{crop?:Partial<Crop>;showMap
   const [locating,setLocating]=useState(false);
   const [looking,setLooking]=useState(false);
   const [mapOpen,setMapOpen]=useState(showMap);
+  const mapPanelId=useId();
   const [note,setNote]=useState("");
   const active=useRef(false);
   const fixRequest=useRef(0);
@@ -74,27 +75,31 @@ export function ParcelLocation({crop,showMap=false}:{crop?:Partial<Crop>;showMap
 
   return <fieldset className="parcel-location">
     <legend>Ubicación de la parcela</legend>
-    <div className="account-actions">
-      <button type="button" className="button button-outline" disabled={locating} onClick={locate}><LocateFixed size={17}/>{locating?"Buscando ubicación…":"Usar mi ubicación"}</button>
-      <button type="button" className="button button-outline" aria-expanded={mapOpen} onClick={()=>setMapOpen(value=>!value)}><MapPin size={17}/>{mapOpen?"Ocultar mapa":"Elegir en el mapa"}</button>
-    </div>
-    {mapOpen&&<>
-      <p className="notice-small">Pulsa el mapa para ajustar el punto de la parcela.</p>
-      <ParcelPointMap point={position} onPick={updatePoint}/>
-    </>}
-    {accuracy!==undefined&&<p role="status" className="notice-small">Precisión estimada: ±{accuracy} m.</p>}
-    {note&&<p role="status" className="notice-small">{note}</p>}
-    <label className="field">Localidad o referencia<input name="location_label" maxLength={180} value={locality} onChange={event=>setLocality(event.target.value)} placeholder="Distrito, caserío o referencia" /></label>
-    {looking&&<p role="status" className="notice-small">Identificando la localidad…</p>}
-    {suggestion&&suggestion!==locality&&<button type="button" className="button button-outline" onClick={()=>setLocality(suggestion)}>Usar {suggestion}</button>}
-    <details>
-      <summary>Coordenadas y ajuste manual</summary>
-      <div className="field-inline">
-        <label className="field">Latitud<input name="latitude" type="number" min={-90} max={90} step="any" value={latitude} onChange={event=>editCoordinate(setLatitude,event.target.value)} /></label>
-        <label className="field">Longitud<input name="longitude" type="number" min={-180} max={180} step="any" value={longitude} onChange={event=>editCoordinate(setLongitude,event.target.value)} /></label>
+    <label className="field">Localidad<input name="location_label" maxLength={180} value={locality} onChange={event=>setLocality(event.target.value)} placeholder="Distrito o caserío" /></label>
+    <button type="button" className="parcel-location-toggle" aria-expanded={mapOpen} aria-controls={mapPanelId} onClick={()=>setMapOpen(value=>!value)}>
+      <MapPin size={17} aria-hidden="true"/> {position?"Ver o ajustar en el mapa":"Marcar en el mapa"} <ChevronDown size={17} aria-hidden="true"/>
+    </button>
+    <div id={mapPanelId} className="parcel-location-panel" hidden={!mapOpen}>
+      <div className="parcel-location-toolbar">
+        <p className="notice-small">Toca el mapa para marcar tu parcela.</p>
+        <button type="button" className="button button-outline" disabled={locating} onClick={locate}>
+          <LocateFixed size={17} aria-hidden="true"/>{locating?"Buscando…":"Usar mi ubicación"}
+        </button>
       </div>
-      <button type="button" className="button button-outline" disabled={!position||looking} onClick={()=>{if(position)updatePoint(position);}}>Identificar localidad</button>
-    </details>
+      {mapOpen&&<ParcelPointMap point={position} onPick={updatePoint}/>}
+      {accuracy!==undefined&&<p role="status" className="notice-small">Precisión estimada de ±{accuracy} m.</p>}
+      {note&&<p role="status" className="notice-small">{note}</p>}
+      {looking&&<p role="status" className="notice-small">Identificando la localidad…</p>}
+      {suggestion&&suggestion!==locality&&<button type="button" className="button button-outline" onClick={()=>setLocality(suggestion)}>Usar {suggestion}</button>}
+      <details onInvalidCapture={event=>{event.currentTarget.open=true;setMapOpen(true);}}>
+        <summary>Ingresar coordenadas</summary>
+        <div className="field-inline">
+          <label className="field">Latitud<input name="latitude" type="number" min={-90} max={90} step="any" value={latitude} onChange={event=>editCoordinate(setLatitude,event.target.value)} /></label>
+          <label className="field">Longitud<input name="longitude" type="number" min={-180} max={180} step="any" value={longitude} onChange={event=>editCoordinate(setLongitude,event.target.value)} /></label>
+        </div>
+        <button type="button" className="button button-outline" disabled={!position||looking} onClick={()=>{if(position)updatePoint(position);}}>Identificar localidad</button>
+      </details>
+    </div>
   </fieldset>;
 }
 

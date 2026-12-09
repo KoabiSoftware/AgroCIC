@@ -531,7 +531,6 @@ class _HomeTabState extends State<HomeTab> {
             .take(2)
             .toList();
     final lastReport = asList(state.summary['reports']).firstOrNull;
-    final photo = crop['photo_path'];
     final primary = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -670,12 +669,18 @@ class _HomeTabState extends State<HomeTab> {
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
             children: [
               if (expanded) ...[
-                SectionTitle(
-                  'Mis parcelas',
-                  trailing: IconButton(
-                    tooltip: 'Contraer parcelas',
-                    onPressed: () => setState(() => expanded = false),
-                    icon: const Icon(Icons.keyboard_arrow_up),
+                Surface(
+                  onTap: () => setState(() => expanded = false),
+                  child: const Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Mis parcelas',
+                          style: TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                      Icon(Icons.keyboard_arrow_up),
+                    ],
                   ),
                 ),
                 cropStrip(state),
@@ -697,18 +702,6 @@ class _HomeTabState extends State<HomeTab> {
                 ),
               ],
               gap,
-              if (photo is String)
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(16),
-                  child: SignedPhoto(photo, key: ValueKey(photo), height: 160),
-                ),
-              if (photo == null)
-                ActionRow(
-                  icon: Icons.add_a_photo_outlined,
-                  title: 'Añade una foto de tu parcela',
-                  subtitle: stringOf(crop['name']),
-                  onTap: () => pushPage(context, const CropDetailsPage()),
-                ),
               if (total > 0) ...[
                 gap,
                 Surface(
@@ -830,12 +823,7 @@ class _HomeTabState extends State<HomeTab> {
                         ),
                       ),
                       child: ClipOval(
-                        child: Image.asset(
-                          'assets/images/${cropImage(item)}',
-                          width: 62,
-                          height: 62,
-                          fit: BoxFit.cover,
-                        ),
+                        child: CropTypeImage(crop: item, height: 62, width: 62),
                       ),
                     ),
                     smallGap,

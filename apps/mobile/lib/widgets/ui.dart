@@ -672,8 +672,40 @@ Future<void> pushPage(BuildContext context, Widget page) async {
   ).push(MaterialPageRoute<void>(builder: (_) => page));
 }
 
+class CropTypeImage extends StatelessWidget {
+  const CropTypeImage({
+    super.key,
+    required this.crop,
+    required this.height,
+    this.width = double.infinity,
+  });
+
+  final Json crop;
+  final double height;
+  final double width;
+
+  @override
+  Widget build(BuildContext context) => Image.asset(
+    'assets/images/${cropImage(crop)}',
+    height: height,
+    width: width,
+    fit: BoxFit.cover,
+    errorBuilder:
+        (_, _, _) => Image.asset(
+          'assets/images/field-aerial.webp',
+          height: height,
+          width: width,
+          fit: BoxFit.cover,
+        ),
+  );
+}
+
 void showMessage(BuildContext context, String message) {
-  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  ScaffoldMessenger.of(context)
+    ..removeCurrentSnackBar()
+    ..showSnackBar(
+      SnackBar(content: Text(message), duration: const Duration(seconds: 3)),
+    );
 }
 
 Future<bool> confirmAction(

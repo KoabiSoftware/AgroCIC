@@ -19,7 +19,6 @@ export class CreateCropDto {
  @ApiPropertyOptional() @IsOptional() @IsIn(['unknown','nursery','growing','productive','harvest']) stage?: string;
  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(120) variety?: string;
  @ApiPropertyOptional() @IsOptional() @IsDateString() planted_at?: string;
- @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(300) photo_path?: string;
 }
 export class UpdateCropDto extends PartialType(OmitType(CreateCropDto,['crop_type_id'] as const)) {}
 export class ReportDto {

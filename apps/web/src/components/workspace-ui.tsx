@@ -6,6 +6,18 @@ import { useAuth } from "./auth-provider";
 import { label } from "@/lib/types";
 import { cachedResource, loadResource, resourceKey } from "@/lib/resource-cache";
 
+export function useTransientNotice() {
+  const [message, setMessage] = useState("");
+  const timeout = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(timeout.current), []);
+  const show = useCallback((value: string) => {
+    window.clearTimeout(timeout.current);
+    setMessage(value);
+    if (value) timeout.current = window.setTimeout(() => setMessage(""), 3000);
+  }, []);
+  return [message, show] as const;
+}
+
 export function useResourceWarmup() {
   const {scope,client,profile}=useAuth();
   const role=profile?.role;
@@ -310,13 +322,16 @@ export function FormActions({
   busy,
   onClose,
   label = "Guardar",
+  secondary,
 }: {
   busy: boolean;
   onClose: () => void;
   label?: string;
+  secondary?: ReactNode;
 }) {
   return (
     <div className="modal-actions">
+      {secondary}
       <button
         type="button"
         className="button button-outline"

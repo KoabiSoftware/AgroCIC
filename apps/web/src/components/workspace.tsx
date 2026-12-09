@@ -54,6 +54,7 @@ import { Crop, CropType, Row, cropImage, date, label } from "@/lib/types";
 import {
   useResource,
   useResourceWarmup,
+  useTransientNotice,
   ErrorNotice,
   Loading,
   Empty,
@@ -99,11 +100,11 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
   const cameraInput = useRef<HTMLInputElement>(null);
   const parcelChoicesId=useId();
   const [showParcelChoices,setShowParcelChoices]=useState(true);
+  const [notice, setNotice] = useTransientNotice();
   const [localView, setLocalView] = useState(initialSection === "profile" || initialSection === "notifications" || fieldSections.some(item=>item.id===initialSection)?initialSection!:"home"),
     [revision, setRevision] = useState(0),
     [selectedId, setSelectedId] = useState(""),
     [modal, setModal] = useState<ModalState | null>(null),
-    [notice, setNotice] = useState(""),
     [failure, setFailure] = useState(""),
     [parcelLimit, setParcelLimit] = useState<ParcelLimitCode | null>(null),
     [busy, setBusy] = useState(false),
@@ -329,13 +330,6 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
     auth.profile?.full_name ||
     auth.session.user.user_metadata.full_name ||
     "Mi cuenta";
-  async function saveCropPhoto(crop: Crop, file?: File) {
-    if (!file || busy) return;
-    await action(async () => {
-      const photo = await upload(file, crop.id);
-      await patch(`/crops/${crop.id}`, {photo_path: photo.path});
-    }, "Foto de la parcela actualizada.", false);
-  }
   async function submitCrop(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const d = new FormData(e.currentTarget);
@@ -556,15 +550,6 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
     if(section==="history")warm([`${path}/activities`]);
     if(section==="tasks")warm([`${path}/plans`]);
   }
-  const cropPhotoControl=selected && (
-    <label className="button button-outline field-photo-upload">
-      <Camera size={17} aria-hidden="true"/>{selected.photo_path ? "Cambiar foto" : "Añadir foto"}
-      <input type="file" accept="image/jpeg,image/png,image/webp,image/heic" disabled={busy} onChange={event=>{
-        void saveCropPhoto(selected,event.currentTarget.files?.[0]);
-        event.currentTarget.value="";
-      }}/>
-    </label>
-  );
   const content = (
     <>
       {useFarmerBar && <nav className="farmer-navigation" aria-label="Módulos del agricultor">
@@ -703,7 +688,6 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
                         </button>)}
                         <button type="button" onClick={()=>open("crop")}><span className="farmer-add-parcel"><Plus size={23} /></span><span>Agregar</span></button>
                       </div>
-                      {cropPhotoControl}
                     </div>
                   </section>}
                   {summary.error && (
@@ -716,7 +700,6 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
                       <h2>{selected.name}</h2>
                       <p><MapPin size={16} aria-hidden="true"/> {selected.location_label || "Ubicación por completar"}</p>
                     </div>
-                    {cropPhotoControl}
                   </article>}
                   {information?.total > 0 && <section className="card field-ficha-progress" aria-label="Datos de la parcela">
                     <div><strong>Datos de tu parcela</strong><span>{information.completed} de {information.total} completos</span></div>
@@ -1503,24 +1486,13 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
         >
           {failure && <ErrorNotice message={failure} />}
           {modal.type === "crop" && (
-            <form className="form-stack" onSubmit={submitCrop}>
-              {types.error && <ErrorNotice message={types.error} />}
+            <form className="form-stack crop-form" onSubmit={submitCrop}>
+              {!modal.row && types.error && <ErrorNotice message={types.error} />}
               {modal.row ? (
-                <div className="field">
-                  Tipo de cultivo
-                  <span
-                    className="badge badge-green"
-                    style={{ alignSelf: "flex-start" }}
-                  >
-                    {modal.row.crop_type?.name ||
-                      types.data?.find((t) => t.id === modal.row?.crop_type_id)
-                        ?.name ||
-                      "Cultivo"}
-                  </span>
-                  <small>
-                    La especie se conserva para mantener la coherencia del
-                    historial.
-                  </small>
+                <div className="crop-form-species">
+                  <CropCover crop={modal.row as Crop}/>
+                  <div><small>Tipo de cultivo</small><strong>{modal.row.crop_type?.name ||
+                    types.data?.find((type) => type.id === modal.row?.crop_type_id)?.name || "Cultivo"}</strong></div>
                 </div>
               ) : (
                 <Select
@@ -1539,7 +1511,6 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
                 placeholder="Ej. El Mirador"
                 required
               />
-              <ParcelLocation key={modal.row?.id??"new"} crop={modal.row} showMap={modal.kind==="location"} />
               <div className="field-inline">
                 <Input
                   label="Superficie (hectáreas)"
@@ -1562,31 +1533,21 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
                   value={modal.row?.stage}
                 />
               </div>
-              <Input
-                label="Variedad (opcional)"
-                name="variety"
-                value={modal.row?.variety}
-              />
-              <Input
-                label="Fecha de establecimiento (opcional)"
-                name="planted_at"
-                type="date"
-                value={modal.row?.planted_at?.slice(0, 10)}
-              />
-              {modal.row && (
-                <button
-                  type="button"
-                  className="button button-danger"
-                  onClick={() => open("archive", modal.row)}
-                >
-                  <Archive size={15} />
-                  Archivar este cultivo
-                </button>
-              )}
+              <ParcelLocation key={modal.row?.id??"new"} crop={modal.row} showMap={modal.kind==="location"} />
+              <details className="crop-form-extra">
+                <summary>Datos opcionales</summary>
+                <div className="field-inline">
+                  <Input label="Variedad" name="variety" value={modal.row?.variety} />
+                  <Input label="Fecha de establecimiento" name="planted_at" type="date" value={modal.row?.planted_at?.slice(0, 10)} />
+                </div>
+              </details>
               <FormActions
-                busy={busy || types.loading}
+                busy={busy || (!modal.row && types.loading)}
                 onClose={closeModal}
-                label={modal.row ? "Guardar cambios" : "Crear cultivo"}
+                label={modal.row ? "Guardar cambios" : "Crear parcela"}
+                secondary={modal.row && <button type="button" className="crop-archive" disabled={busy} onClick={() => open("archive", modal.row)}>
+                  <Archive size={16} aria-hidden="true"/> Archivar parcela
+                </button>}
               />
             </form>
           )}
@@ -1934,7 +1895,7 @@ function modalTitle(m: ModalState) {
   return (
     (
       {
-        crop: m.row ? "Datos del cultivo" : "Agrega un cultivo",
+        crop: m.row ? "Editar parcela" : "Agregar parcela",
         "field-assistant": "Consulta de campo",
         "parcel-service": ({calculations:"Plan de abonamiento",soil:"Análisis de suelo",messages:"Soporte de la parcela",production:"Producción y gastos"} as Row)[m.kind??""] || "Servicios de la parcela",
         report: "Registra lo que observas",
@@ -2335,12 +2296,10 @@ function ReportDetail({
   );
 }
 function CropCover({crop}: {crop:Crop}) {
-  const reference=crop.photo_path;
-  const signed=useResource<Row>(reference ? `/uploads/url?path=${encodeURIComponent(reference)}` : null,0,false);
-  const [failed,setFailed]=useState<string>();
-  const address=signed.data?.signed_url;
-  return <img className="field-parcel-image" src={address && address!==failed ? address : cropImage(crop)} alt=""
-    onError={()=>{if(address) setFailed(address);}}/>;
+  const image=cropImage(crop);
+  const [failed,setFailed]=useState("");
+  return <img className="field-parcel-image" src={image===failed ? "/images/hero-farm.webp" : image} alt=""
+    onError={()=>setFailed(image)}/>;
 }
 
 function SignedPhoto({ path }: { path: string }) {

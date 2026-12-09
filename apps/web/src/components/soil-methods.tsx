@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { useApi, useAuth } from "./auth-provider";
-import { useResource } from "./workspace-ui";
+import { useResource, useTransientNotice } from "./workspace-ui";
 import { numeric, soilBase, valueOf } from "./soil-workspace";
 import type { Row } from "@/lib/types";
 
@@ -64,7 +64,7 @@ export function SoilMethods({revision,refresh}:{revision:number;refresh:()=>void
   const [workbook,setWorkbook]=useState<File>();
   const [workbookReview,setWorkbookReview]=useState<Row>();
   const [error,setError]=useState("");
-  const [notice,setNotice]=useState("");
+  const [notice,setNotice]=useTransientNotice();
   const [busy,setBusy]=useState(false);
   const [editor,setEditor]=useState(false);
   const [formKey,setFormKey]=useState(0);

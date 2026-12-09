@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 
 import '../core/api.dart';
@@ -42,18 +41,7 @@ class CropListPage extends StatelessWidget {
                   children: [
                     ClipRRect(
                       borderRadius: BorderRadius.circular(15),
-                      child:
-                          crop['photo_path'] is String
-                              ? SignedPhoto(
-                                crop['photo_path'] as String,
-                                height: 130,
-                              )
-                              : Image.asset(
-                                'assets/images/${cropImage(crop)}',
-                                height: 130,
-                                width: double.infinity,
-                                fit: BoxFit.cover,
-                              ),
+                      child: CropTypeImage(crop: crop, height: 130),
                     ),
                     smallGap,
                     SizedBox(
@@ -602,15 +590,7 @@ class CropOverviewPage extends StatelessWidget {
         children: [
           ClipRRect(
             borderRadius: BorderRadius.circular(16),
-            child:
-                crop['photo_path'] is String
-                    ? SignedPhoto(crop['photo_path'] as String, height: 160)
-                    : Image.asset(
-                      'assets/images/${cropImage(crop)}',
-                      height: 160,
-                      width: double.infinity,
-                      fit: BoxFit.cover,
-                    ),
+            child: CropTypeImage(crop: crop, height: 160),
           ),
           gap,
           Text(
@@ -743,42 +723,10 @@ class _CropDetailsPageState extends State<CropDetailsPage> {
     }
   }
 
-  Future<void> photo() async {
-    try {
-      final file = await ImagePicker().pickImage(
-        source: ImageSource.gallery,
-        maxWidth: 1800,
-        imageQuality: 85,
-      );
-      if (file == null || !mounted) return;
-      setState(() => busy = true);
-      final state = context.read<AppState>();
-      final upload = await state.api.upload(
-        await file.readAsBytes(),
-        file.name,
-        cropId: cropId,
-      );
-      await state.api.patch('/crops/$cropId', {'photo_path': upload['path']});
-      await state.refresh();
-      if (mounted) showMessage(context, 'Fotografía actualizada.');
-    } catch (failure) {
-      if (mounted) setState(() => error = errorMessage(failure));
-    } finally {
-      if (mounted) setState(() => busy = false);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
-    final crop =
-        context
-            .watch<AppState>()
-            .crops
-            .where((row) => row['id'] == cropId)
-            .firstOrNull ??
-        <String, dynamic>{};
     return AgroPage(
-      title: 'Datos de la parcela',
+      title: 'Editar parcela',
       bottom: PrimaryButton(
         'Guardar cambios',
         busy: busy,
@@ -790,29 +738,9 @@ class _CropDetailsPageState extends State<CropDetailsPage> {
         child: ListView(
           padding: const EdgeInsets.all(20),
           children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(16),
-              child:
-                  crop['photo_path'] is String
-                      ? SignedPhoto(crop['photo_path'] as String, height: 140)
-                      : Image.asset(
-                        'assets/images/${cropImage(crop)}',
-                        height: 140,
-                        width: double.infinity,
-                        fit: BoxFit.cover,
-                      ),
-            ),
-            smallGap,
             const CropContext(),
             gap,
-            OutlinedButton.icon(
-              onPressed: busy ? null : photo,
-              icon: const Icon(Icons.add_a_photo_outlined),
-              label: const Text('Actualizar foto de la parcela'),
-            ),
-            gap,
             formField('Nombre de la parcela', name, required: true),
-            formField('Localidad', location),
             formField(
               'Superficie (ha)',
               area,
@@ -845,7 +773,7 @@ class _CropDetailsPageState extends State<CropDetailsPage> {
               onChanged: (value) => stage = value ?? 'unknown',
             ),
             gap,
-            formField('Variedad', variety),
+            formField('Localidad', location),
             Surface(
               padding: EdgeInsets.zero,
               child: ExpansionTile(
@@ -867,6 +795,10 @@ class _CropDetailsPageState extends State<CropDetailsPage> {
                   ),
                 ],
               ),
+            ),
+            ExpansionTile(
+              title: const Text('Datos opcionales'),
+              children: [formField('Variedad', variety)],
             ),
             if (error != null) ErrorPanel(error!),
             const SizedBox(height: 20),

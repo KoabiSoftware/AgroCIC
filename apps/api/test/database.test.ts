@@ -822,5 +822,21 @@ test('PostgreSQL migrations, tenant isolation, permissions and atomic workflows'
   await rejectsAs(fieldOwner,'select request_agronomic_calculation($1,$2,null)',[parcel.id,sample.id],'22023');
   assert.equal((await scalar("select has_function_privilege('authenticated','public.link_soil_analysis(uuid,text,text,date)','execute') allowed")).allowed,false);
  });
+ await t.test('Catalog images replace parcel overrides without deleting existing media',async()=>{
+  const path=`${fieldOwner}/40234000-0000-4000-a000-000000000001.webp`;
+  await asUser(fieldOwner,()=>db.query("insert into media_files(path,owner_id,crop_id,mime_type,size_bytes) values($1,$2,$3,'image/webp',100)",[path,fieldOwner,fieldCrop]));
+  await asUser(fieldOwner,()=>db.query('update crops set photo_path=$1 where id=$2',[path,fieldCrop]));
+  await runSql('202612090001_catalog_parcel_images.sql');
+  await asUser(fieldOwner,()=>db.query("update crops set location_label='Lamas' where id=$1",[fieldCrop]));
+  assert.equal((await scalar('select photo_path from crops where id=$1',[fieldCrop])).photo_path,path);
+  await db.query('update crops set photo_path=null where id=$1',[fieldCrop]);
+  await rejectsAs(fieldOwner,'update crops set photo_path=$1 where id=$2',[path,fieldCrop],'23514');
+  const newOwner='a0000000-0000-4000-a000-000000000024';
+  const newPath=`${newOwner}/40234000-0000-4000-a000-000000000002.webp`;
+  await db.query('insert into auth.users(id) values($1)',[newOwner]);
+  await asUser(newOwner,()=>db.query("insert into media_files(path,owner_id,mime_type,size_bytes) values($1,$2,'image/webp',100)",[newPath,newOwner]));
+  await rejectsAs(newOwner,"insert into crops(owner_id,crop_type_id,name,photo_path) values($1,$2,'Otra parcela',$3)",[newOwner,coffee,newPath],'23514');
+  assert.equal((await scalar('select path from media_files where path=$1',[path])).path,path);
+ });
  }finally{await db.close();}
 });

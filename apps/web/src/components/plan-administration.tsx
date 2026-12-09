@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { parcelLimitLabel, usePlanLimits } from "./account-plans";
 import { useApi } from "./auth-provider";
-import { ErrorNotice, Loading, useResource } from "./workspace-ui";
+import { ErrorNotice, Loading, useResource, useTransientNotice } from "./workspace-ui";
 
 type AccountModality = { code: "free" | "premium"; parcel_limit: number | null; message_limit: number | null; benefits: string };
 type Offer = {
@@ -17,7 +17,7 @@ export function PlanAdministration() {
   const [revision, setRevision] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useTransientNotice();
   const modes = useResource<AccountModality[]>("/admin/modalities", revision);
   const offers = useResource<Offer[]>("/admin/plan-offers", revision);
   const [editing, setEditing] = useState<Offer | "new" | null>(null);

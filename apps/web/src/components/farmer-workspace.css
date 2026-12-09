@@ -89,7 +89,7 @@
 .field-home-heading .button { flex: 0 0 auto; }
 .farmer-workspace .field-parcel-banner {
   display: grid;
-  grid-template-columns: clamp(64px, 12vw, 126px) minmax(0, 1fr) auto;
+  grid-template-columns: clamp(64px, 12vw, 126px) minmax(0, 1fr);
   align-items: center;
   gap: clamp(12px, 2vw, 22px);
   margin-bottom: 1rem;
@@ -97,9 +97,6 @@
 .field-parcel-image { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 14px; }
 .field-parcel-banner h2 { margin-block: .3rem; overflow-wrap: anywhere; }
 .field-parcel-banner p { display: flex; align-items: center; gap: .35rem; color: var(--gray); }
-.field-photo-upload { position: relative; cursor: pointer; min-height: 44px; }
-.field-photo-upload input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
-.field-photo-upload:focus-within { outline: 2px solid var(--brand-highlight); outline-offset: 2px; }
 .farmer-workspace .field-ficha-progress { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem 1rem; margin-bottom: 1rem; }
 .field-ficha-progress strong, .field-ficha-progress span { display: block; }
 .field-ficha-progress span { color: var(--gray); font-size: .9rem; margin-top: .2rem; }
@@ -205,7 +202,7 @@
 .farmer-navigation-brand,
 .farmer-app-layout .farmer-desktop-section { display: none; }
 
-.farmer-parcel-picker { max-width: 500px; margin-block: 0 1rem; }
+.farmer-parcel-picker { width: 100%; margin-block: 0 1rem; }
 .farmer-workspace .farmer-parcel-switch {
   display: grid; grid-template-columns: 46px minmax(0,1fr) auto; gap: .65rem; align-items: center;
   width: 100%; text-align: left; margin: 0; padding: .7rem;
@@ -306,7 +303,6 @@
 }
 @media (max-width: 480px) {
   .farmer-workspace .field-parcel-banner { grid-template-columns: 62px minmax(0, 1fr); }
-  .field-photo-upload { grid-column: 1/-1; justify-content: center; }
   .farmer-app-layout .workspace-topbar .brand { font-size: 1.1rem; }
   .farmer-app-layout .workspace-topbar .brand-mark { width: 29px; height: 29px; }
 }

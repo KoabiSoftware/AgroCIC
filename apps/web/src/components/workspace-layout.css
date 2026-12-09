@@ -61,9 +61,26 @@ html:has(.workspace) { scrollbar-width: thin; scrollbar-color: var(--app-control
 .profile-actions { display:flex; flex-wrap:wrap; gap:8px; }
 .parcel-location { display:grid; gap:10px; min-width:0; padding:12px; border:1px solid var(--dark-line); border-radius:10px; }
 .parcel-location legend { padding:0 5px; font-weight:650; }
-.parcel-location > details summary { padding:4px 0; cursor:pointer; }
-.parcel-location > details .field-inline { margin:8px 0; }
+.parcel-location details summary { padding:4px 0; cursor:pointer; }
+.parcel-location details .field-inline { margin:8px 0; }
 .parcel-location .notice-small { margin:0; }
+.parcel-location-toggle { display:flex; align-items:center; gap:8px; width:100%; min-height:44px; padding:4px 0; color:var(--app-accent); text-align:left; font-weight:650; }
+.parcel-location-toggle svg:last-child { margin-inline-start:auto; }
+.parcel-location-toggle[aria-expanded="true"] svg:last-child { transform:rotate(180deg); }
+.parcel-location-panel:not([hidden]) { display:grid; gap:10px; }
+.parcel-location-toolbar { display:flex; align-items:center; flex-wrap:wrap; gap:8px 12px; }
+.parcel-location-toolbar p { flex:1 1 9rem; }
+.crop-form-species { display:flex; align-items:center; gap:10px; }
+.crop-form-species img { width:40px; height:40px; border-radius:50%; }
+.crop-form-species :is(small,strong) { display:block; }
+.crop-form-species small { color:var(--app-muted); }
+.crop-form-extra { border-block-start:1px solid var(--app-border); padding-block-start:10px; }
+.crop-form-extra summary { font-weight:650; cursor:pointer; }
+.crop-form-extra > .field-inline { margin-block-start:10px; }
+.crop-form .crop-archive { display:flex; align-items:center; gap:6px; min-height:44px; margin-inline-end:auto; font-size:.9rem; color:var(--app-orange); }
+@media (max-width:480px) {
+  .crop-form .crop-archive { flex-basis:100%; margin-inline-end:0; }
+}
 .parcel-picker-map { isolation:isolate; z-index:0; height:clamp(180px,34vh,295px); border:1px solid var(--dark-line); border-radius:9px; background:var(--app-raised); }
 .account-form-grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:18px; align-items:start; }
 .account-form-grid .card { min-width:0; margin:0; }

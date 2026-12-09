@@ -51,6 +51,7 @@ import { ProfessionalDashboard } from "./professional-dashboard";
 import {
   useResource,
   useResourceWarmup,
+  useTransientNotice,
   ErrorNotice,
   Loading,
   Empty,
@@ -129,7 +130,7 @@ function ProfessionalPanelSession({ initialModule="manage",initialSection,accoun
     [edit, setEdit] = useState<Edit | null>(null),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
-    [notice, setNotice] = useState("");
+    [notice, setNotice] = useTransientNotice();
   const authorized =
       !!auth.session && !!auth.profile && auth.profile.role !== "farmer",
     admin = auth.profile?.role === "admin";
