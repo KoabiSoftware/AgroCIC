@@ -8,7 +8,7 @@ import { unwrap } from './domain';
 import { androidPushConfigured, announceAndroidRelease, verifiedAndroidPackage } from './android-release';
 import { storePublicImage } from './public-image';
 
-const slots=['logo','hero','map','coffee','cacao','corn','reports','farmer','cta'] as const;
+const slots=['logo','hero','map','coffee','cacao','corn','reports','farmer','cta','auth','empty_parcel'] as const;
 const publicReleaseFields='id,version_code,version_name,byte_size,uploaded_at,pushed_at';
 type RegisteredRelease={id:string;version_code:number;version_name:string;byte_size:number;uploaded_at:string;pushed_at:string|null};
 type Release=RegisteredRelease&{object_path:string;signer_sha256:string};

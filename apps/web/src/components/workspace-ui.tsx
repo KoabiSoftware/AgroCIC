@@ -353,14 +353,16 @@ export type WorkspaceModule = "field" | "manage";
 export function WorkspaceModules({
   active,
   dashboard,
-  fieldHref,
+  field,
+  onOpenField,
   manage,
   compact=false,
   onExpand,
 }: {
   active: WorkspaceModule | "dashboard";
   dashboard?: ReactNode;
-  fieldHref?: string;
+  field?: ReactNode;
+  onOpenField:()=>void;
   manage?: ReactNode;
   compact?: boolean;
   onExpand:()=>void;
@@ -369,7 +371,13 @@ export function WorkspaceModules({
   return (
     <nav className="sidebar-modules" aria-label="Módulos del espacio de trabajo">
       {dashboard}
-      {fieldHref && <Link href={fieldHref} className="sidebar-module-title" title="Mi campo" aria-label="Mi campo"><Sprout aria-hidden/><span className="sidebar-label">Mi campo</span></Link>}
+      <div className="sidebar-module sidebar-field">
+        <button type="button" className={`sidebar-module-title ${active==="field"?"active":""}`}
+          aria-label="Mi campo" title="Mi campo" onClick={onOpenField}>
+          <Sprout aria-hidden/><span className="sidebar-label">Mi campo</span>
+        </button>
+        {field && <div className="sidebar-module-sections sidebar-field-sections">{field}</div>}
+      </div>
       {manage && (
         <div className="sidebar-module">
           <button

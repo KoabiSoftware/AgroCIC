@@ -9,13 +9,12 @@ import {
   AlertCircle,
   Eye,
   EyeOff,
-  Leaf,
-  ShieldCheck,
 } from "lucide-react";
 import { Brand } from "./brand";
 import { configured, supabase } from "@/lib/supabase";
 import { useAuth, useApi } from "./auth-provider";
 import { AppearanceButton } from "./appearance";
+import { landingImage, useLandingStatus } from "./platform-status";
 import { authErrorMessage } from "@/lib/auth-errors";
 import "./auth-form.css";
 
@@ -51,23 +50,23 @@ const modes: Record<
   { title: string; subtitle: string; button: string }
 > = {
   ingresar: {
-    title: "Tu campo te espera.",
+    title: "Tu campo te espera",
     subtitle: "Inicia sesión y continúa donde lo dejaste.",
     button: "Iniciar sesión",
   },
   registro: {
-    title: "Tu campo empieza aquí.",
+    title: "Tu campo empieza aquí",
     subtitle:
       "Una cuenta para organizar todos tus cultivos y acompañar cada decisión.",
     button: "Crear mi cuenta",
   },
   recuperar: {
-    title: "Recupera tu acceso.",
+    title: "Recupera tu acceso",
     subtitle: "Te enviaremos un enlace para establecer una nueva contraseña.",
     button: "Enviar enlace",
   },
   restablecer: {
-    title: "Elige una nueva contraseña.",
+    title: "Elige una nueva contraseña",
     subtitle: "Usa una contraseña única de al menos 8 caracteres.",
     button: "Guardar contraseña",
   },
@@ -78,6 +77,7 @@ export function AuthForm({ mode }: { mode: string }) {
   return <AuthFormSession key={`${scope.epoch}:${mode}`} mode={mode} />;
 }
 function AuthFormSession({ mode: initialMode }: { mode: string }) {
+  const {settings}=useLandingStatus();
   const [mode, setMode] = useState(initialMode);
   const isAccessMode = mode === "ingresar" || mode === "registro";
   const { changePassword } = useApi();
@@ -160,31 +160,18 @@ function AuthFormSession({ mode: initialMode }: { mode: string }) {
     }
   }
   return (
-    <main className="auth-layout auth-compact auth-fullscreen">
+    <main className="auth-layout auth-compact">
       <div className="auth-wrap">
         <header className="auth-topbar">
           <Brand />
           <div className="auth-topbar-actions"><AppearanceButton /><Link className="auth-back" href="/"><ArrowLeft size={14} />Volver al inicio</Link></div>
         </header>
         <div className="auth-shell">
-      <aside className="auth-photo">
-        <img
-          src="/images/hero-farm.webp"
-          alt="Paisaje de cultivos entre montañas"
-        />
-        <span className="auth-photo-tag"><Leaf size={13} />CERCA DE TU CAMPO</span>
+      <aside className="auth-photo" aria-label="Tu primera parcela en AgroCIC">
+        <img src={landingImage("auth",settings)} width={1120} height={1400} alt="" fetchPriority="high" />
         <div>
-          <h2>
-            Tu campo,
-            <br />
-            <em>en perspectiva.</em>
-          </h2>
-          <p>
-            Cada parcela, cada labor y cada próximo paso. Todo en tu propio espacio.
-          </p>
-          <div className="auth-photo-footer">
-            Café · Cacao · Maíz · Y todo lo que cultivas
-          </div>
+          <p className="auth-photo-title">El primer paso empieza en <strong>tu parcela</strong></p>
+          <p>Registra un cultivo y comienza a construir su historia, una observación a la vez.</p>
         </div>
       </aside>
       <section className="auth-main" aria-labelledby="auth-title">
@@ -321,7 +308,6 @@ function AuthFormSession({ mode: initialMode }: { mode: string }) {
         </div>
       </section>
         </div>
-        <p className="auth-trust"><ShieldCheck size={13} />Acceso seguro con Supabase<span>Un espacio para cada cultivo.</span></p>
       </div>
     </main>
   );

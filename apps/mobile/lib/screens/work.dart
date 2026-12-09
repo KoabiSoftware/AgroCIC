@@ -15,6 +15,7 @@ import '../core/task_reminders.dart';
 import '../widgets/parcel_banner.dart';
 import '../widgets/ui.dart';
 import '../widgets/realtime_body.dart';
+import 'crops.dart' show FirstParcel;
 
 class RegionalRecommendation extends StatelessWidget {
   const RegionalRecommendation({super.key, required this.calculation});
@@ -85,13 +86,13 @@ class WorkTab extends StatelessWidget {
     final compact = MediaQuery.sizeOf(context).width < 640;
     final cropId = state.selectedCropId;
     if (cropId == null) {
-      return const Padding(
-        padding: EdgeInsets.all(24),
-        child: EmptyState(
-          title: 'Primero, un cultivo',
-          message:
-              'Registra una parcela desde Inicio para organizar sus labores.',
-        ),
+      return ListView(
+        padding: const EdgeInsets.all(24),
+        children: [
+          if (state.error != null)
+            ErrorPanel(state.error!, onRetry: state.refresh),
+          const FirstParcel(),
+        ],
       );
     }
     final agendaPath = '/crops/$cropId/agenda';

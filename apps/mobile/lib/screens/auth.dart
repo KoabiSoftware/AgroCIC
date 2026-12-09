@@ -261,8 +261,8 @@ class _AuthPageState extends State<AuthPage> {
   String? error;
   String? success;
   String get title => switch (widget.mode) {
-    AuthMode.login => 'Bienvenido de nuevo',
-    AuthMode.register => 'Empecemos por ti',
+    AuthMode.login => 'Tu campo te espera',
+    AuthMode.register => 'Tu campo empieza aquí',
     AuthMode.forgot => 'Recupera tu acceso',
     AuthMode.reset => 'Elige tu nueva contraseña',
   };
@@ -407,219 +407,289 @@ class _AuthPageState extends State<AuthPage> {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Brand(small: true)),
     body: SafeArea(
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 500),
-          child: Form(
-            key: form,
-            child: ListView(
-              padding: const EdgeInsets.all(20),
-              children: [
-                if (widget.mode == AuthMode.register) ...[
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(21),
-                    child: Image.asset(
-                      'assets/images/cacao.webp',
-                      height: 155,
-                      width: double.infinity,
-                      fit: BoxFit.cover,
-                    ),
-                  ),
-                  const SizedBox(height: 22),
-                ],
-                if (widget.mode == AuthMode.forgot) ...[
-                  Center(
-                    child: CircleAvatar(
-                      radius: 41,
-                      backgroundColor: context.agroColors.elevated,
-                      child: Icon(
-                        Icons.mail_outline,
-                        color: context.agroColors.accent,
-                        size: 39,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 22),
-                ],
-                Text(title, style: Theme.of(context).textTheme.headlineMedium),
-                smallGap,
-                Text(
-                  switch (widget.mode) {
-                    AuthMode.register => 'Después podrás agregar tus cultivos.',
-                    AuthMode.forgot =>
-                      'Te enviaremos un enlace para crear una contraseña nueva.',
-                    _ => 'Continúa con el cuidado de tus cultivos.',
-                  },
-                  style: TextStyle(
-                    color: context.agroColors.muted,
-                    fontSize: 15,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final accessMode =
+              widget.mode == AuthMode.login || widget.mode == AuthMode.register;
+          final split = accessMode && constraints.maxWidth >= 840;
+          return Center(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: split ? 1320 : 500),
+              child:
+                  split
+                      ? Padding(
+                        padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            const Expanded(child: _AccessArtwork(wide: true)),
+                            const SizedBox(width: 20),
+                            Expanded(
+                              child: accessForm(context, accessMode, false),
+                            ),
+                          ],
+                        ),
+                      )
+                      : accessForm(context, accessMode, accessMode),
+            ),
+          );
+        },
+      ),
+    ),
+  );
+
+  Widget accessForm(
+    BuildContext context,
+    bool accessMode,
+    bool showArtwork,
+  ) => Form(
+    key: form,
+    child: ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        if (showArtwork) ...[
+          const SizedBox(height: 178, child: _AccessArtwork()),
+          gap,
+        ],
+        if (accessMode) ...[
+          SegmentedButton<AuthMode>(
+            showSelectedIcon: false,
+            segments: const [
+              ButtonSegment(
+                value: AuthMode.login,
+                label: Text('Iniciar sesión'),
+              ),
+              ButtonSegment(
+                value: AuthMode.register,
+                label: Text('Crear cuenta'),
+              ),
+            ],
+            selected: {widget.mode},
+            onSelectionChanged:
+                busy
+                    ? null
+                    : (modes) {
+                      final mode = modes.single;
+                      if (mode == widget.mode) return;
+                      Navigator.of(context).pushReplacement(
+                        MaterialPageRoute<void>(
+                          builder: (_) => AuthPage(mode: mode),
+                        ),
+                      );
+                    },
+          ),
+          const SizedBox(height: 24),
+        ],
+        if (widget.mode == AuthMode.forgot) ...[
+          Center(
+            child: CircleAvatar(
+              radius: 41,
+              backgroundColor: context.agroColors.elevated,
+              child: Icon(
+                Icons.mail_outline,
+                color: context.agroColors.accent,
+                size: 39,
+              ),
+            ),
+          ),
+          const SizedBox(height: 22),
+        ],
+        Text(title, style: Theme.of(context).textTheme.headlineMedium),
+        smallGap,
+        Text(switch (widget.mode) {
+          AuthMode.register => 'Después podrás agregar tus cultivos.',
+          AuthMode.forgot =>
+            'Te enviaremos un enlace para crear una contraseña nueva.',
+          AuthMode.login => 'Inicia sesión y continúa donde lo dejaste.',
+          AuthMode.reset =>
+            'Usa una contraseña única de al menos 8 caracteres.',
+        }, style: TextStyle(color: context.agroColors.muted, fontSize: 15)),
+        const SizedBox(height: 28),
+        if (widget.mode == AuthMode.register)
+          formField(
+            'Nombre completo',
+            name,
+            required: true,
+            icon: Icons.person_outline,
+            autofillHints: const [AutofillHints.name],
+          ),
+        if (widget.mode != AuthMode.reset)
+          formField(
+            'Correo electrónico',
+            email,
+            required: true,
+            icon: Icons.mail_outline,
+            autofillHints: const [AutofillHints.email],
+            keyboardType: TextInputType.emailAddress,
+            validator:
+                (value) =>
+                    value != null &&
+                            RegExp(
+                              r'^[^\s@]+@[^\s@]+\.[^\s@]+$',
+                            ).hasMatch(value.trim())
+                        ? null
+                        : 'Escribe un correo válido.',
+          ),
+        if (widget.mode != AuthMode.forgot) ...[
+          TextFormField(
+            controller: password,
+            obscureText: obscure,
+            autofillHints:
+                widget.mode == AuthMode.login
+                    ? const [AutofillHints.password]
+                    : const [AutofillHints.newPassword],
+            decoration: InputDecoration(
+              labelText:
+                  widget.mode == AuthMode.reset
+                      ? 'Nueva contraseña'
+                      : 'Contraseña',
+              prefixIcon: Icon(
+                Icons.lock_outline,
+                color: context.agroColors.accent,
+              ),
+              suffixIcon: IconButton(
+                tooltip: obscure ? 'Mostrar contraseña' : 'Ocultar contraseña',
+                icon: Icon(
+                  obscure
+                      ? Icons.visibility_outlined
+                      : Icons.visibility_off_outlined,
+                ),
+                onPressed: () => setState(() => obscure = !obscure),
+              ),
+            ),
+            validator:
+                (value) =>
+                    (value?.length ?? 0) <
+                            (widget.mode == AuthMode.login ? 1 : 8)
+                        ? (widget.mode == AuthMode.login
+                            ? 'Escribe tu contraseña.'
+                            : 'Usa al menos 8 caracteres.')
+                        : null,
+          ),
+          gap,
+        ],
+        if (widget.mode == AuthMode.reset)
+          formField(
+            'Repite la contraseña',
+            confirmation,
+            validator:
+                (value) =>
+                    value == password.text
+                        ? null
+                        : 'Las contraseñas no coinciden.',
+          ),
+        if (widget.mode == AuthMode.login)
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(
+              onPressed:
+                  () =>
+                      pushPage(context, const AuthPage(mode: AuthMode.forgot)),
+              child: const Text('Olvidé mi contraseña'),
+            ),
+          ),
+        if (widget.mode == AuthMode.register) ...[
+          CheckboxListTile(
+            value: accepted,
+            contentPadding: EdgeInsets.zero,
+            controlAffinity: ListTileControlAffinity.leading,
+            onChanged: (value) => setState(() => accepted = value ?? false),
+            title: const Text(
+              'He leído la información de privacidad.',
+              style: TextStyle(fontSize: 14),
+            ),
+          ),
+          TextButton(
+            onPressed: () => pushPage(context, const PrivacyPage()),
+            child: const Text('Leer información de privacidad'),
+          ),
+          gap,
+        ],
+        if (error != null) ...[ErrorPanel(error!), gap],
+        if (success != null) ...[
+          Surface(
+            color: context.agroColors.green.withValues(alpha: .1),
+            child: Text(success!),
+          ),
+          gap,
+        ],
+        if (!(widget.mode == AuthMode.register && success != null))
+          PrimaryButton(action, busy: busy, onPressed: submit),
+        if (success != null && widget.mode == AuthMode.register) ...[
+          OutlinedButton.icon(
+            onPressed: busy ? null : resend,
+            icon: const Icon(Icons.mark_email_read_outlined),
+            label: const Text('Reenviar confirmación'),
+          ),
+          if (!kReleaseMode) ...[
+            smallGap,
+            Text(
+              'Si el correo abre localhost, falta autorizar io.agrocic.app://login-callback/ en Supabase → Authentication → URL Configuration.',
+              style: TextStyle(color: context.agroColors.muted, fontSize: 12),
+            ),
+          ],
+          TextButton(
+            onPressed:
+                () => Navigator.of(context).pushReplacement(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const AuthPage(mode: AuthMode.login),
                   ),
                 ),
-                const SizedBox(height: 28),
-                if (widget.mode == AuthMode.register)
-                  formField(
-                    'Nombre completo',
-                    name,
-                    required: true,
-                    icon: Icons.person_outline,
-                    autofillHints: const [AutofillHints.name],
-                  ),
-                if (widget.mode != AuthMode.reset)
-                  formField(
-                    'Correo electrónico',
-                    email,
-                    required: true,
-                    icon: Icons.mail_outline,
-                    autofillHints: const [AutofillHints.email],
-                    keyboardType: TextInputType.emailAddress,
-                    validator:
-                        (value) =>
-                            value != null &&
-                                    RegExp(
-                                      r'^[^\s@]+@[^\s@]+\.[^\s@]+$',
-                                    ).hasMatch(value.trim())
-                                ? null
-                                : 'Escribe un correo válido.',
-                  ),
-                if (widget.mode != AuthMode.forgot) ...[
-                  TextFormField(
-                    controller: password,
-                    obscureText: obscure,
-                    autofillHints:
-                        widget.mode == AuthMode.login
-                            ? const [AutofillHints.password]
-                            : const [AutofillHints.newPassword],
-                    decoration: InputDecoration(
-                      labelText:
-                          widget.mode == AuthMode.reset
-                              ? 'Nueva contraseña'
-                              : 'Contraseña',
-                      prefixIcon: Icon(
-                        Icons.lock_outline,
-                        color: context.agroColors.accent,
-                      ),
-                      suffixIcon: IconButton(
-                        tooltip:
-                            obscure
-                                ? 'Mostrar contraseña'
-                                : 'Ocultar contraseña',
-                        icon: Icon(
-                          obscure
-                              ? Icons.visibility_outlined
-                              : Icons.visibility_off_outlined,
-                        ),
-                        onPressed: () => setState(() => obscure = !obscure),
-                      ),
-                    ),
-                    validator:
-                        (value) =>
-                            (value?.length ?? 0) <
-                                    (widget.mode == AuthMode.login ? 1 : 8)
-                                ? (widget.mode == AuthMode.login
-                                    ? 'Escribe tu contraseña.'
-                                    : 'Usa al menos 8 caracteres.')
-                                : null,
-                  ),
-                  gap,
-                ],
-                if (widget.mode == AuthMode.reset)
-                  formField(
-                    'Repite la contraseña',
-                    confirmation,
-                    validator:
-                        (value) =>
-                            value == password.text
-                                ? null
-                                : 'Las contraseñas no coinciden.',
-                  ),
-                if (widget.mode == AuthMode.login)
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: TextButton(
-                      onPressed:
-                          () => pushPage(
-                            context,
-                            const AuthPage(mode: AuthMode.forgot),
-                          ),
-                      child: const Text('Olvidé mi contraseña'),
-                    ),
-                  ),
-                if (widget.mode == AuthMode.register) ...[
-                  CheckboxListTile(
-                    value: accepted,
-                    contentPadding: EdgeInsets.zero,
-                    controlAffinity: ListTileControlAffinity.leading,
-                    onChanged:
-                        (value) => setState(() => accepted = value ?? false),
-                    title: const Text(
-                      'He leído la información de privacidad.',
-                      style: TextStyle(fontSize: 14),
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: () => pushPage(context, const PrivacyPage()),
-                    child: const Text('Leer información de privacidad'),
-                  ),
-                  gap,
-                ],
-                if (error != null) ...[ErrorPanel(error!), gap],
-                if (success != null) ...[
-                  Surface(
-                    color: context.agroColors.green.withValues(alpha: .1),
-                    child: Text(success!),
-                  ),
-                  gap,
-                ],
-                if (!(widget.mode == AuthMode.register && success != null))
-                  PrimaryButton(
-                    action,
-                    busy: busy,
-                    orange: true,
-                    onPressed: submit,
-                  ),
-                if (widget.mode == AuthMode.login) ...[
-                  const SizedBox(height: 24),
-                  TextButton(
-                    onPressed:
-                        () => pushPage(
-                          context,
-                          const AuthPage(mode: AuthMode.register),
-                        ),
-                    child: const Text('¿Aún no tienes cuenta? Crear cuenta'),
-                  ),
-                ],
-                if (success != null && widget.mode == AuthMode.register) ...[
-                  OutlinedButton.icon(
-                    onPressed: busy ? null : resend,
-                    icon: const Icon(Icons.mark_email_read_outlined),
-                    label: const Text('Reenviar confirmación'),
-                  ),
-                  if (!kReleaseMode) ...[
-                    smallGap,
-                    Text(
-                      'Si el correo abre localhost, falta autorizar io.agrocic.app://login-callback/ en Supabase → Authentication → URL Configuration.',
-                      style: TextStyle(
-                        color: context.agroColors.muted,
-                        fontSize: 12,
-                      ),
-                    ),
-                  ],
-                  TextButton(
-                    onPressed:
-                        () => Navigator.of(context).pushReplacement(
-                          MaterialPageRoute<void>(
-                            builder:
-                                (_) => const AuthPage(mode: AuthMode.login),
-                          ),
-                        ),
-                    child: const Text('Ir a iniciar sesión'),
-                  ),
-                ],
-              ],
+            child: const Text('Ir a iniciar sesión'),
+          ),
+        ],
+      ],
+    ),
+  );
+}
+
+class _AccessArtwork extends StatelessWidget {
+  const _AccessArtwork({this.wide = false});
+  final bool wide;
+
+  @override
+  Widget build(BuildContext context) => ClipRRect(
+    borderRadius: BorderRadius.circular(24),
+    child: Stack(
+      fit: StackFit.expand,
+      children: [
+        Image.asset(
+          'assets/images/auth-coffee-sunrise.webp',
+          fit: BoxFit.cover,
+          alignment: const Alignment(.2, .1),
+          excludeFromSemantics: true,
+        ),
+        const DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              colors: [Color(0xe603291e), Color(0x3303291e)],
             ),
           ),
         ),
-      ),
+        Align(
+          alignment: wide ? const Alignment(-1, -.58) : Alignment.centerLeft,
+          child: Padding(
+            padding: EdgeInsets.all(wide ? 38 : 17),
+            child: Text.rich(
+              const TextSpan(
+                children: [
+                  TextSpan(text: 'El primer paso\nempieza en\n'),
+                  TextSpan(
+                    text: 'tu parcela',
+                    style: TextStyle(color: Color(0xffc3f85c)),
+                  ),
+                ],
+              ),
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: wide ? 46 : 25,
+                height: 1.06,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ),
+        ),
+      ],
     ),
   );
 }

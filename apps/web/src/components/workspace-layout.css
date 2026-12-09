@@ -24,6 +24,9 @@ html:has(.workspace) { scrollbar-width: thin; scrollbar-color: var(--app-control
 .workspace .workspace-sidebar nav :is(button,a) { padding:8px 9px; }
 .workspace .workspace-sidebar nav .sidebar-dashboard { margin-bottom:4px; width:100%; font-weight:700; }
 .workspace .sidebar-module-title .sidebar-module-chevron { margin-left:auto; flex:none; }
+.workspace .sidebar-field .sidebar-module-title { justify-content: flex-start; }
+.sidebar-field-sections { margin-inline-start: 9px; padding-inline-start: 5px; border-inline-start: 1px solid var(--app-border); }
+.workspace.sidebar-collapsed .sidebar-field-sections { margin: 0; padding: 1px 0; border: 0; }
 .sidebar-section-group { display:grid; gap:2px; }
 .sidebar-section-group > summary { display:flex; align-items:center; gap:8px; list-style:none; padding:8px; border-radius:8px; font-size:12px; font-weight:650; cursor:pointer; color:var(--app-text); }
 .sidebar-section-group > summary:hover { background:var(--app-raised); }

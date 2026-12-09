@@ -213,17 +213,13 @@ textarea {
   font-size: 13px;
   font-weight: 600;
 }
-.floating-header nav a:hover,
-.login-link:hover {
+.floating-header nav a:hover {
   color: var(--brand-action);
 }
 .header-actions {
   display: flex;
   align-items: center;
   gap: 24px;
-}
-.login-link {
-  font-size: 13px;
 }
 .mobile-menu-button,
 .mobile-nav {
@@ -2871,9 +2867,6 @@ textarea {
   }
   .header-actions {
     margin-left: auto;
-  }
-  .header-actions .login-link {
-    display: none;
   }
   .mobile-menu-button {
     display: grid;

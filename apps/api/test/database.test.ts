@@ -923,5 +923,17 @@ test('PostgreSQL migrations, tenant isolation, permissions and atomic workflows'
   assert.equal((await asUser(F2,()=>db.query('select title from lessons where course_id=$1',[course]))).rows.length,0);
   await rejectsAs(learner,'select parcel_record_totals($1)',[C1],'42501');
  });
+ await runSql('202612090005_embedded_field_and_onboarding.sql');
+ await t.test('An agronomist can manage a personal parcel while assigned parcels remain protected',async()=>{
+  const own='a0000000-0000-4000-a000-000000000053';
+  await asUser(AGR,()=>db.query('insert into crops(id,owner_id,crop_type_id,name) values($1,$2,$3,$4)',[own,AGR,coffee,'Personal parcel']));
+  assert.deepEqual((await asUser(AGR,()=>db.query('select id from crops where owner_id=$1',[AGR]))).rows,[{id:own}]);
+  assert.equal((await asUser(AGR,()=>db.query('update crops set name=$2 where id=$1 returning id',[own,'Updated personal parcel']))).rows.length,1);
+  assert.equal((await asUser(AGR,()=>db.query('update crops set name=$2 where id=$1 returning id',[C1,'Foreign parcel']))).rows.length,0);
+  await rejectsAs(AGR,'insert into crops(owner_id,crop_type_id,name) values($1,$2,$3)',[F1,coffee,'Foreign parcel'],'42501');
+  assert.deepEqual((await scalar("select images->>'auth' as auth, images->>'empty_parcel' as empty_parcel from landing_settings where id")),{
+   auth:'auth-coffee-sunrise.webp',empty_parcel:'first-parcel.webp'
+  });
+ });
  }finally{await db.close();}
 });

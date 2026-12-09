@@ -35,7 +35,7 @@ export function loadResource<T>(scope:SessionScope,client:Pick<ApiClient,"api">,
   entries.set(key,entry);
   if(entries.size>160)entries.delete(entries.keys().next().value!);
   const read=async()=>{
-    if(typeof navigator!=="undefined"&&!navigator.onLine&&scope.userId&&(key.startsWith("farmer:")||key.startsWith("admin:"))&&offlineFieldPath(path)){
+    if(typeof navigator!=="undefined"&&!navigator.onLine&&scope.userId&&(key.startsWith("farmer:")||key.startsWith("admin:")||key.startsWith("agronomist:"))&&offlineFieldPath(path)){
       if(scope.isCurrent()&&entry.data!==undefined)return entry.data as T;
       const downloaded=await offlineDownload<T>(scope.userId,path).catch(()=>undefined);
       if(scope.isCurrent()&&downloaded!==undefined)return downloaded;

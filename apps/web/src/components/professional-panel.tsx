@@ -37,7 +37,7 @@ import { RewardAdministration } from "./reward-admin";
 import { CoffeeStaff, FieldReviewQueue } from "./coffee-staff";
 import { AssignedParcels, PlanCorrections } from "./parcel-services";
 import { useAuth, useApi } from "./auth-provider";
-import Workspace from "./workspace";
+import Workspace, { farmerDestinations, resolveFieldSection } from "./workspace";
 import { SetupNotice } from "./auth-form";
 import { ExpandableDescription, LearningCover, useLearningRevision, useTableRevision } from "./learning-media";
 import { CourseVideoField } from "./course-video-field";
@@ -104,28 +104,33 @@ const managementRequests:Record<string,string[]>={
   resources:["/admin/course-resources"],landing:["/admin/platform"],rules:["/admin/rules","/admin/crop-types"],"account-plans":["/admin/modalities"],
 };
 type Edit = { kind: string; row?: Row };
-type PanelProps={initialModule?:WorkspaceModule;initialSection?:string;accountPage?:boolean};
-export default function ProfessionalPanel({ initialModule = "manage",initialSection,accountPage }:PanelProps) {
-  const { scope, profile } = useAuth();
+type PanelProps={initialModule?:WorkspaceModule;initialSection?:string;accountPage?:boolean;standaloneFieldRoute?:boolean};
+export default function ProfessionalPanel({ initialModule = "manage",initialSection,accountPage,standaloneFieldRoute }:PanelProps) {
+  const { scope, profile, loading } = useAuth();
   const router = useRouter();
-  const redirectToSupport = initialModule === "field" && !accountPage && profile?.role === "agronomist";
+  const professional = profile?.role === "admin" || profile?.role === "agronomist";
+  const redirectToPanel = standaloneFieldRoute && professional;
   useEffect(() => {
-    if (redirectToSupport) router.replace("/panel?section=plans");
-  }, [redirectToSupport, router]);
-  if (redirectToSupport) return <div className="loading-page"><Loading page /></div>;
-  if ((initialModule === "field" && profile?.role !== "agronomist") || (accountPage && (!profile || profile.role === "farmer"))) {
+    if (redirectToPanel) router.replace(fieldPanelUrl(resolveFieldSection(initialSection)));
+  }, [initialSection, redirectToPanel, router]);
+  if (redirectToPanel || (standaloneFieldRoute && loading)) return <div className="loading-page"><Loading page /></div>;
+  if (standaloneFieldRoute || (accountPage && (!profile || profile.role === "farmer"))) {
     return <Workspace initialSection={initialSection} accountPage={accountPage}/>;
   }
   return <ProfessionalPanelSession key={`${scope.epoch}:${profile?.role??""}:${initialModule}:${initialSection??""}:${accountPage??false}`}
-    initialSection={initialSection} accountPage={accountPage}/>;
+    initialModule={initialModule} initialSection={initialSection} accountPage={accountPage}/>;
 }
-function ProfessionalPanelSession({ initialSection,accountPage }:PanelProps) {
+function fieldPanelUrl(section:string) {
+  return `/panel?area=campo${section === "home" ? "" : `&section=${encodeURIComponent(section)}`}`;
+}
+function ProfessionalPanelSession({ initialModule,initialSection,accountPage }:PanelProps) {
   const sidebar=useSidebar();
   const [revealManagement,setRevealManagement]=useState(false);
   const { api, post, patch } = useApi();
   const auth = useAuth(),
     router = useRouter();
-  const [view, setView] = useState(entries.some(row=>row.id===initialSection&&(!row.admin||auth.profile?.role==="admin"))?initialSection!:
+  const [fieldSection,setFieldSection]=useState(initialModule==="field"&&!accountPage ? resolveFieldSection(initialSection) : null);
+  const [view, setView] = useState(initialModule!=="field"&&entries.some(row=>row.id===initialSection&&(!row.admin||auth.profile?.role==="admin"))?initialSection!:
       auth.profile?.role==="agronomist" ? "plans" : "dashboard"),
     [revision, setRevision] = useState(0),
     [edit, setEdit] = useState<Edit | null>(null),
@@ -137,7 +142,7 @@ function ProfessionalPanelSession({ initialSection,accountPage }:PanelProps) {
     admin = auth.profile?.role === "admin";
   const uploadedCourseVideo=useRef<string|undefined>(undefined);
   const [courseVideoProgress,setCourseVideoProgress]=useState<number|null>(null);
-  const managing = authorized && !accountPage;
+  const managing = authorized && !accountPage && fieldSection===null;
   const warm=useResourceWarmup();
   useEffect(()=>{
     if(!managing)return;
@@ -187,9 +192,11 @@ function ProfessionalPanelSession({ initialSection,accountPage }:PanelProps) {
     setEdit({ kind, row });
   };
   useEffect(() => {
-    if (!auth.loading && auth.configured && !auth.session)
-      router.replace(`/auth/ingresar?next=${accountPage?"/cuenta":"/panel"}`);
-  }, [auth.loading, auth.configured, auth.session, router,accountPage]);
+    if (!auth.loading && auth.configured && !auth.session) {
+      const next=accountPage?"/cuenta":fieldSection?fieldPanelUrl(fieldSection):"/panel";
+      router.replace(`/auth/ingresar?next=${encodeURIComponent(next)}`);
+    }
+  }, [auth.loading, auth.configured, auth.session, router,accountPage,fieldSection]);
   if (!auth.configured) return <SetupNotice />;
   if (auth.loading || !auth.session)
     return (
@@ -390,18 +397,23 @@ function ProfessionalPanelSession({ initialSection,accountPage }:PanelProps) {
   }
   function openManageSection(id:string) {
     if(id==="dashboard"&&!sidebar.open)sidebar.expand();
-    if(accountPage){router.push(`/panel?section=${id}`);return;}
+    if(accountPage || fieldSection!==null){router.push(`/panel?section=${id}`);return;}
     setNotice("");setError("");setView(id);
   }
   function openFieldSection(id:string) {
-    router.push(id === "home" ? "/app" : `/app?section=${id}`);
+    if(fieldSection===null){router.push(fieldPanelUrl(id));return;}
+    if(fieldSection!==id){
+      window.history.replaceState(null,"",fieldPanelUrl(id));
+      setFieldSection(id);
+    }
+    window.scrollTo({top:0,behavior:"instant"});
   }
   const visibleEntries=entries.filter(entry=>!entry.admin||admin);
   const sectionButton=(m:(typeof entries)[number])=>(
         <button
           type="button"
-          className={[m.id==="dashboard"?"sidebar-dashboard":"",!accountPage&&view===m.id?"active":""].join(" ")}
-          aria-current={!accountPage && view === m.id ? "page" : undefined}
+          className={[m.id==="dashboard"?"sidebar-dashboard":"",managing&&view===m.id?"active":""].join(" ")}
+          aria-current={managing && view === m.id ? "page" : undefined}
           title={m.title}
           aria-label={m.title}
           key={m.id}
@@ -421,16 +433,29 @@ function ProfessionalPanelSession({ initialSection,accountPage }:PanelProps) {
       <div>{links.map(sectionButton)}</div>
     </details>;
   });
+  const fieldNavigation=fieldSection!==null&&farmerDestinations.map(item=>(
+    <button type="button" key={item.id} title={item.title} aria-label={item.title}
+      className={item.views.includes(fieldSection)?"active":""}
+      aria-current={item.views.includes(fieldSection)?"page":undefined}
+      onClick={()=>{
+        openFieldSection(item.id);
+        if(sidebar.open && window.matchMedia("(max-width: 900px)").matches)sidebar.toggle();
+      }}>
+      <item.icon aria-hidden="true" /><span className="sidebar-label">{item.title}</span>
+    </button>
+  ));
   return (
     <div className={`workspace panel-layout ${sidebar.className}`}>
       <aside className="workspace-sidebar">
         <SidebarHeader open={sidebar.open} toggle={sidebar.toggle} />
-        <WorkspaceModules active={view==="dashboard"&&!accountPage?"dashboard":"manage"}
-          dashboard={sectionButton(entries[0])} fieldHref={admin?"/app":undefined} manage={sections} compact={!sidebar.open}
+        <WorkspaceModules active={fieldSection!==null?"field":view==="dashboard"&&!accountPage?"dashboard":"manage"}
+          dashboard={sectionButton(entries[0])} onOpenField={()=>openFieldSection("home")} field={fieldNavigation} manage={sections} compact={!sidebar.open}
           onExpand={()=>{setRevealManagement(true);sidebar.expand();}} />
       </aside>
       {accountPage ? (
         <Workspace accountPage embedded />
+      ) : fieldSection!==null ? (
+        <Workspace embedded activeSection={fieldSection} onSectionChange={openFieldSection} />
       ) : (
       <main className="workspace-main">
         <header className="workspace-topbar">
@@ -466,7 +491,7 @@ function ProfessionalPanelSession({ initialSection,accountPage }:PanelProps) {
           {view === "reports" && <AssignedParcels />}
           {view === "reports" && <FieldReviewQueue />}
           {["reports","rules","coffee"].includes(view) && <CoffeeStaff />}
-          {view === "dashboard" && <ProfessionalDashboard navigate={openManageSection} openField={admin ? openFieldSection : undefined} />}
+          {view === "dashboard" && <ProfessionalDashboard navigate={openManageSection} openField={openFieldSection} />}
           {view === "soil" && <SoilWorkspace />}
           {view === "coffee" && admin && <CoffeeAdministration />}
           {view === "guides" && <GuideAdministration admin={admin} />}

@@ -357,12 +357,9 @@ export default function Landing() {
           <a href="#planes" aria-current={activeSection === "planes" ? "location" : undefined}>Planes</a>
         </nav>
         <div className="header-actions">
-          <Link className="login-link" href="/auth/ingresar">
-            Iniciar sesión
-          </Link>
           <Link
             className="button button-green button-small"
-            href="/auth/registro"
+            href="/auth/ingresar"
           >
             Comenzar <ArrowUpRight size={16} />
           </Link>
@@ -388,8 +385,7 @@ export default function Landing() {
               Cultivos
             </a>
             <a href="#planes" onClick={() => setMobileMenu(false)}>Planes</a>
-            <Link href="/auth/ingresar">Iniciar sesión</Link>
-            <Link href="/auth/registro">
+            <Link href="/auth/ingresar">
               Comenzar <ArrowUpRight size={16} />
             </Link>
           </div>
@@ -401,7 +397,7 @@ export default function Landing() {
           <h1>
             Tu campo,
             <br />
-            <em>en perspectiva.</em>
+            <em>en perspectiva</em>
           </h1>
           <p>
             Organiza tu parcela de café, conserva sus análisis de suelo y registra tus aplicaciones de abonamiento.
@@ -439,7 +435,7 @@ export default function Landing() {
         </div>
         <h2>
           Todo tu cultivo,
-          <br className="mobile-break" /> en un solo lugar.
+          <br className="mobile-break" /> en un solo lugar
         </h2>
         <div className="feature-grid">
           <article className="feature-card">
@@ -557,7 +553,7 @@ export default function Landing() {
           <h2>
             Más contexto para
             <br />
-            cuidar tu cultivo.
+            cuidar tu cultivo
           </h2>
           <p>
             Conserva tu análisis de suelo y consulta las observaciones del agrónomo asignado.
@@ -596,7 +592,7 @@ export default function Landing() {
           <h2>
             Sigue la historia
             <br />
-            de cada cultivo.
+            de cada cultivo
           </h2>
           <p>
             Selecciona una parcela para consultar su historial y las labores pendientes.
@@ -638,7 +634,7 @@ export default function Landing() {
           <span />
           ASÍ DE SENCILLO
         </div>
-        <h2>Del campo a tu próxima decisión.</h2>
+        <h2>Del campo a tu próxima decisión</h2>
         <div className="steps">
           {[
             [
@@ -672,7 +668,7 @@ export default function Landing() {
               <span />
               CULTIVAR TAMBIÉN ES COLABORAR
             </div>
-            <h2>Herramientas para cada rol.</h2>
+            <h2>Herramientas para cada rol</h2>
           </div>
         </div>
         <div className="roles-grid">
@@ -745,7 +741,7 @@ export default function Landing() {
           <h2>
             Preguntas
             <br />
-            frecuentes.
+            frecuentes
           </h2>
           <p>
             Un poco más de claridad
@@ -780,7 +776,7 @@ export default function Landing() {
           <h2>
             Empieza a conocer
             <br />
-            mejor tu parcela.
+            mejor tu parcela
           </h2>
           <p>Registra tu parcela de café.</p>
           <Link className="button button-forest" href="/auth/registro">

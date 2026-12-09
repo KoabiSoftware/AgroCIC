@@ -52,7 +52,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!scope.userId || !scope.isCurrent()) return;
     try {
       const offline = !navigator.onLine ? await offlineDownload<Profile>(scope.userId,"/me").catch(()=>undefined) : undefined;
-      const value = offline?.id === scope.userId && (offline.role === "farmer" || offline.role === "admin") ? offline : await client.api<Profile>("/me");
+      const value = offline?.id === scope.userId ? offline : await client.api<Profile>("/me");
       if (mounted.current && scope.isCurrent() && value.id === scope.userId) {
         setProfile(value);
         setError("");

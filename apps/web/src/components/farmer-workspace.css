@@ -283,12 +283,35 @@
 }
 
 .farmer-workspace .field-camera { display: none; }
-.workspace.farmer-app-layout .field-camera {
+.workspace.farmer-app-layout .field-camera, .panel-layout .field-in-panel .field-camera {
   display: grid; place-items: center; position: fixed; z-index: 11;
   right: max(14px, calc((100vw - 1124px) / 2));
   bottom: calc(max(10px, env(safe-area-inset-bottom)) + 78px);
   width: 54px; height: 54px; padding: 0; border: 0; border-radius: 17px;
   background: var(--app-orange); color: var(--app-on-accent); box-shadow: var(--app-shadow);
+}
+.panel-layout .field-in-panel .field-camera {
+  right: max(18px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom));
+}
+.panel-layout .field-in-panel .workspace-body { padding-bottom: 88px; }
+.panel-layout .field-in-panel .workspace-topbar { background: var(--app-surface); }
+.empty-parcel {
+  display: grid; justify-items: center; align-content: center; text-align: center;
+  min-height: clamp(380px, 70vh, 620px); padding: clamp(22px, 4vw, 50px) 12px;
+}
+.empty-parcel img { width: clamp(174px, 38vw, 294px); height: auto; max-width: 100%; }
+.empty-parcel h2 {
+  margin: 8px 0 0; max-width: 19ch; color: var(--app-text); text-wrap: balance;
+  font-size: clamp(1.55rem, 3.45vw, 2.65rem); line-height: 1.08; letter-spacing: -.03em;
+}
+.empty-parcel p { max-width: 38ch; margin: 13px 0 23px; color: var(--app-muted); font-size: clamp(.95rem, 1.6vw, 1.15rem); }
+.empty-parcel .button { min-height: 46px; white-space: normal; }
+@media (max-width: 639px) {
+  .empty-parcel { min-height: 0; padding-block: clamp(26px, 6vh, 56px); }
+  .panel-layout .field-in-panel .field-camera { width: 48px; height: 48px; border-radius: 15px; right: max(14px, env(safe-area-inset-right)); bottom: max(14px, env(safe-area-inset-bottom)); }
+  .panel-layout .field-in-panel .workspace-topbar .appearance-toggle { z-index: 12; bottom: calc(max(14px, env(safe-area-inset-bottom)) + 58px); }
+  .panel-layout .field-in-panel .account-trigger > span:not(.account-avatar) { display: none; }
+  .panel-layout .field-in-panel .workspace-body { padding-bottom: 130px; }
 }
 .report-camera-file { display: flex; gap: 8px; align-items: center; overflow-wrap: anywhere; color: var(--app-muted); }
 .farmer-profile-links { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(180px,100%),1fr)); gap: 10px; margin-block: 0 1rem; }

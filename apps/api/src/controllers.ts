@@ -38,7 +38,7 @@ export class FarmerController {
  @Get('crops/:id') crop(@Context()ctx:AuthRequest,@Param('id',uuid)id:string){return this.service.crop(ctx,id);}
  @Patch('crops/:id') updateCrop(@Context()ctx:AuthRequest,@Param('id',uuid)id:string,@Body()body:UpdateCropDto){return this.service.updateOwned(ctx,'crops',id,body as Record<string,unknown>);}
  @Delete('crops/:id') archiveCrop(@Context()ctx:AuthRequest,@Param('id',uuid)id:string){return this.service.updateOwned(ctx,'crops',id,{archived_at:new Date().toISOString()});}
- @Roles('farmer','admin') @Delete('crops/:id/permanent') deleteCrop(@Context()ctx:AuthRequest,@Param('id',uuid)id:string){return this.service.deleteCrop(ctx,id);}
+ @Roles('farmer','agronomist','admin') @Delete('crops/:id/permanent') deleteCrop(@Context()ctx:AuthRequest,@Param('id',uuid)id:string){return this.service.deleteCrop(ctx,id);}
  @Get('crops/:id/summary') summary(@Context()ctx:AuthRequest,@Param('id',uuid)id:string){return this.service.summary(ctx,id);}
  @Get('crops/:id/reports') reports(@Context()ctx:AuthRequest,@Param('id',uuid)id:string,@Query('before',new ParseUUIDPipe({optional:true}))before?:string){return this.service.listCrop(ctx,'reports',id,'observed_at',before);}
  @Post('crops/:id/reports') report(@Context()ctx:AuthRequest,@Param('id',uuid)id:string,@Body()body:ReportDto){return this.service.createReport(ctx,id,body);}
@@ -66,7 +66,7 @@ export class FarmerController {
  @Get('uploads/url') url(@Context()ctx:AuthRequest,@Query('path')path:string){return this.service.signedUrl(ctx,path??'');}
  @Get('progress') progress(@Context()ctx:AuthRequest){return this.service.progress(ctx);}
  @Get('learning/courses') async courses(@Context()ctx:AuthRequest){return unwrap(await ctx.db.rpc('learning_catalog'));}
- @Roles('farmer','admin') @Post('learning/courses/:id/redeem') @HttpCode(200)
+ @Roles('farmer','agronomist','admin') @Post('learning/courses/:id/redeem') @HttpCode(200)
  async redeemCourse(@Context()ctx:AuthRequest,@Param('id',uuid)id:string,@Body()body:RedeemCourseDto){
   return unwrap(await ctx.db.rpc('redeem_course',{p_course:id,p_expected_cost:body.expected_cost}));
  }

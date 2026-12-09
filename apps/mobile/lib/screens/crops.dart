@@ -29,6 +29,47 @@ Future<void> confirmDeleteParcel(BuildContext context, Json crop) async {
   }
 }
 
+class FirstParcel extends StatelessWidget {
+  const FirstParcel({super.key});
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 430),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 28),
+        child: Column(
+          children: [
+            Image.asset(
+              'assets/images/first-parcel.webp',
+              width: 240,
+              excludeFromSemantics: true,
+            ),
+            gap,
+            Text(
+              'El primer paso empieza en tu parcela',
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.headlineSmall,
+            ),
+            smallGap,
+            Text(
+              'Registra un cultivo y comienza a construir su historia, una observación a la vez.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: context.agroColors.muted, fontSize: 15),
+            ),
+            const SizedBox(height: 22),
+            PrimaryButton(
+              'Registrar mi primer cultivo',
+              icon: Icons.add,
+              onPressed: () => pushPage(context, const CropWizardPage()),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
 class CropListPage extends StatelessWidget {
   const CropListPage({super.key});
   @override
@@ -37,12 +78,15 @@ class CropListPage extends StatelessWidget {
     return AgroPage(
       title: 'Mis parcelas',
       subtitle: '${state.crops.length} parcela(s) activa(s)',
-      bottom: PrimaryButton(
-        'Agregar cultivo',
-        icon: Icons.add,
-        orange: true,
-        onPressed: () => pushPage(context, const CropWizardPage()),
-      ),
+      bottom:
+          state.crops.isEmpty
+              ? null
+              : PrimaryButton(
+                'Agregar cultivo',
+                icon: Icons.add,
+                orange: true,
+                onPressed: () => pushPage(context, const CropWizardPage()),
+              ),
       child: RefreshIndicator(
         onRefresh: state.refresh,
         child: ListView(
@@ -132,12 +176,7 @@ class CropListPage extends StatelessWidget {
               ),
               gap,
             ],
-            if (state.crops.isEmpty)
-              const EmptyState(
-                title: 'Tu primer cultivo',
-                message:
-                    'Añade una parcela y comienza a registrar su historia.',
-              ),
+            if (state.crops.isEmpty) const FirstParcel(),
           ],
         ),
       ),

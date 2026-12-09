@@ -188,9 +188,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     final compactHome = width < _compactHomeWidth && tab == 0;
     final name =
         stringOf(state.profile['full_name']).trim().split(RegExp(r'\s+')).first;
-    final showSidebar =
-        width >= 1024 &&
-        (state.profile['role'] == 'farmer' || state.profile['role'] == 'admin');
+    final showSidebar = width >= 1024;
     final coins =
         state.progress['available_coins'] ?? state.progress['points'] ?? 0;
     final tabs = [
@@ -404,25 +402,19 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                 )
                 : content,
       ),
-      floatingActionButton:
-          state.profile['role'] != 'agronomist'
-              ? FloatingActionButton(
-                tooltip: 'Reportar con foto',
-                backgroundColor: context.agroColors.orange,
-                foregroundColor: Theme.of(context).colorScheme.onSecondary,
-                onPressed:
-                    () => pushPage(
-                      context,
-                      state.crop == null
-                          ? const CropWizardPage()
-                          : const ReportFormPage(
-                            kind: 'incident',
-                            openCamera: true,
-                          ),
-                    ),
-                child: const Icon(Icons.photo_camera_outlined, size: 28),
-              )
-              : null,
+      floatingActionButton: FloatingActionButton(
+        tooltip: 'Reportar con foto',
+        backgroundColor: context.agroColors.orange,
+        foregroundColor: Theme.of(context).colorScheme.onSecondary,
+        onPressed:
+            () => pushPage(
+              context,
+              state.crop == null
+                  ? const CropWizardPage()
+                  : const ReportFormPage(kind: 'incident', openCamera: true),
+            ),
+        child: const Icon(Icons.photo_camera_outlined, size: 28),
+      ),
       bottomNavigationBar:
           showSidebar
               ? null
@@ -508,31 +500,7 @@ class _HomeTabState extends State<HomeTab> {
               ErrorPanel(state.error!, onRetry: state.refresh),
               gap,
             ],
-            ClipRRect(
-              borderRadius: BorderRadius.circular(24),
-              child: Image.asset(
-                'assets/images/hero-farm.webp',
-                height: 240,
-                fit: BoxFit.cover,
-              ),
-            ),
-            const SizedBox(height: 28),
-            Text(
-              'Tu próximo paso\nempieza en el campo.',
-              style: Theme.of(context).textTheme.headlineLarge,
-            ),
-            gap,
-            Text(
-              'Crea tu primer cultivo. Cada parcela tendrá sus propias observaciones, tareas e historial.',
-              style: TextStyle(color: context.agroColors.muted, fontSize: 16),
-            ),
-            const SizedBox(height: 28),
-            PrimaryButton(
-              'Agregar mi primer cultivo',
-              orange: true,
-              icon: Icons.add,
-              onPressed: () => pushPage(context, const CropWizardPage()),
-            ),
+            const FirstParcel(),
           ],
         ),
       );
