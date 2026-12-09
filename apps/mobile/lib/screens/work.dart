@@ -91,7 +91,7 @@ class WorkTab extends StatelessWidget {
         children: [
           if (state.error != null)
             ErrorPanel(state.error!, onRetry: state.refresh),
-          const FirstParcel(),
+          const FirstParcel(apply: true),
         ],
       );
     }

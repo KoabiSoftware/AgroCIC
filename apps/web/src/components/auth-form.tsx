@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect, FormEvent } from "react";
+import { useState, useEffect, useRef, FormEvent } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -79,6 +79,7 @@ export function AuthForm({ mode }: { mode: string }) {
 function AuthFormSession({ mode: initialMode }: { mode: string }) {
   const {settings}=useLandingStatus();
   const [mode, setMode] = useState(initialMode);
+  const passwordInput = useRef<HTMLInputElement>(null);
   const isAccessMode = mode === "ingresar" || mode === "registro";
   const { changePassword } = useApi();
   const config = modes[mode] ?? modes.ingresar;
@@ -104,6 +105,7 @@ function AuthFormSession({ mode: initialMode }: { mode: string }) {
     setError("");
     setSuccess("");
     setShowPassword(false);
+    if (passwordInput.current) passwordInput.current.value = "";
     setMode(nextMode);
   }
 
@@ -212,7 +214,7 @@ function AuthFormSession({ mode: initialMode }: { mode: string }) {
               </span>
             </div>
           )}
-          <form key={mode} method="post" className="form-stack" onSubmit={submit} aria-busy={busy}>
+          <form method="post" className="form-stack" onSubmit={submit} aria-busy={busy}>
             {mode === "registro" && (
               <label className="field">
                 Nombre completo
@@ -248,6 +250,7 @@ function AuthFormSession({ mode: initialMode }: { mode: string }) {
                 <div className="auth-password">
                   <input
                     id="auth-password"
+                    ref={passwordInput}
                     type={showPassword ? "text" : "password"}
                     name="password"
                     autoComplete={

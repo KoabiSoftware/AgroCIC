@@ -1,6 +1,6 @@
 "use client";
 import { ChevronDown, LogOut, PanelLeftClose, PanelLeftOpen, ShieldCheck, UserRound } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { label } from "@/lib/types";
 import { useAuth } from "./auth-provider";
@@ -66,7 +66,7 @@ const sidebarPreference=(narrow:boolean)=>`agrocic.sidebar.${narrow?"compact":"w
 
 export function useSidebar() {
   const [open,setOpen]=useState<boolean|null>(null);
-  useEffect(()=>{
+  useLayoutEffect(()=>{
     const narrow=matchMedia(sidebarViewport);
     const change=()=>{
       let saved:string|null=null;

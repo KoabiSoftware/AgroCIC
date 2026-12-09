@@ -43,6 +43,11 @@ function reportWithPhotos(report:Record<string,any>):Record<string,any> & {photo
  const ordered=(report_photos ?? []).sort((a:any,b:any)=>a.created_at.localeCompare(b.created_at));
  return {...record,photo_paths:[...new Set<string>([...(record.photo_paths ?? []),...ordered.map((entry:any)=>entry.path)])]};
 }
+function cropInformation(crop:{location_label?:string;area_ha?:number;stage:string;variety?:string;planted_at?:string}) {
+ const needed=[['Ubicación',!!crop.location_label],['Superficie',(crop.area_ha??0)>0],['Etapa',crop.stage!=='unknown'],['Variedad',!!crop.variety],['Fecha de siembra',!!crop.planted_at]] as const;
+ const missing=needed.filter(([,provided])=>!provided).map(([name])=>name);
+ return {completed:needed.length-missing.length,total:needed.length,missing};
+}
 @Injectable()
 export class DomainService {
  private readonly parcelWeather:ParcelWeather;
@@ -64,7 +69,8 @@ export class DomainService {
  async crops(ctx:AuthRequest,ownOnly=false) {
   const query=ctx.db.from('crops').select('*,crop_type:crop_types(*)').is('archived_at',null);
   if(ownOnly) query.eq('owner_id',ctx.user.id);
-  return unwrap(await query.order('created_at',{ascending:false}).limit(500));
+  const crops=unwrap(await query.order('created_at',{ascending:false}).limit(500));
+  return ownOnly ? crops.map(crop=>({...crop,information:cropInformation(crop)})) : crops;
  }
   async createCrop(ctx:AuthRequest,dto:CreateCropDto) {
    if((dto.latitude==null)!==(dto.longitude==null)) throw new BadRequestException('Latitud y longitud deben guardarse juntas.');
@@ -84,8 +90,7 @@ export class DomainService {
    ctx.db.from('activities').select('*').eq('crop_id',id).order('performed_at',{ascending:false}).limit(10),
    ctx.db.from('plans').select('*').eq('crop_id',id).order('created_at',{ascending:false}).limit(1)
   ]);
-  const needed=[['Ubicación',!!crop.location_label],['Superficie',crop.area_ha>0],['Etapa',crop.stage!=='unknown'],['Variedad',!!crop.variety],['Fecha de siembra',!!crop.planted_at]] as const;
-  return {crop,tasks:unwrap(result[0]),reports:unwrap(result[1]),activities:unwrap(result[2]),latest_plan:unwrap<any[]>(result[3])[0]??null,information:{completed:needed.filter(x=>x[1]).length,total:needed.length,missing:needed.filter(x=>!x[1]).map(x=>x[0])}};
+  return {crop,tasks:unwrap(result[0]),reports:unwrap(result[1]),activities:unwrap(result[2]),latest_plan:unwrap<any[]>(result[3])[0]??null,information:cropInformation(crop)};
  }
  async listCrop(ctx:AuthRequest,table:string,id:string,order:string,before?:string) {
   await this.crop(ctx,id);

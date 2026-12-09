@@ -35,7 +35,7 @@ export function useResource<T>(path: string | null, revision = 0, keepData = tru
   const [reconnection,setReconnection]=useState(0);
   const version=`${revision}:${reconnection}`;
   const key = JSON.stringify([identity, version]);
-  const [state, setState] = useState<{key:string;data:T|null;error:string}>({key:"",data:null,error:""});
+  const [state, setState] = useState<{key:string;identity:string;data:T|null;error:string}>({key:"",identity:"",data:null,error:""});
   const enabled = !!path && !!scope.userId;
   const lastRequest=useRef<{identity:string;version:string}>(undefined);
   useEffect(()=>{
@@ -45,23 +45,23 @@ export function useResource<T>(path: string | null, revision = 0, keepData = tru
     return ()=>window.removeEventListener("online",refresh);
   },[enabled]);
   useEffect(() => {
-    if (!path || !scope.userId){setState({key,data:null,error:""});return;}
+    if (!path || !scope.userId){setState({key,identity,data:null,error:""});return;}
     let active = true;
     const previous=lastRequest.current;
     const force=previous?.identity===identity&&previous.version!==version;
     lastRequest.current={identity,version};
     loadResource<T>(scope,client,cacheKey,path,force)
       .then((data) => {
-        if (active && scope.isCurrent()) setState({key,data,error:""});
+        if (active && scope.isCurrent()) setState({key,identity,data,error:""});
       })
       .catch((error) => {
-        if (active && scope.isCurrent()) setState({key,data:keepData?cachedResource<T>(scope,cacheKey)??null:null,
+        if (active && scope.isCurrent()) setState({key,identity,data:keepData?cachedResource<T>(scope,cacheKey,previous?.identity===identity)??null:null,
           error:error instanceof Error?error.message:"No se pudo completar la consulta."});
       });
     return () => {active=false;};
   }, [path, scope, client, key, identity, keepData, cacheKey, version]);
   const current = enabled&&state.key === key && scope.isCurrent();
-  const data=current?state.data:enabled&&keepData?cachedResource<T>(scope,cacheKey)??null:null;
+  const data=current?state.data:enabled&&keepData?cachedResource<T>(scope,cacheKey,state.identity===identity)??null:null;
   return {
     data,
     loading: enabled&&!current&&data===null,

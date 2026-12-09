@@ -407,12 +407,13 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         backgroundColor: context.agroColors.orange,
         foregroundColor: Theme.of(context).colorScheme.onSecondary,
         onPressed:
-            () => pushPage(
-              context,
-              state.crop == null
-                  ? const CropWizardPage()
-                  : const ReportFormPage(kind: 'incident', openCamera: true),
-            ),
+            () =>
+                state.crop == null
+                    ? openCropWizard(context)
+                    : pushPage(
+                      context,
+                      const ReportFormPage(kind: 'incident', openCamera: true),
+                    ),
         child: const Icon(Icons.photo_camera_outlined, size: 28),
       ),
       bottomNavigationBar:
@@ -505,7 +506,9 @@ class _HomeTabState extends State<HomeTab> {
         ),
       );
     }
-    final information = asJson(state.summary['information']);
+    final information = asJson(
+      crop['information'] ?? state.summary['information'],
+    );
     final missing = information['missing'] as List? ?? [];
     final completed = (information['completed'] as num? ?? 0).toInt();
     final total = (information['total'] as num? ?? 0).toInt();
@@ -687,7 +690,7 @@ class _HomeTabState extends State<HomeTab> {
                 crop: crop,
                 parcels: state.crops,
                 onSelect: state.selectCrop,
-                onAdd: () => pushPage(context, const CropWizardPage()),
+                onAdd: () => openCropWizard(context),
                 compact: compact,
                 footer:
                     total > 0

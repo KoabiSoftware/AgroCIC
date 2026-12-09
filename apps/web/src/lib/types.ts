@@ -31,6 +31,7 @@ export interface Crop {
   stage: string;
   variety?: string;
   planted_at?: string;
+  information?: { completed: number; total: number; missing: string[] };
   created_at: string;
 }
 export const labels: Record<string, string> = {

@@ -148,16 +148,17 @@ function OfferCard({ offer }: { offer: PublishedOffer }) {
   </article>;
 }
 
-export function ParcelLimitNotice({ code, plan, onClose }: {
+export function ParcelLimitNotice({ code, plan, checkedLimit, onClose }: {
   code: ParcelLimitCode;
   plan: Plan;
+  checkedLimit?: number | null;
   onClose: () => void;
 }) {
   const [details, setDetails] = useState(false);
   const limits = usePlanLimits();
   const offers = usePublishedOffers();
-  const limit = limits[plan];
-  const pending = limit === null || (limit === undefined && code === "PARCEL_LIMIT_PENDING");
+  const limit = checkedLimit === undefined ? limits[plan] : checkedLimit;
+  const pending = code === "PARCEL_LIMIT_PENDING";
   const name = plan === "premium" ? "Premium" : "Gratuito";
   return (
     <Modal title={details ? "Planes de AgroCIC" : pending ? "Cupo de parcelas en configuración" : "Límite de parcelas alcanzado"} onClose={onClose}>
@@ -166,8 +167,8 @@ export function ParcelLimitNotice({ code, plan, onClose }: {
       ) : (
         <div className="parcel-limit-message">
           <Sprout size={28} aria-hidden="true" />
-          <p>{pending ? `El cupo del plan ${name} está pendiente de configuración.` : `Tu cuenta alcanzó el cupo al enviar el formulario.${typeof limit === "number" ? ` Cupo actual del plan ${name}: ${parcelLimitLabel(limit).toLowerCase()}.` : ""}`}</p>
-          {!pending && <p>Si sigues sin cupo, puedes archivar una parcela activa y conservar su historial.</p>}
+          <p>{pending ? `El cupo del plan ${name} está pendiente de configuración.` : `Ya ocupaste el cupo de tu plan ${name}.${typeof limit === "number" ? ` ${limit === 1 ? "Puedes tener 1 parcela activa" : `Puedes tener hasta ${limit} parcelas activas`}.` : ""}`}</p>
+          {!pending && <p>Puedes cambiar de plan o archivar una parcela activa para liberar espacio y conservar su historial.</p>}
           <div className="modal-actions">
             <button type="button" className="button button-outline" onClick={onClose}>Entendido</button>
             <button type="button" className="button button-green" onClick={() => setDetails(true)}>Cambiar plan</button>

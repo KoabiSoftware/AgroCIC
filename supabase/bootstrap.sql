@@ -4270,4 +4270,9 @@ update public.landing_settings
 set images='{"auth":"auth-coffee-sunrise.webp","empty_parcel":"first-parcel.webp"}'::jsonb || images
 where id;
 
+-- 202612090006_apply_empty_artwork.sql
+update public.landing_settings
+set images='{"empty_apply":"apply-care.webp"}'::jsonb || images
+where id;
+
 commit;

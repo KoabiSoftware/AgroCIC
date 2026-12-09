@@ -97,9 +97,14 @@ export class CoffeeController {
 
   @Get('me/modality')
   async modality(@Context() ctx: AuthRequest) {
-    const profile = unwrap<{modality:string}>(await ctx.db.rpc('my_account_profile'));
+    const [account, parcels] = await Promise.all([
+      ctx.db.rpc('my_account_profile'),
+      ctx.db.from('crops').select('id',{count:'exact',head:true}).eq('owner_id',ctx.user.id).is('archived_at',null),
+    ]);
+    const profile = unwrap<{modality:string}>(account);
+    unwrap(parcels);
     const config = unwrap<{code:string; parcel_limit:number|null; message_limit:number|null; benefits:string}>(await ctx.db.from('account_modalities').select('*').eq('code',profile.modality).single());
-    return {...config, billing_status:'pending_configuration', message_status:config.code === 'premium' ? 'available' : 'premium_required'};
+    return {...config, active_parcels:parcels.count, billing_status:'pending_configuration', message_status:config.code === 'premium' ? 'available' : 'premium_required'};
   }
 
   @Get('crops/:id/calculations')

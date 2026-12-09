@@ -297,15 +297,16 @@
 .panel-layout .field-in-panel .workspace-topbar { background: var(--app-surface); }
 .empty-parcel {
   display: grid; justify-items: center; align-content: center; text-align: center;
-  min-height: clamp(380px, 70vh, 620px); padding: clamp(22px, 4vw, 50px) 12px;
+  min-height: clamp(295px, 49svh, 430px); padding: clamp(18px, 3vw, 36px) 12px;
 }
-.empty-parcel img { width: clamp(174px, 38vw, 294px); height: auto; max-width: 100%; }
+.empty-parcel img { width: clamp(112px, 24vw, 198px); max-width: 100%; aspect-ratio: 1.2; object-fit: contain; }
 .empty-parcel h2 {
   margin: 8px 0 0; max-width: 19ch; color: var(--app-text); text-wrap: balance;
-  font-size: clamp(1.55rem, 3.45vw, 2.65rem); line-height: 1.08; letter-spacing: -.03em;
+  font-size: clamp(1.32rem, 2.7vw, 2rem); line-height: 1.14; letter-spacing: -.03em;
 }
 .empty-parcel p { max-width: 38ch; margin: 13px 0 23px; color: var(--app-muted); font-size: clamp(.95rem, 1.6vw, 1.15rem); }
 .empty-parcel .button { min-height: 46px; white-space: normal; }
+.farmer-points span { min-inline-size: 2ch; text-align: center; font-variant-numeric: tabular-nums; }
 @media (max-width: 639px) {
   .empty-parcel { min-height: 0; padding-block: clamp(26px, 6vh, 56px); }
   .panel-layout .field-in-panel .field-camera { width: 48px; height: 48px; border-radius: 15px; right: max(14px, env(safe-area-inset-right)); bottom: max(14px, env(safe-area-inset-bottom)); }

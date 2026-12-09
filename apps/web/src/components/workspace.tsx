@@ -93,6 +93,8 @@ export function resolveFieldSection(section?:string) {
   return section && farmerDestinations.some(item=>item.views.includes(section)) ? section : "home";
 }
 type TaskResult = "completed" | "partial" | "skipped";
+type ParcelCapacity = { code:"free"|"premium"; parcel_limit:number|null; active_parcels:number };
+type ParcelLimit = { code:ParcelLimitCode; plan:"free"|"premium"; checkedLimit?:number|null };
 type ModalState = { type: string; row?: Row; kind?: string; recordId?: string; photoIds?: string[]; cameraPhoto?: File };
 type WorkspaceProps = {
   initialSection?:string;
@@ -111,15 +113,19 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
   const { api, post, patch, upload, exportCsv } = client;
   const auth = useAuth(),
     router = useRouter();
+  const activeParcelKey=`agrocic.active_crop.${auth.scope.userId}`;
   const sidebar=useSidebar();
   const cameraInput = useRef<HTMLInputElement>(null);
   const [notice, setNotice] = useTransientNotice();
   const [localView, setLocalView] = useState(()=>resolveFieldSection(initialSection)),
     [revision, setRevision] = useState(0),
-    [selectedId, setSelectedId] = useState(""),
+    [selectedId, setSelectedId] = useState(()=>{
+      if (!auth.scope.userId) return "";
+      try { return sessionStorage.getItem(activeParcelKey) ?? ""; } catch { return ""; }
+    }),
     [modal, setModal] = useState<ModalState | null>(null),
     [failure, setFailure] = useState(""),
-    [parcelLimit, setParcelLimit] = useState<ParcelLimitCode | null>(null),
+    [parcelLimit, setParcelLimit] = useState<ParcelLimit | null>(null),
     [busy, setBusy] = useState(false),
     [reportFilter, setReportFilter] = useState("all");
   const view = accountPage ? "profile" : activeSection ?? localView;
@@ -135,6 +141,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
   const [syncing,setSyncing]=useState(false);
   const [syncError,setSyncError]=useState("");
   const syncLock=useRef(false);
+  const checkingParcelCapacity=useRef(false);
   const taskResultSaving=useRef(false);
   const taskResultAttempt=useRef<{taskId:string;status:TaskResult;record:PendingFieldRecord} | null>(null);
   const scope=auth.scope;
@@ -249,15 +256,32 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
     setModal({ type, row, kind, cameraPhoto, recordId: ['task-guide','report','plan'].includes(type) ? createUuid() : undefined,
       photoIds: type === 'report' ? Array.from({length:3}, createUuid) : undefined });
   };
+  async function addParcel() {
+    if (checkingParcelCapacity.current || !scope.isCurrent()) return;
+    checkingParcelCapacity.current=true;
+    setFailure("");
+    try {
+      const capacity=await api<ParcelCapacity>("/me/modality",{signal:AbortSignal.timeout(12_000)});
+      if(!scope.isCurrent())return;
+      const code=capacity.parcel_limit===null ? "PARCEL_LIMIT_PENDING"
+        : capacity.active_parcels>=capacity.parcel_limit ? "PARCEL_LIMIT_REACHED" : null;
+      if(code){
+        setParcelLimit({code,plan:capacity.code,checkedLimit:capacity.parcel_limit});
+      }else if(Number.isInteger(capacity.active_parcels)&&Number.isInteger(capacity.parcel_limit)){
+        open("crop");
+      }else{
+        setFailure("No pudimos comprobar el cupo de tu plan. Vuelve a intentarlo.");
+      }
+    }catch{
+      if(scope.isCurrent())setFailure("No pudimos comprobar el cupo de tu plan. Vuelve a intentarlo.");
+    }finally{
+      checkingParcelCapacity.current=false;
+    }
+  }
   useEffect(() => {
     if (!auth.loading && auth.configured && !auth.session)
       router.replace("/auth/ingresar");
   }, [auth.loading, auth.configured, auth.session, router]);
-  useEffect(() => {
-    if (crops.data?.length && !crops.data.some((c) => c.id === selectedId))
-      setSelectedId(crops.data.find(crop=>crop.id===sessionStorage.getItem(`agrocic.active_crop.${auth.session?.user.id}`))?.id ?? crops.data[0].id);
-    if (crops.data?.length === 0) setSelectedId("");
-  }, [auth.session?.user.id,crops.data, selectedId]);
   async function action(
     fn: () => Promise<unknown>,
     message: string | (()=>string),
@@ -274,7 +298,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
     } catch (e) {
       if (modal?.type!=="free-plan"&&e instanceof ApiRequestError && e.status === 409 &&
           (e.code === "PARCEL_LIMIT_REACHED" || e.code === "PARCEL_LIMIT_PENDING")) {
-        setParcelLimit(e.code);
+        setParcelLimit({code:e.code,plan:auth.profile?.modality ?? "free"});
       } else {
         setFailure((e as Error).message);
       }
@@ -307,10 +331,13 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
     }
   }
   function selectCrop(crop: Crop, destination="home") {
-    sessionStorage.setItem(`agrocic.active_crop.${auth.session?.user.id}`,crop.id);
-    setSelectedId(crop.id);
+    rememberCrop(crop.id);
     setView(destination);
     setNotice("");
+  }
+  function rememberCrop(id:string) {
+    try { sessionStorage.setItem(activeParcelKey,id); } catch {}
+    setSelectedId(id);
   }
   if (!auth.configured) return <SetupNotice />;
   if (auth.loading || !auth.session)
@@ -364,7 +391,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
     } catch {setNotice("No se pudieron cargar las observaciones anteriores.");}
     finally {setLoadingOlder(false);}
   }
-  const information = summary.data?.information;
+  const information = selected?.information ?? summary.data?.information;
   const incomplete = information?.missing || [];
   const cropLabel = selected
     ? `${selected.crop_type?.name || "Cultivo"} · ${selected.name}`
@@ -401,7 +428,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
         const result = modal?.row
           ? await patch(`/crops/${modal.row.id}`, value)
           : await post("/crops", value);
-        setSelectedId(result.id);
+        rememberCrop(result.id);
         setView("home");
       },
       modal?.row
@@ -572,7 +599,10 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
         <header className="workspace-topbar">
           <h1 className="workspace-module-title">{sectionTitle}</h1>
           <div>
-            {fieldExperience && progress.data && <button type="button" className="farmer-points" onClick={()=>goToFarmerView("progress")} aria-label={`Ver progreso, ${progress.data.available_coins ?? progress.data.points ?? 0} monedas`}><Coins size={17} aria-hidden="true"/> {progress.data.available_coins ?? progress.data.points ?? 0}</button>}
+            {fieldExperience && <button type="button" className="farmer-points" onClick={()=>goToFarmerView("progress")}
+              aria-label={progress.data ? `Ver progreso, ${progress.data.available_coins ?? progress.data.points ?? 0} monedas` : "Ver progreso"}>
+              <Coins size={17} aria-hidden="true"/><span>{progress.data ? progress.data.available_coins ?? progress.data.points ?? 0 : "—"}</span>
+            </button>}
             <AppearanceButton />
             {fieldExperience &&
             <button
@@ -625,11 +655,11 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
               {crops.loading ? (
                 <Loading />
               ) : crops.error&&!crops.data ? null : !selected ? (
-                <EmptyParcel onAdd={()=>open("crop")} />
+                <EmptyParcel onAdd={addParcel} />
               ) : (
                 <>
                   <ParcelHero crop={selected} crops={crops.data??[]} mode="home"
-                    onSelect={crop=>selectCrop(crop)} onAdd={()=>open("crop")}>
+                    onSelect={crop=>selectCrop(crop)} onAdd={addParcel}>
                     {information?.total>0 && <div className="parcel-hero-progress">
                       <div>
                         <p><strong>Ficha de la parcela</strong> · {information.completed} de {information.total} datos</p>
@@ -726,7 +756,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
               {!!crops.data?.length && <div className="workspace-module-actions">
                   <button
                     className="button button-green"
-                    onClick={() => open("crop")}
+                    onClick={addParcel}
                   >
                     <Plus size={16} />
                     Agregar cultivo
@@ -783,7 +813,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
                   ))}
                 </div>
               ) : (
-                <EmptyParcel onAdd={()=>open("crop")} />
+                <EmptyParcel onAdd={addParcel} />
               )}
             </>
           )}
@@ -800,7 +830,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
                     Nuevo reporte
                   </button>
               </div>}
-              {crops.loading ? <Loading /> : crops.data && !selected && <EmptyParcel onAdd={()=>open("crop")} />}
+              {crops.loading ? <Loading /> : crops.data && !selected && <EmptyParcel onAdd={addParcel} />}
               {selected && (
                 <>
                   <div className="tabs">
@@ -873,7 +903,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
           )}
           {view === "tasks" && (
             <>
-              {crops.loading ? <Loading /> : crops.data && !selected && <EmptyParcel onAdd={()=>open("crop")} />}
+              {crops.loading ? <Loading /> : crops.data && !selected && <EmptyParcel apply onAdd={addParcel} />}
               {selected && (
                 <>
                   <ParcelHero crop={selected} crops={crops.data??[]} mode="apply" onSelect={crop=>selectCrop(crop,"tasks")}>
@@ -963,7 +993,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
                     Exportar CSV
                   </button>
               </div>}
-              {crops.loading ? <Loading /> : crops.data && !selected && <EmptyParcel onAdd={()=>open("crop")} />}
+              {crops.loading ? <Loading /> : crops.data && !selected && <EmptyParcel onAdd={addParcel} />}
               {selected && (
                 <section className="card">
                   <div className="card-header">
@@ -1098,10 +1128,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
                 </section>
                 {selected && <section className="card field-profile-parcel">
                   <div className="field-card-title"><Sprout size={21} aria-hidden="true"/><h2>Mi parcela</h2></div>
-                  <label className="field">Parcela activa<select value={selected.id} onChange={event=>{
-                    sessionStorage.setItem(`agrocic.active_crop.${auth.session?.user.id}`,event.target.value);
-                    setSelectedId(event.target.value);
-                  }}>
+                  <label className="field">Parcela activa<select value={selected.id} onChange={event=>rememberCrop(event.target.value)}>
                     {crops.data?.map(crop=><option key={crop.id} value={crop.id}>{crop.name}</option>)}
                   </select></label>
                   <dl>
@@ -1261,7 +1288,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
       </main>
       {fieldExperience && <>
         <button type="button" className="button field-camera" aria-label="Reportar con foto" title="Reportar con foto"
-          onClick={()=>selected ? cameraInput.current?.click() : open("crop")}><Camera size={24} aria-hidden="true"/></button>
+          onClick={()=>selected ? cameraInput.current?.click() : void addParcel()}><Camera size={24} aria-hidden="true"/></button>
         <input hidden ref={cameraInput} type="file" accept="image/*" capture="environment" onChange={event=>{
           const photo=event.currentTarget.files?.[0];
           event.currentTarget.value="";
@@ -1566,7 +1593,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
           )}
         </Modal>
       )}
-      {parcelLimit && <ParcelLimitNotice code={parcelLimit} plan={auth.profile.modality === "premium" ? "premium" : "free"} onClose={closeParcelLimit} />}
+      {parcelLimit && <ParcelLimitNotice {...parcelLimit} onClose={closeParcelLimit} />}
     </>
   );
   return (
@@ -1575,13 +1602,13 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
     </div>
   );
 }
-function EmptyParcel({onAdd}:{onAdd:()=>void}) {
+function EmptyParcel({apply=false,onAdd}:{apply?:boolean;onAdd:()=>void}) {
   const {settings}=useLandingStatus();
   return (
     <section className="empty-parcel" aria-labelledby="empty-parcel-title">
-      <img src={landingImage("empty_parcel",settings)} width={560} height={498} alt="" decoding="async" />
-      <h2 id="empty-parcel-title">El primer paso empieza en tu parcela</h2>
-      <p>Registra un cultivo y comienza a construir su historia, una observación a la vez.</p>
+      <img src={landingImage(apply ? "empty_apply" : "empty_parcel",settings)} alt="" decoding="async" />
+      <h2 id="empty-parcel-title">{apply ? "Cuida tu cultivo paso a paso" : "El primer paso empieza en tu parcela"}</h2>
+      <p>{apply ? "Registra tu parcela para consultar su plan de fertilización y las tareas recomendadas." : "Registra un cultivo y comienza a construir su historia, una observación a la vez."}</p>
       <button type="button" className="button button-green" onClick={onAdd}>
         <Plus size={19} aria-hidden="true"/> Registrar mi primer cultivo
       </button>
@@ -1981,7 +2008,7 @@ function ParcelHero({crop,crops,mode,onSelect,onAdd,children}:{
   const area=crop.area_ha ? `${crop.area_ha} ha` : null;
   const details=[type,label(crop.stage),...(mode==="home"&&area ? [area] : [])].filter(Boolean).join(" · ");
   return <section className={`parcel-hero parcel-hero-${mode}`} aria-label={mode==="home" ? "Ficha de la parcela" : "Datos y fechas de mi parcela"}>
-    <CropCover crop={crop} className="parcel-hero-photo"/>
+    <CropCover crop={crop} className="parcel-hero-photo" priority/>
     <div className="parcel-hero-content">
       <div className="parcel-hero-identity">
         {mode==="apply" && <p className="parcel-hero-meta">{details}</p>}
@@ -2005,10 +2032,10 @@ function ParcelHero({crop,crops,mode,onSelect,onAdd,children}:{
   </section>;
 }
 
-function CropCover({crop,className="field-parcel-image"}: {crop:Crop;className?:string}) {
+function CropCover({crop,className="field-parcel-image",priority=false}: {crop:Crop;className?:string;priority?:boolean}) {
   const image=cropImage(crop);
   const [failed,setFailed]=useState("");
-  return <img className={className} src={image===failed ? "/images/hero-farm.webp" : image} alt=""
+  return <img className={className} src={image===failed ? "/images/hero-farm.webp" : image} alt="" fetchPriority={priority ? "high" : undefined}
     onError={()=>setFailed(image)}/>;
 }
 

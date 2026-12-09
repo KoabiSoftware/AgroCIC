@@ -10,6 +10,102 @@ import '../widgets/parcel_location_picker.dart';
 import 'work.dart' show ActivityHistoryPage;
 import 'parcel_services.dart' show ModalityPage;
 
+final _parcelChecks = <AppState>{};
+
+Future<void> openCropWizard(
+  BuildContext context, {
+  bool replace = false,
+}) async {
+  final state = context.read<AppState>();
+  final actor = state.userId;
+  if (!_parcelChecks.add(state)) return;
+  try {
+    final capacity = asJson(await state.api.get('/me/modality'));
+    if (!context.mounted || state.userId != actor) return;
+    final limit = capacity['parcel_limit'];
+    final active = capacity['active_parcels'];
+    final premium = capacity['code'] == 'premium';
+    if (capacity.containsKey('parcel_limit') && limit == null) {
+      await _showParcelLimit(context, pending: true, premium: premium);
+    } else if (limit is! int || active is! int) {
+      showMessage(context, 'No pudimos comprobar el cupo de tu plan.');
+    } else if (active >= limit) {
+      await _showParcelLimit(
+        context,
+        pending: false,
+        premium: premium,
+        limit: limit,
+      );
+    } else {
+      final route = MaterialPageRoute<void>(
+        builder: (_) => const CropWizardPage(),
+      );
+      final navigator = Navigator.of(context);
+      if (replace) {
+        await navigator.pushReplacement(route);
+      } else {
+        await navigator.push(route);
+      }
+    }
+  } catch (_) {
+    if (context.mounted && state.userId == actor) {
+      showMessage(
+        context,
+        'No pudimos comprobar el cupo de tu plan. Vuelve a intentarlo.',
+      );
+    }
+  } finally {
+    _parcelChecks.remove(state);
+  }
+}
+
+Future<void> _showParcelLimit(
+  BuildContext context, {
+  required bool pending,
+  required bool premium,
+  int? limit,
+}) async {
+  final plan = premium ? 'Premium' : 'Gratuito';
+  final capacity =
+      limit == null
+          ? ''
+          : limit == 1
+          ? ' Puedes tener 1 parcela activa.'
+          : ' Puedes tener hasta $limit parcelas activas.';
+  final details = await showDialog<bool>(
+    context: context,
+    builder:
+        (dialogContext) => AlertDialog(
+          icon: const Icon(Icons.grass_outlined),
+          title: Text(
+            pending
+                ? 'Cupo de parcelas en configuración'
+                : 'Límite de parcelas alcanzado',
+            textAlign: TextAlign.center,
+          ),
+          content: Text(
+            pending
+                ? 'El cupo del plan $plan está pendiente de configuración.'
+                : 'Ya ocupaste el cupo de tu plan $plan.$capacity\n\nPuedes cambiar de plan o archivar una parcela activa para liberar espacio y conservar su historial.',
+            textAlign: TextAlign.center,
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Entendido'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('Cambiar plan'),
+            ),
+          ],
+        ),
+  );
+  if (details == true && context.mounted) {
+    await pushPage(context, const ModalityPage());
+  }
+}
+
 Future<void> confirmDeleteParcel(BuildContext context, Json crop) async {
   final state = context.read<AppState>();
   final cropId = stringOf(crop['id']);
@@ -30,7 +126,8 @@ Future<void> confirmDeleteParcel(BuildContext context, Json crop) async {
 }
 
 class FirstParcel extends StatelessWidget {
-  const FirstParcel({super.key});
+  const FirstParcel({super.key, this.apply = false});
+  final bool apply;
 
   @override
   Widget build(BuildContext context) => Center(
@@ -41,19 +138,30 @@ class FirstParcel extends StatelessWidget {
         child: Column(
           children: [
             Image.asset(
-              'assets/images/first-parcel.webp',
-              width: 240,
+              apply
+                  ? 'assets/images/apply-care.webp'
+                  : 'assets/images/first-parcel.webp',
+              width: (MediaQuery.sizeOf(context).width * .38).clamp(
+                110.0,
+                175.0,
+              ),
+              height: 145,
+              fit: BoxFit.contain,
               excludeFromSemantics: true,
             ),
             gap,
             Text(
-              'El primer paso empieza en tu parcela',
+              apply
+                  ? 'Cuida tu cultivo paso a paso'
+                  : 'El primer paso empieza en tu parcela',
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.headlineSmall,
             ),
             smallGap,
             Text(
-              'Registra un cultivo y comienza a construir su historia, una observación a la vez.',
+              apply
+                  ? 'Registra tu parcela para consultar su plan de fertilización y las tareas recomendadas.'
+                  : 'Registra un cultivo y comienza a construir su historia, una observación a la vez.',
               textAlign: TextAlign.center,
               style: TextStyle(color: context.agroColors.muted, fontSize: 15),
             ),
@@ -61,7 +169,7 @@ class FirstParcel extends StatelessWidget {
             PrimaryButton(
               'Registrar mi primer cultivo',
               icon: Icons.add,
-              onPressed: () => pushPage(context, const CropWizardPage()),
+              onPressed: () => openCropWizard(context),
             ),
           ],
         ),
@@ -85,7 +193,7 @@ class CropListPage extends StatelessWidget {
                 'Agregar cultivo',
                 icon: Icons.add,
                 orange: true,
-                onPressed: () => pushPage(context, const CropWizardPage()),
+                onPressed: () => openCropWizard(context),
               ),
       child: RefreshIndicator(
         onRefresh: state.refresh,
@@ -299,41 +407,11 @@ class _CropWizardPageState extends State<CropWizardPage> {
       if (code == null) {
         setState(() => error = errorMessage(failure));
       } else {
-        final pending = code == 'PARCEL_LIMIT_PENDING';
-        final premium = state.profile['modality'] == 'premium';
-        final plan = premium ? 'Premium' : 'Gratuito';
-        final details = await showDialog<bool>(
-          context: context,
-          builder:
-              (dialogContext) => AlertDialog(
-                icon: const Icon(Icons.grass_outlined),
-                title: Text(
-                  pending
-                      ? 'Cupo de parcelas en configuración'
-                      : 'Límite de parcelas alcanzado',
-                  textAlign: TextAlign.center,
-                ),
-                content: Text(
-                  pending
-                      ? 'El cupo del plan $plan está pendiente de configuración.'
-                      : 'Tu cuenta alcanzó el cupo del plan $plan al enviar el formulario. Consulta el límite vigente en los detalles del plan.\n\nPuedes archivar una parcela activa y conservar su historial.',
-                  textAlign: TextAlign.center,
-                ),
-                actions: [
-                  TextButton(
-                    onPressed: () => Navigator.of(dialogContext).pop(false),
-                    child: const Text('Entendido'),
-                  ),
-                  FilledButton(
-                    onPressed: () => Navigator.of(dialogContext).pop(true),
-                    child: const Text('Cambiar plan'),
-                  ),
-                ],
-              ),
+        await _showParcelLimit(
+          context,
+          pending: code == 'PARCEL_LIMIT_PENDING',
+          premium: state.profile['modality'] == 'premium',
         );
-        if (details == true && mounted) {
-          await pushPage(context, const ModalityPage());
-        }
       }
     } finally {
       if (mounted) setState(() => busy = false);
@@ -626,10 +704,7 @@ class CropCreatedPage extends StatelessWidget {
         ),
         gap,
         OutlinedButton(
-          onPressed:
-              () => Navigator.of(context).pushReplacement(
-                MaterialPageRoute<void>(builder: (_) => const CropWizardPage()),
-              ),
+          onPressed: () => openCropWizard(context, replace: true),
           child: const Text('Agregar otro cultivo'),
         ),
       ],

@@ -12,9 +12,9 @@ export function resourceKey(role:string|undefined,path:string) {
   return `${role??""}:${path}`;
 }
 
-export function cachedResource<T>(scope:SessionScope,key:string):T|undefined {
+export function cachedResource<T>(scope:SessionScope,key:string,keepStale=false):T|undefined {
   const entry=scopes.get(scope)?.get(key);
-  return scope.isCurrent()&&entry&&Date.now()-entry.readAt<keepFor?entry.data as T:undefined;
+  return scope.isCurrent()&&entry&&(keepStale||Date.now()-entry.readAt<keepFor)?entry.data as T:undefined;
 }
 
 export function invalidateResource(scope:SessionScope,key:string,discard=false) {

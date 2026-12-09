@@ -250,6 +250,7 @@ class AuthPage extends StatefulWidget {
 
 class _AuthPageState extends State<AuthPage> {
   StreamSubscription<AuthState>? _authEvents;
+  late AuthMode mode = widget.mode;
   final form = GlobalKey<FormState>();
   final name = TextEditingController();
   final email = TextEditingController();
@@ -260,13 +261,13 @@ class _AuthPageState extends State<AuthPage> {
   bool accepted = false;
   String? error;
   String? success;
-  String get title => switch (widget.mode) {
+  String get title => switch (mode) {
     AuthMode.login => 'Tu campo te espera',
     AuthMode.register => 'Tu campo empieza aquí',
     AuthMode.forgot => 'Recupera tu acceso',
     AuthMode.reset => 'Elige tu nueva contraseña',
   };
-  String get action => switch (widget.mode) {
+  String get action => switch (mode) {
     AuthMode.login => 'Iniciar sesión',
     AuthMode.register => 'Crear cuenta',
     AuthMode.forgot => 'Enviar enlace',
@@ -283,8 +284,7 @@ class _AuthPageState extends State<AuthPage> {
         .onAuthStateChange
         .listen((event) {
           if (event.session != null &&
-              (widget.mode == AuthMode.login ||
-                  widget.mode == AuthMode.register)) {
+              (mode == AuthMode.login || mode == AuthMode.register)) {
             WidgetsBinding.instance.addPostFrameCallback((_) {
               if (mounted) {
                 Navigator.of(context).popUntil((route) => route.isFirst);
@@ -334,7 +334,7 @@ class _AuthPageState extends State<AuthPage> {
 
   Future<void> submit() async {
     if (!form.currentState!.validate()) return;
-    if (widget.mode == AuthMode.register && !accepted) {
+    if (mode == AuthMode.register && !accepted) {
       setState(
         () => error = 'Acepta la información de privacidad para continuar.',
       );
@@ -348,7 +348,7 @@ class _AuthPageState extends State<AuthPage> {
     final state = context.read<AppState>();
     final auth = state.client.auth;
     try {
-      switch (widget.mode) {
+      switch (mode) {
         case AuthMode.login:
           await auth.signInWithPassword(
             email: email.text.trim(),
@@ -410,11 +410,14 @@ class _AuthPageState extends State<AuthPage> {
       child: LayoutBuilder(
         builder: (context, constraints) {
           final accessMode =
-              widget.mode == AuthMode.login || widget.mode == AuthMode.register;
+              mode == AuthMode.login || mode == AuthMode.register;
           final split = accessMode && constraints.maxWidth >= 840;
           return Center(
             child: ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: split ? 1320 : 500),
+              constraints: BoxConstraints(
+                maxWidth: split ? 1030 : 480,
+                maxHeight: split ? 600 : constraints.maxHeight,
+              ),
               child:
                   split
                       ? Padding(
@@ -448,7 +451,7 @@ class _AuthPageState extends State<AuthPage> {
       padding: const EdgeInsets.all(20),
       children: [
         if (showArtwork) ...[
-          const SizedBox(height: 178, child: _AccessArtwork()),
+          const SizedBox(height: 136, child: _AccessArtwork()),
           gap,
         ],
         if (accessMode) ...[
@@ -464,23 +467,27 @@ class _AuthPageState extends State<AuthPage> {
                 label: Text('Crear cuenta'),
               ),
             ],
-            selected: {widget.mode},
+            selected: {mode},
             onSelectionChanged:
                 busy
                     ? null
                     : (modes) {
-                      final mode = modes.single;
-                      if (mode == widget.mode) return;
-                      Navigator.of(context).pushReplacement(
-                        MaterialPageRoute<void>(
-                          builder: (_) => AuthPage(mode: mode),
-                        ),
-                      );
+                      final selectedMode = modes.single;
+                      if (selectedMode == mode) return;
+                      setState(() {
+                        mode = selectedMode;
+                        password.clear();
+                        confirmation.clear();
+                        obscure = true;
+                        accepted = false;
+                        error = null;
+                        success = null;
+                      });
                     },
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 14),
         ],
-        if (widget.mode == AuthMode.forgot) ...[
+        if (mode == AuthMode.forgot) ...[
           Center(
             child: CircleAvatar(
               radius: 41,
@@ -494,9 +501,9 @@ class _AuthPageState extends State<AuthPage> {
           ),
           const SizedBox(height: 22),
         ],
-        Text(title, style: Theme.of(context).textTheme.headlineMedium),
+        Text(title, style: Theme.of(context).textTheme.headlineSmall),
         smallGap,
-        Text(switch (widget.mode) {
+        Text(switch (mode) {
           AuthMode.register => 'Después podrás agregar tus cultivos.',
           AuthMode.forgot =>
             'Te enviaremos un enlace para crear una contraseña nueva.',
@@ -505,7 +512,7 @@ class _AuthPageState extends State<AuthPage> {
             'Usa una contraseña única de al menos 8 caracteres.',
         }, style: TextStyle(color: context.agroColors.muted, fontSize: 15)),
         const SizedBox(height: 28),
-        if (widget.mode == AuthMode.register)
+        if (mode == AuthMode.register)
           formField(
             'Nombre completo',
             name,
@@ -513,7 +520,7 @@ class _AuthPageState extends State<AuthPage> {
             icon: Icons.person_outline,
             autofillHints: const [AutofillHints.name],
           ),
-        if (widget.mode != AuthMode.reset)
+        if (mode != AuthMode.reset)
           formField(
             'Correo electrónico',
             email,
@@ -530,19 +537,17 @@ class _AuthPageState extends State<AuthPage> {
                         ? null
                         : 'Escribe un correo válido.',
           ),
-        if (widget.mode != AuthMode.forgot) ...[
+        if (mode != AuthMode.forgot) ...[
           TextFormField(
             controller: password,
             obscureText: obscure,
             autofillHints:
-                widget.mode == AuthMode.login
+                mode == AuthMode.login
                     ? const [AutofillHints.password]
                     : const [AutofillHints.newPassword],
             decoration: InputDecoration(
               labelText:
-                  widget.mode == AuthMode.reset
-                      ? 'Nueva contraseña'
-                      : 'Contraseña',
+                  mode == AuthMode.reset ? 'Nueva contraseña' : 'Contraseña',
               prefixIcon: Icon(
                 Icons.lock_outline,
                 color: context.agroColors.accent,
@@ -559,16 +564,15 @@ class _AuthPageState extends State<AuthPage> {
             ),
             validator:
                 (value) =>
-                    (value?.length ?? 0) <
-                            (widget.mode == AuthMode.login ? 1 : 8)
-                        ? (widget.mode == AuthMode.login
+                    (value?.length ?? 0) < (mode == AuthMode.login ? 1 : 8)
+                        ? (mode == AuthMode.login
                             ? 'Escribe tu contraseña.'
                             : 'Usa al menos 8 caracteres.')
                         : null,
           ),
           gap,
         ],
-        if (widget.mode == AuthMode.reset)
+        if (mode == AuthMode.reset)
           formField(
             'Repite la contraseña',
             confirmation,
@@ -578,7 +582,7 @@ class _AuthPageState extends State<AuthPage> {
                         ? null
                         : 'Las contraseñas no coinciden.',
           ),
-        if (widget.mode == AuthMode.login)
+        if (mode == AuthMode.login)
           Align(
             alignment: Alignment.centerRight,
             child: TextButton(
@@ -588,7 +592,7 @@ class _AuthPageState extends State<AuthPage> {
               child: const Text('Olvidé mi contraseña'),
             ),
           ),
-        if (widget.mode == AuthMode.register) ...[
+        if (mode == AuthMode.register) ...[
           CheckboxListTile(
             value: accepted,
             contentPadding: EdgeInsets.zero,
@@ -613,9 +617,9 @@ class _AuthPageState extends State<AuthPage> {
           ),
           gap,
         ],
-        if (!(widget.mode == AuthMode.register && success != null))
+        if (!(mode == AuthMode.register && success != null))
           PrimaryButton(action, busy: busy, onPressed: submit),
-        if (success != null && widget.mode == AuthMode.register) ...[
+        if (success != null && mode == AuthMode.register) ...[
           OutlinedButton.icon(
             onPressed: busy ? null : resend,
             icon: const Icon(Icons.mark_email_read_outlined),
@@ -682,7 +686,7 @@ class _AccessArtwork extends StatelessWidget {
               ),
               style: TextStyle(
                 color: Colors.white,
-                fontSize: wide ? 46 : 25,
+                fontSize: wide ? 36 : 20,
                 height: 1.06,
                 fontWeight: FontWeight.w800,
               ),

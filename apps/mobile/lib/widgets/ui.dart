@@ -702,6 +702,7 @@ class CropTypeImage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Image.asset(
     'assets/images/${cropImage(crop)}',
+    gaplessPlayback: true,
     height: height,
     width: width,
     fit: BoxFit.cover,

@@ -19,6 +19,7 @@ export const landingImages = {
   cta: ["Imagen del cierre", "farmer.webp"],
   auth: ["Imagen de acceso", "auth-coffee-sunrise.webp"],
   empty_parcel: ["Ilustración de la primera parcela", "first-parcel.webp"],
+  empty_apply: ["Ilustración de Aplicar sin parcela", "apply-care.webp"],
 } as const;
 export type ImageSlot=keyof typeof landingImages;
 export type LandingSettings={

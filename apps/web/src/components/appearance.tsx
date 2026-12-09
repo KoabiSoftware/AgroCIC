@@ -43,6 +43,7 @@ export function AppearanceButton() {
   const { mode, toggle } = useContext(AppearanceContext);
   const label = mode === "dark" ? "Activar modo claro" : "Activar modo oscuro";
   return <button type="button" className="icon-button appearance-toggle" aria-label={label} title={label} onClick={toggle}>
-    {mode === "dark" ? <Sun size={19} aria-hidden="true" /> : <Moon size={19} aria-hidden="true" />}
+    <Sun className="appearance-sun" size={19} aria-hidden="true" />
+    <Moon className="appearance-moon" size={19} aria-hidden="true" />
   </button>;
 }

@@ -80,6 +80,9 @@ html[data-appearance="dark"]:has(.workspace, .loading-page, .auth-shell, .premiu
 .workspace .account-plan-premium { background: var(--app-green-soft); border-color: var(--app-green-border); }
 .workspace .account-plan-card h3 small { background: var(--app-green-soft); color: var(--app-accent); }
 .auth-topbar-actions { display: flex; align-items: center; gap: 8px; }
+.appearance-toggle .appearance-sun,
+[data-appearance="dark"] .appearance-toggle .appearance-moon { display: none; }
+[data-appearance="dark"] .appearance-toggle .appearance-sun { display: block; }
 .auth-topbar .appearance-toggle { display: grid; place-items: center; border-radius: 10px; flex: none; }
 [data-appearance="dark"] .auth-layout.auth-compact { background: var(--app-bg); color: var(--app-text); }
 [data-appearance="dark"] .auth-compact :is(.auth-shell, .auth-main) { background: var(--app-surface); border-color: var(--app-border); color: var(--app-text); }
