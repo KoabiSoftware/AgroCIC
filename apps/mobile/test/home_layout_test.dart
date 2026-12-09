@@ -112,7 +112,10 @@ void main() {
       await tester.scrollUntilVisible(
         link,
         180,
-        scrollable: find.byType(Scrollable).first,
+        scrollable: find.ancestor(
+          of: find.byType(ParcelBanner).first,
+          matching: find.byType(Scrollable),
+        ).first,
       );
       expect(link, findsOneWidget);
       expect(tester.takeException(), isNull);
