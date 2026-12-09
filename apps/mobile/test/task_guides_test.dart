@@ -210,10 +210,10 @@ void main() {
     expect(find.text('Inspección QA'), findsOneWidget);
     expect(find.text('Comenzar'), findsOneWidget);
     expect(
-      find.text('Hay labores que requieren revisión individual del agrónomo.'),
+      find.text('Hay tareas que requieren revisión individual del agrónomo.'),
       findsOneWidget,
     );
-    expect(find.text('Hoy no tienes labores programadas'), findsNothing);
+    expect(find.text('Hoy no tienes tareas programadas'), findsNothing);
     await tester.tap(find.text('Comenzar'));
     await tester.pumpAndSettle();
     expect(find.text('Guía técnica · Versión 2'), findsOneWidget);
