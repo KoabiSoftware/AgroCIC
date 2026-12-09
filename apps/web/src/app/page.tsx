@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowUpRight,
+  Bot,
   Plus,
   Minus,
   MapPin,
@@ -15,6 +16,7 @@ import {
   ChevronDown,
   ChevronRight,
   Menu,
+  Monitor,
   X,
   LayoutDashboard,
   ChartNoAxesCombined,
@@ -33,24 +35,21 @@ import "./landing.css";
 
 const crops = [
   {
+    name: "Café",
+    imageSlot: "coffee",
+    detail: "Disponible para registrar parcelas.",
+  },
+  {
     name: "Cacao",
-    image: "cacao.webp",
+    imageSlot: "cacao",
     detail: "Posible expansión futura.",
-    place: "La Esperanza",
   },
   {
     name: "Maíz",
-    image: "maiz.webp",
+    imageSlot: "corn",
     detail: "Posible expansión futura.",
-    place: "Parcela Norte",
   },
-  {
-    name: "Café",
-    image: "cafe.webp",
-    detail: "Disponible para registrar parcelas.",
-    place: "El Mirador",
-  },
-];
+] as const;
 const faqs = [
   [
     "¿Puedo gestionar varios cultivos con la misma cuenta?",
@@ -71,8 +70,15 @@ const faqs = [
 ];
 
 const Brand = AgroBrand;
+const exampleParcels = ["El Mirador", "Los Cedros"];
+const exampleTasks = [
+  { title: "Revisar fertilización", icon: CalendarDays },
+  { title: "Registrar observación", icon: Camera },
+  { title: "Consultar reportes", icon: ClipboardList },
+];
+
 function DashboardPreview() {
-  const [active, setActive] = useState(2);
+  const [active, setActive] = useState(exampleParcels[0]);
   const {settings}=useLandingStatus();
   return (
     <div
@@ -106,21 +112,14 @@ function DashboardPreview() {
           <span className="example-badge">Vista de ejemplo</span>
         </div>
         <div className="preview-switcher">
-          <span>Parcela activa</span>
-          {[2].map((i) => (
-            <button
-              type="button"
-              className={active === i ? "active" : ""}
-              aria-pressed={active === i}
-              key={i}
-              onClick={() => setActive(i)}
-            >
-              <Leaf size={14} />
-              {crops[i].place}
-              {active === i && <ChevronDown size={13} />}
-            </button>
-          ))}
-          <Link className="add-preview" href="/auth/registro">
+          <label className="preview-parcel-choice">
+            <Leaf size={18} aria-hidden="true" />
+            <select aria-label="Parcela de ejemplo" value={active} onChange={event=>setActive(event.target.value)}>
+              {exampleParcels.map(parcel=><option key={parcel}>{parcel}</option>)}
+            </select>
+            <ChevronDown size={16} aria-hidden="true" />
+          </label>
+          <Link className="add-preview" href="/auth/registro" aria-label="Agregar parcela">
             <Plus size={14} />
             <span>Agregar parcela</span>
           </Link>
@@ -131,30 +130,27 @@ function DashboardPreview() {
               src={landingImage("map",settings)}
               alt="Vista aérea ilustrativa de una parcela"
             />
-            <svg viewBox="0 0 500 250" aria-hidden="true">
+            <svg viewBox="0 0 500 250" preserveAspectRatio="none" aria-hidden="true">
               <path
                 d="M82 175L132 66 260 37 424 102 383 203 204 222Z"
                 fill="#009f0818"
                 stroke="var(--brand-green)"
-                strokeWidth="4"
+                strokeWidth="2"
+                vectorEffect="non-scaling-stroke"
                 strokeLinejoin="round"
               />
             </svg>
             <span key={active} className="parcel-selection" aria-live="polite">
               <MapPin size={13} />
-              {crops[active].name} · {crops[active].place}
+              Café · {active}
             </span>
           </div>
           <div className="preview-tasks">
             <h4>Próximas tareas</h4>
-            {[
-              "Revisar fertilización",
-              "Registrar observación",
-              "Consultar reportes",
-            ].map((t, i) => (
-              <div key={t}>
-                {i === 1 ? <Camera size={17} /> : <CalendarDays size={17} />}
-                <span>{t}</span>
+            {exampleTasks.map(({title, icon: Icon}) => (
+              <div key={title}>
+                <Icon size={17} aria-hidden="true" />
+                <span>{title}</span>
                 <ChevronRight size={14} />
               </div>
             ))}
@@ -385,31 +381,34 @@ export default function Landing() {
               Cultivos
             </a>
             <a href="#planes" onClick={() => setMobileMenu(false)}>Planes</a>
-            <Link href="/auth/ingresar">
-              Comenzar <ArrowUpRight size={16} />
-            </Link>
           </div>
         )}
       </header>
       <section className="hero" id="contenido">
         <div className="hero-copy">
-          <div className="eyebrow">CENTRO DE INTELIGENCIA DEL CULTIVO</div>
+          <div className="eyebrow">
+            <span className="hero-emblem" aria-hidden="true"><Leaf size={20} /></span>
+            CENTRO DE INTELIGENCIA DEL CULTIVO
+          </div>
           <h1>
             Tu campo,
             <br />
             <em>en perspectiva</em>
           </h1>
           <p>
-            Organiza tu parcela de café, conserva sus análisis de suelo y registra tus aplicaciones de abonamiento.
+            Organiza tu cafetal, guarda tus análisis de suelo y registra cada abonamiento.
           </p>
           {settings?.maintenance&&<p className="landing-platform-notice" role="status">{settings.maintenance_message||defaultMaintenanceMessage}</p>}
           {updateVersion&&<p className="landing-release-label" role="status">Nueva actualización disponible · {updateVersion}</p>}
           <div className="hero-actions">
-            {hasDownload&&<a className={`button button-green ${updatePlatform==="android"?"highlight-download":""}`} href={`${API_URL}/platform/android/download`}>
-              Descargar APK Android <Download size={18} />
+            {hasDownload&&<a className={`button button-green hero-download-android ${updatePlatform==="android"?"highlight-download":""}`} href={`${API_URL}/platform/android/download`}>
+              <Bot className="download-platform-icon" size={22} aria-hidden="true" />
+              <span>Descargar APK para Android</span><Download size={19} aria-hidden="true" />
             </a>}
-            {hasWindowsDownload&&<a className={`button button-green ${updatePlatform==="windows"?"highlight-download":""}`} href={`${API_URL}/platform/windows/download`}>
-              {settings?.windows_download_format === "installer" ? "Instalar app de escritorio" : "Descargar para Windows"} <Download size={18} />
+            {hasWindowsDownload&&<a className={`button button-green hero-download-desktop ${updatePlatform==="windows"?"highlight-download":""}`} href={`${API_URL}/platform/windows/download`}>
+              <Monitor className="download-platform-icon" size={22} aria-hidden="true" />
+              <span>{settings?.windows_download_format === "installer" ? "Instalar en escritorio" : "Descargar para Windows"}</span>
+              <Download size={18} aria-hidden="true" />
             </a>}
             <a className="text-link" href="#plataforma">
               Ver funciones <ArrowDownIcon />
@@ -427,7 +426,7 @@ export default function Landing() {
           <DashboardPreview />
         </div>
       </section>
-      <CropCarousel crops={crops.map((crop,index)=>({...crop,image:landingImage((["cacao","corn","coffee"] as const)[index],settings)}))} />
+      <CropCarousel crops={crops.map(({name, imageSlot, detail})=>({name, detail, image:landingImage(imageSlot,settings)}))} />
       <section className="section features-section" id="plataforma">
         <div className="kicker">
           <span />
