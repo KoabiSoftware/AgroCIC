@@ -205,7 +205,19 @@
 .farmer-navigation-brand,
 .farmer-app-layout .farmer-desktop-section { display: none; }
 
-.farmer-parcels { display: flex; gap: 16px; overflow-x: auto; padding: 4px 4px 13px; margin-block: 4px .65rem; }
+.farmer-parcel-picker { max-width: 500px; margin-block: 0 1rem; }
+.farmer-workspace .farmer-parcel-switch {
+  display: grid; grid-template-columns: 46px minmax(0,1fr) auto; gap: .65rem; align-items: center;
+  width: 100%; text-align: left; margin: 0; padding: .7rem;
+}
+.farmer-workspace .farmer-parcel-switch[aria-expanded="true"] { grid-template-columns: minmax(0,1fr) auto; }
+.farmer-parcel-switch img { width: 46px; height: 46px; border-radius: 50%; object-fit: cover; }
+.farmer-parcel-switch strong, .farmer-parcel-switch small { display: block; overflow-wrap: anywhere; }
+.farmer-parcel-switch small { color: var(--app-muted); margin-top: .18rem; }
+.farmer-parcel-switch > svg { color: var(--app-accent); }
+.farmer-parcel-switch[aria-expanded="true"] > svg { transform: rotate(180deg); }
+.farmer-parcel-picker > [hidden] { display: none; }
+.farmer-parcels { display: flex; gap: 16px; overflow-x: auto; padding: 4px 4px 13px; margin-block: 8px 0; }
 .farmer-parcels button {
   display: flex; flex-direction: column; align-items: center; gap: 7px; flex: 0 0 80px; min-width: 0; padding: 0;
   color: var(--app-text); text-align: center; font-size: .85rem; font-weight: 600;
@@ -238,6 +250,8 @@
 .field-card-title > svg { flex: none; color: var(--app-accent); }
 .field-card-title > h2 { margin: 0; }
 .field-weather { display: grid; gap: .8rem; }
+.field-weather-heading { display: flex; align-items: center; justify-content: space-between; gap: .55rem; }
+.field-weather-heading > .icon-button { flex: none; }
 .field-weather :is(.field-card-title, p, dl) { margin: 0; }
 .field-weather > .button { justify-self: start; }
 .field-weather-temperature { display: flex; flex-wrap: wrap; align-items: baseline; gap: .35rem .7rem; }

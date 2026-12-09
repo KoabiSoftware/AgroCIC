@@ -14,9 +14,15 @@ class RealtimeBody extends StatefulWidget {
     required this.builder,
     required this.table,
     this.accountScoped = false,
+    this.revision = 0,
+    this.initialData,
+    this.loadingView,
   });
   final String table;
   final bool accountScoped;
+  final int revision;
+  final Object? initialData;
+  final Widget? loadingView;
   final Future<dynamic> Function() load;
   final Widget Function(dynamic data, VoidCallback reload) builder;
 
@@ -67,6 +73,12 @@ class _RealtimeBodyState extends State<RealtimeBody>
   }
 
   @override
+  void didUpdateWidget(RealtimeBody oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.revision != widget.revision) _revision++;
+  }
+
+  @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) _refresh();
   }
@@ -88,7 +100,12 @@ class _RealtimeBodyState extends State<RealtimeBody>
       load: widget.load,
       builder: widget.builder,
       revision: _revision,
-      keepData: widget.table == 'learning_revision',
+      keepData:
+          widget.initialData != null ||
+          widget.loadingView != null ||
+          widget.table == 'learning_revision',
+      initialData: widget.initialData,
+      loadingView: widget.loadingView,
     );
   }
 }

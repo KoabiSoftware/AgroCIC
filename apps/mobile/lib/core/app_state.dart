@@ -124,6 +124,7 @@ class AppState extends ChangeNotifier {
       if (userId != id || _loadedUser != id || epoch != _refreshEpoch) return;
       selectedCropId = prefs.getString('agrocic.active_crop.$id');
       _loadCache(id);
+      loading = profile.isEmpty;
       _watchAccountPlan(id);
     }
     notifyListeners();
@@ -144,6 +145,8 @@ class AppState extends ChangeNotifier {
       progress = asJson(results[2]);
       if (!crops.any((item) => item['id'] == selectedCropId)) {
         selectedCropId = crops.isEmpty ? null : crops.first['id'] as String;
+        summary =
+            selectedCropId == null ? {} : _savedSummary(id, selectedCropId!);
       }
       await _saveCache(id);
       if (userId != id || _loadedUser != id || epoch != _refreshEpoch) return;
@@ -295,22 +298,14 @@ class AppState extends ChangeNotifier {
     if (actor == null || !crops.any((crop) => crop['id'] == id)) return;
     final epoch = _refreshEpoch;
     selectedCropId = id;
-    summary = {};
-    if (userId != null) {
-      await prefs.setString('agrocic.active_crop.$userId', id);
+    summary = _savedSummary(actor, id);
+    error = null;
+    notifyListeners();
+    try {
+      await prefs.setString('agrocic.active_crop.$actor', id);
       if (userId != actor || _loadedUser != actor || selectedCropId != id) {
         return;
       }
-      try {
-        summary = asJson(
-          jsonDecode(prefs.getString('agrocic.summary.$userId.$id') ?? '{}'),
-        );
-      } catch (_) {
-        summary = {};
-      }
-    }
-    notifyListeners();
-    try {
       await refreshSummary();
       if (userId == actor &&
           _loadedUser == actor &&
@@ -397,10 +392,31 @@ class AppState extends ChangeNotifier {
           !canRetryOffline(error)) {
         rethrow;
       }
-      final saved = prefs.getString(key);
-      if (saved != null) return jsonDecode(saved);
+      final saved = cachedDownload(path);
+      if (saved != null) return saved;
       if (offlineDefault != null) return offlineDefault;
       rethrow;
+    }
+  }
+
+  dynamic cachedDownload(String path) {
+    final actor = userId;
+    if (actor == null) return null;
+    try {
+      final value = prefs.getString('agrocic.download.$actor.$path');
+      return value == null ? null : jsonDecode(value);
+    } on FormatException {
+      return null;
+    }
+  }
+
+  Json _savedSummary(String actor, String id) {
+    try {
+      return asJson(
+        jsonDecode(prefs.getString('agrocic.summary.$actor.$id') ?? '{}'),
+      );
+    } on FormatException {
+      return {};
     }
   }
 
@@ -414,13 +430,11 @@ class AppState extends ChangeNotifier {
       crops = asList(cache['crops']);
       cropTypes = asList(cache['crop_types']);
       progress = asJson(cache['progress']);
-      selectedCropId ??= crops.isEmpty ? null : crops.first['id'] as String;
-      if (selectedCropId != null) {
-        summary = asJson(
-          jsonDecode(
-            prefs.getString('agrocic.summary.$id.$selectedCropId') ?? '{}',
-          ),
-        );
+      if (!crops.any((item) => item['id'] == selectedCropId)) {
+        selectedCropId = crops.isEmpty ? null : crops.first['id'] as String;
+      }
+      if (selectedCropId case final activeId?) {
+        summary = _savedSummary(id, activeId);
       }
     } catch (_) {
       /* An invalid cache never replaces server data. */

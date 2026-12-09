@@ -1,6 +1,6 @@
 "use client";
 import "./farmer-workspace.css";
-import { useState, useEffect, useCallback, useRef, FormEvent } from "react";
+import { useState, useEffect, useCallback, useId, useRef, FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import {
   LayoutDashboard,
@@ -16,14 +16,11 @@ import {
   CalendarDays,
   Check,
   ChevronRight,
+  ChevronDown,
   Download,
   Pencil,
   Bell,
   Settings2,
-  CloudSun,
-  Droplets,
-  CloudRain,
-  Wind,
   ShieldCheck,
   FileText,
   Archive,
@@ -47,6 +44,7 @@ import { UploadedTrainingVideo } from "./uploaded-training-video";
 import { AccountAvatar, AccountMenu, SidebarHeader, SidebarToggle, useSidebar } from "./account-menu";
 import { AccountPlans, ParcelLimitNotice, type ParcelLimitCode } from "./account-plans";
 import { ParcelLocation } from "./parcel-location";
+import { ParcelWeather } from "./parcel-weather";
 import { ApiRequestError } from "@/lib/scoped-request";
 import { createUuid } from "@/lib/uuid";
 import { listPendingRecords, prepareOfflineShell, removePendingRecord, saveOfflineDownload, savePendingRecord, sendFieldRecord, type PendingFieldRecord } from "@/lib/farmer-offline";
@@ -98,6 +96,8 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
     router = useRouter();
   const sidebar=useSidebar();
   const cameraInput = useRef<HTMLInputElement>(null);
+  const parcelChoicesId=useId();
+  const [showParcelChoices,setShowParcelChoices]=useState(true);
   const [localView, setLocalView] = useState(initialSection === "profile" || initialSection === "notifications" || fieldSections.some(item=>item.id===initialSection)?initialSection!:"home"),
     [revision, setRevision] = useState(0),
     [selectedId, setSelectedId] = useState(""),
@@ -558,6 +558,15 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
     if(section==="history")warm([`${path}/activities`]);
     if(section==="tasks")warm([`${path}/plans`]);
   }
+  const cropPhotoControl=selected && (
+    <label className="button button-outline field-photo-upload">
+      <Camera size={17} aria-hidden="true"/>{selected.photo_path ? "Cambiar foto" : "Añadir foto"}
+      <input type="file" accept="image/jpeg,image/png,image/webp,image/heic" disabled={busy} onChange={event=>{
+        void saveCropPhoto(selected,event.currentTarget.files?.[0]);
+        event.currentTarget.value="";
+      }}/>
+    </label>
+  );
   const content = (
     <>
       {useFarmerBar && <nav className="farmer-navigation" aria-label="Módulos del agricultor">
@@ -678,30 +687,39 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
                 </div>
               ) : (
                 <>
-                  {useFarmerBar && <section className="farmer-parcels" aria-label="Mis parcelas">
-                    {crops.data?.map(crop=><button key={crop.id} type="button" aria-pressed={crop.id===selected.id} onClick={()=>setSelectedId(crop.id)}>
-                      <CropCover crop={crop}/><span>{crop.name}</span>
-                    </button>)}
-                    <button type="button" onClick={()=>open("crop")}><span className="farmer-add-parcel"><Plus size={23} /></span><span>Agregar</span></button>
+                  {useFarmerBar && <section className="farmer-parcel-picker" aria-label="Mis parcelas">
+                    <button type="button" className="card farmer-parcel-switch" aria-expanded={showParcelChoices} aria-controls={parcelChoicesId}
+                      aria-label={showParcelChoices?"Contraer parcelas":`Expandir parcelas. Parcela activa: ${selected.name}`}
+                      onClick={()=>setShowParcelChoices(value=>!value)}>
+                      {showParcelChoices ? <strong>Mis parcelas</strong> : <>
+                        <CropCover crop={selected}/>
+                        <span><strong>{selected.crop_type?.name || "Cultivo"} · {selected.name}</strong>
+                          <small>{selected.location_label || "Ubicación por completar"}</small></span>
+                      </>}
+                      <ChevronDown size={19} aria-hidden="true"/>
+                    </button>
+                    <div id={parcelChoicesId} hidden={!showParcelChoices}>
+                      <div className="farmer-parcels">
+                        {crops.data?.map(crop=><button key={crop.id} type="button" aria-pressed={crop.id===selected.id} onClick={()=>selectCrop(crop)}>
+                          <CropCover crop={crop}/><span>{crop.name}</span>
+                        </button>)}
+                        <button type="button" onClick={()=>open("crop")}><span className="farmer-add-parcel"><Plus size={23} /></span><span>Agregar</span></button>
+                      </div>
+                      {cropPhotoControl}
+                    </div>
                   </section>}
                   {summary.error && (
                     <ErrorNotice message={summary.error} onRetry={reload} />
                   )}
-                  <article className="card field-parcel-banner">
+                  {!useFarmerBar && <article className="card field-parcel-banner">
                     <CropCover crop={selected}/>
                     <div>
                       <span className="badge">{selected.crop_type?.name || "Mi cultivo"}</span>
                       <h2>{selected.name}</h2>
                       <p><MapPin size={16} aria-hidden="true"/> {selected.location_label || "Ubicación por completar"}</p>
                     </div>
-                    <label className="button button-outline field-photo-upload">
-                      <Camera size={17} aria-hidden="true"/>{selected.photo_path ? "Cambiar foto" : "Añadir foto"}
-                      <input type="file" accept="image/jpeg,image/png,image/webp,image/heic" disabled={busy} onChange={event=>{
-                        void saveCropPhoto(selected,event.currentTarget.files?.[0]);
-                        event.currentTarget.value="";
-                      }}/>
-                    </label>
-                  </article>
+                    {cropPhotoControl}
+                  </article>}
                   {information?.total > 0 && <section className="card field-ficha-progress" aria-label="Datos de la parcela">
                     <div><strong>Datos de tu parcela</strong><span>{information.completed} de {information.total} completos</span></div>
                     <progress max={information.total} value={information.completed} aria-label="Datos de la parcela completados"/>
@@ -730,7 +748,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
                         onActivity={entry => open("activity",{title:String(entry.title).slice(0,160),library_entry_id:entry.id,category:"maintenance"})} />
                     </div>
                     <div className="field-home-column">
-                      <Weather key={selected.id} crop={selected} revision={revision} onEditLocation={()=>open("crop",selected)} />
+                      <ParcelWeather key={`${selected.id}:${selected.latitude}:${selected.longitude}`} crop={selected} revision={revision} onEditLocation={()=>open("crop",selected)} />
                       <section className="card field-ficha">
                         <div className="card-header">
                           <h2 className="farmer-section-title">Ficha del cultivo</h2>
@@ -2356,32 +2374,6 @@ function SignedDocument({ path }: { path: string }) {
   ) : result.error ? (
     <ErrorNotice message={result.error} />
   ) : null;
-}
-function Weather({crop,revision,onEditLocation}:{crop:Crop;revision:number;onEditLocation:()=>void}) {
-  const hasLocation=crop.latitude!=null && crop.longitude!=null;
-  const [attempt,setAttempt]=useState(0);
-  const weather=useResource<Row>(hasLocation ? `/crops/${crop.id}/weather` : null,revision+attempt,false);
-  const current=weather.data?.current;
-  const units=weather.data?.units;
-  const reading=(key:string,unit:string)=>current?.[key]==null ? "—" : `${current[key]} ${units?.[key] ?? unit}`;
-
-  return <section className="card field-weather" aria-label="Clima de la parcela">
-    <div className="field-card-title"><CloudSun size={24} aria-hidden="true"/><h2>Clima de la parcela</h2></div>
-    {!hasLocation ? <>
-      <p>Añade la ubicación para consultar el clima de tu parcela.</p>
-      <button className="button button-outline" type="button" onClick={onEditLocation}>Completar ubicación</button>
-    </> : weather.error ? <ErrorNotice message="El clima no está disponible en este momento." onRetry={()=>setAttempt(value=>value+1)} />
-      : weather.loading ? <p role="status">Consultando el clima…</p>
-      : current ? <>
-        <div className="field-weather-temperature"><strong>{reading("temperature_2m","°C")}</strong><span>Temperatura actual</span></div>
-        <dl className="field-weather-readings">
-          <div><dt><CloudRain size={16} aria-hidden="true"/> Lluvia</dt><dd>{reading("precipitation","mm")}</dd></div>
-          <div><dt><Wind size={16} aria-hidden="true"/> Viento</dt><dd>{reading("wind_speed_10m","km/h")}</dd></div>
-          <div><dt><Droplets size={16} aria-hidden="true"/> Humedad</dt><dd>{reading("relative_humidity_2m","%")}</dd></div>
-        </dl>
-        <p className="notice-small">Datos de referencia de Open-Meteo.</p>
-      </> : <p>El clima no está disponible en este momento.</p>}
-  </section>;
 }
 function CourseDetail({courseId,onComplete}:{courseId:string;onComplete:()=>void}) {
   const revision=useLearningRevision(true);

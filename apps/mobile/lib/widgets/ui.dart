@@ -548,11 +548,15 @@ class RemoteBody extends StatefulWidget {
     required this.builder,
     this.revision = 0,
     this.keepData = false,
+    this.initialData,
+    this.loadingView,
   });
   final Future<dynamic> Function() load;
   final Widget Function(dynamic data, VoidCallback reload) builder;
   final int revision;
   final bool keepData;
+  final Object? initialData;
+  final Widget? loadingView;
   @override
   State<RemoteBody> createState() => _RemoteBodyState();
 }
@@ -582,10 +586,11 @@ class _RemoteBodyState extends State<RemoteBody> {
   @override
   Widget build(BuildContext context) => FutureBuilder<dynamic>(
     future: future,
+    initialData: widget.initialData,
     builder: (context, snapshot) {
       if (snapshot.connectionState == ConnectionState.waiting &&
           (!snapshot.hasData || (!widget.keepData && widget.revision == 0))) {
-        return const AgroLoading();
+        return widget.loadingView ?? const AgroLoading();
       }
       if (snapshot.hasError) {
         return ListView(

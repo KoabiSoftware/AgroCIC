@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -19,7 +21,7 @@ import 'package:agrocic_mobile/screens/work.dart';
 class CatalogApi extends Api {
   CatalogApi(super.auth);
   @override
-  Future<dynamic> get(String path) async => switch (path) {
+  Future<dynamic> get(String path) async => switch (path.split('?').first) {
     '/catalog/crop-types' => [
       {'id': 'type-cacao', 'name': 'Cacao', 'slug': 'cacao'},
       {'id': 'type-cafe', 'name': 'Café', 'slug': 'cafe'},
@@ -69,7 +71,88 @@ class LayoutAppState extends AppState {
   String get userId => 'isolated-layout-user';
 }
 
+class DelayedAgendaApi extends CatalogApi {
+  DelayedAgendaApi(super.auth);
+  final agenda = Completer<Object>();
+
+  @override
+  Future<dynamic> get(String path) {
+    if (path == '/crops/crop-0/agenda') return agenda.future;
+    if (path == '/crops/crop-0/plans') return Future.value([]);
+    return super.get(path);
+  }
+}
+
 void main() {
+  testWidgets(
+    'Apply displays its local agenda during refresh and across tab switches',
+    (tester) async {
+      tester.view.physicalSize = const Size(1024, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      SharedPreferences.setMockInitialValues({
+        'agrocic.download.isolated-layout-user./crops/crop-0/agenda':
+            '{"tasks":[{"id":"saved-task","title":"Revisar parcela guardada","status":"pending","category":"observation"}]}',
+        'agrocic.download.isolated-layout-user./crops/crop-0/plans': '[]',
+      });
+      final client = SupabaseClient(
+        'http://localhost:54321',
+        'test-key',
+        authOptions: const AuthClientOptions(autoRefreshToken: false),
+      );
+      final api = DelayedAgendaApi(client.auth);
+      final state =
+          LayoutAppState(
+              client,
+              await SharedPreferences.getInstance(),
+              apiOverride: api,
+            )
+            ..loading = false
+            ..profile = {'role': 'farmer'}
+            ..crops = [
+              {'id': 'crop-0', 'name': 'Parcela guardada'},
+            ]
+            ..selectedCropId = 'crop-0';
+      await tester.pumpWidget(
+        ChangeNotifierProvider<AppState>.value(
+          value: state,
+          child: MaterialApp(theme: agroTheme(), home: const AppShell()),
+        ),
+      );
+      Future<void> switchTo(String label) async {
+        await tester.tap(
+          find.descendant(
+            of: find.byType(NavigationRail),
+            matching: find.text(label),
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      await switchTo('Aplicar');
+      expect(find.text('Revisar parcela guardada'), findsOneWidget);
+      expect(find.text('Cargando…'), findsNothing);
+      await switchTo('Inicio');
+      await switchTo('Aplicar');
+      expect(find.text('Revisar parcela guardada'), findsOneWidget);
+      api.agenda.complete({
+        'tasks': [
+          {
+            'id': 'fresh-task',
+            'title': 'Revisar parcela actualizada',
+            'status': 'pending',
+            'category': 'observation',
+          },
+        ],
+      });
+      await tester.pumpAndSettle();
+      expect(find.text('Revisar parcela actualizada'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+      state.dispose();
+    },
+  );
+
   for (final (width, brightness) in [
     (320.0, Brightness.light),
     (390.0, Brightness.light),

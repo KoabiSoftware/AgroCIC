@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:uuid/uuid.dart';
@@ -46,7 +48,17 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   ];
 
   int tab = 0;
+  int applyVisits = 0;
   bool sidebarExpanded = true;
+
+  void selectTab(int index) {
+    if (tab == index) return;
+    setState(() {
+      tab = index;
+      if (index == 1) applyVisits++;
+    });
+  }
+
   @override
   void initState() {
     super.initState();
@@ -172,16 +184,31 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     final width = MediaQuery.sizeOf(context).width;
     final showSidebar = state.profile['role'] == 'farmer' && width >= 1024;
     final points = state.progress['points'] ?? 0;
-    final content = Center(
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: tab == 0 ? 1120 : 1000),
-        child: switch (tab) {
-          1 => const WorkTab(),
-          2 => const ProgressTab(),
-          3 => const ProfileTab(),
-          _ => const HomeTab(),
-        },
-      ),
+    final tabs = [
+      const HomeTab(),
+      WorkTab(refreshRevision: applyVisits),
+      const ProgressTab(),
+      const ProfileTab(),
+    ];
+    final content = IndexedStack(
+      key: ValueKey(state.userId),
+      index: tab,
+      children: [
+        for (var index = 0; index < tabs.length; index++)
+          TickerMode(
+            enabled: tab == index,
+            child: PrimaryScrollController.none(
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: index == 0 ? 1120 : 1000,
+                  ),
+                  child: tabs[index],
+                ),
+              ),
+            ),
+          ),
+      ],
     );
     return Scaffold(
       appBar: AppBar(
@@ -194,14 +221,14 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
           if (width < 380)
             IconButton(
               tooltip: 'Ver progreso, $points puntos',
-              onPressed: () => setState(() => tab = 2),
+              onPressed: () => selectTab(2),
               icon: Icon(Icons.eco_outlined, color: context.agroColors.orange),
             )
           else
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 12),
               child: TextButton.icon(
-                onPressed: () => setState(() => tab = 2),
+                onPressed: () => selectTab(2),
                 icon: Icon(
                   Icons.eco_outlined,
                   size: 18,
@@ -239,7 +266,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
             tooltip: 'Mi cuenta',
             onSelected: (action) {
               if (action == 'profile') {
-                setState(() => tab = 3);
+                selectTab(3);
               } else {
                 signOutFromWorkspace(context);
               }
@@ -346,8 +373,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                           backgroundColor: context.agroColors.surface,
                           indicatorColor: context.agroColors.softGreen,
                           selectedIndex: tab,
-                          onDestinationSelected:
-                              (index) => setState(() => tab = index),
+                          onDestinationSelected: selectTab,
                           destinations: [
                             for (final destination in destinations)
                               NavigationRailDestination(
@@ -394,8 +420,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                       color: context.agroColors.surface,
                       child: NavigationBar(
                         selectedIndex: tab,
-                        onDestinationSelected:
-                            (index) => setState(() => tab = index),
+                        onDestinationSelected: selectTab,
                         destinations: destinations,
                       ),
                     ),
@@ -1038,17 +1063,33 @@ class ParcelWeatherCard extends StatefulWidget {
 
 class _ParcelWeatherCardState extends State<ParcelWeatherCard> {
   Future<dynamic>? weather;
+  Timer? updates;
+
+  String get path {
+    final crop = widget.crop;
+    return '/crops/${crop['id']}/weather?location=${crop['latitude']},${crop['longitude']}';
+  }
 
   @override
   void initState() {
     super.initState();
     if (widget.crop['latitude'] != null && widget.crop['longitude'] != null) {
       weather = load();
+      updates = Timer.periodic(const Duration(minutes: 2), (_) {
+        if (mounted && TickerMode.valuesOf(context).enabled) refreshReading();
+      });
     }
   }
 
-  Future<dynamic> load() =>
-      context.read<AppState>().api.get('/crops/${widget.crop['id']}/weather');
+  Future<dynamic> load() => context.read<AppState>().downloaded(path);
+
+  void refreshReading() => setState(() => weather = load());
+
+  @override
+  void dispose() {
+    updates?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) => Surface(
@@ -1080,21 +1121,37 @@ class _ParcelWeatherCardState extends State<ParcelWeatherCard> {
         ] else
           FutureBuilder<dynamic>(
             future: weather,
+            initialData: context.read<AppState>().cachedDownload(path),
             builder: (context, snapshot) {
-              if (snapshot.connectionState == ConnectionState.waiting) {
-                return const LinearProgressIndicator(
-                  semanticsLabel: 'Consultando el clima',
-                );
-              }
               final data = asJson(snapshot.data);
               final current = asJson(data['current']);
               final units = asJson(data['units']);
-              if (snapshot.hasError || current.isEmpty) {
-                return ErrorPanel(
-                  'El clima no está disponible en este momento.',
-                  onRetry: () => setState(() => weather = load()),
+              final fetched = DateTime.tryParse(stringOf(data['fetched_at']));
+              final age =
+                  fetched == null ? null : DateTime.now().difference(fetched);
+              final readTime = fetched == null
+                  ? null
+                  : TimeOfDay.fromDateTime(fetched.toLocal()).format(context);
+              if (current['temperature_2m'] is! num ||
+                  (age != null && age >= const Duration(hours: 24))) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'El clima aparecerá cuando se reciba una lectura de la parcela.',
+                    ),
+                    if (snapshot.connectionState != ConnectionState.waiting)
+                      TextButton(
+                        onPressed: refreshReading,
+                        child: const Text('Actualizar clima'),
+                      ),
+                  ],
                 );
               }
+              final stale =
+                  data['stale'] == true ||
+                  snapshot.hasError ||
+                  (age != null && age >= const Duration(minutes: 10));
               String reading(String key, String unit) =>
                   current[key] == null
                       ? '—'
@@ -1108,7 +1165,9 @@ class _ParcelWeatherCardState extends State<ParcelWeatherCard> {
                       color: context.agroColors.accent,
                     ),
                   ),
-                  const Text('Temperatura actual'),
+                  Text(
+                    stale ? 'Última lectura disponible' : 'Temperatura actual',
+                  ),
                   gap,
                   Wrap(
                     spacing: 8,
@@ -1128,9 +1187,17 @@ class _ParcelWeatherCardState extends State<ParcelWeatherCard> {
                   ),
                   smallGap,
                   Text(
-                    'Datos de referencia de Open-Meteo.',
+                    fetched == null
+                        ? 'Open-Meteo'
+                        : 'Open-Meteo · ${dateLabel(fetched.toIso8601String())} · $readTime',
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
+                  if (stale &&
+                      snapshot.connectionState != ConnectionState.waiting)
+                    TextButton(
+                      onPressed: refreshReading,
+                      child: const Text('Actualizar clima'),
+                    ),
                 ],
               );
             },

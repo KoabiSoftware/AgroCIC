@@ -126,7 +126,8 @@ class _FieldAssistantPageState extends State<FieldAssistantPage> {
 }
 
 class WorkTab extends StatelessWidget {
-  const WorkTab({super.key});
+  const WorkTab({super.key, this.refreshRevision = 0});
+  final int refreshRevision;
   @override
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
@@ -141,17 +142,38 @@ class WorkTab extends StatelessWidget {
         ),
       );
     }
+    final agendaPath = '/crops/$cropId/agenda';
+    final plansPath = '/crops/$cropId/plans';
+    final savedAgenda = state.cachedDownload(agendaPath);
+    final savedPlans = state.cachedDownload(plansPath);
     return RealtimeBody(
-      key: ValueKey((cropId, state.recordsRevision)),
+      key: ValueKey(cropId),
       table: 'soil_workspace_revision',
       accountScoped: true,
+      revision: state.recordsRevision + refreshRevision,
+      initialData:
+          savedAgenda != null && savedPlans != null
+              ? [savedAgenda, savedPlans]
+              : null,
+      loadingView: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 10, 20, 100),
+        children: [
+          Text('Aplicar', style: Theme.of(context).textTheme.headlineMedium),
+          gap,
+          const CropContext(),
+          const SectionTitle('Agenda de la parcela'),
+          const Text(
+            'Las próximas labores aparecerán al sincronizar esta parcela.',
+          ),
+        ],
+      ),
       load:
           () => Future.wait([
-            state.downloaded('/crops/$cropId/agenda').then((data) {
+            state.downloaded(agendaPath).then((data) {
               state.refreshTaskReminders();
               return data;
             }),
-            state.downloaded('/crops/$cropId/plans'),
+            state.downloaded(plansPath),
           ]),
       builder: (data, reload) {
         final agenda = asJson((data as List)[0]);

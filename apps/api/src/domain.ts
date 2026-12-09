@@ -4,6 +4,7 @@ import type { PostgrestError } from '@supabase/supabase-js';
 import sharp from 'sharp';
 import { AuthRequest, SupabaseFactory } from './security';
 import { ActivityDto, CreateCropDto, ReportDto } from './dto';
+import { ParcelWeather } from './parcel-weather';
 
 type DbResult<T=any> = {data:T | null; error:PostgrestError | {message:string;code?:string} | null};
 const databaseLogger = new Logger('Supabase');
@@ -43,8 +44,8 @@ function reportWithPhotos(report:Record<string,any>):Record<string,any> & {photo
 }
 @Injectable()
 export class DomainService {
- private readonly weatherCache=new Map<string,{expires:number,data:Record<string,unknown>}>();
- constructor(@Inject(SupabaseFactory) private readonly factory:SupabaseFactory) {}
+ private readonly parcelWeather:ParcelWeather;
+ constructor(@Inject(SupabaseFactory) private readonly factory:SupabaseFactory) {this.parcelWeather=new ParcelWeather(factory);}
  async crop(ctx:AuthRequest,id:string) {
   return unwrap<any>(await ctx.db.from('crops').select('*,crop_type:crop_types(*)').eq('id',id).single());
  }
@@ -255,19 +256,7 @@ export class DomainService {
  async weather(ctx:AuthRequest,id:string) {
   const crop=await this.crop(ctx,id);
   if(crop.latitude==null || crop.longitude==null) throw new BadRequestException('Añade la ubicación de tu parcela para consultar el clima.');
-  const cacheKey=`${Number(crop.latitude).toFixed(3)},${Number(crop.longitude).toFixed(3)}`;
-  const cached=this.weatherCache.get(cacheKey);
-  if(cached && cached.expires>Date.now()) return cached.data;
-  const query=new URLSearchParams({latitude:String(crop.latitude),longitude:String(crop.longitude),current:'temperature_2m,relative_humidity_2m,precipitation,weather_code,wind_speed_10m',timezone:'auto',forecast_days:'1'});
-  try {
-   const response=await fetch(`https://api.open-meteo.com/v1/forecast?${query}`,{signal:AbortSignal.timeout(8000)});
-   if(!response.ok) throw new Error('weather unavailable');
-   const data=await response.json() as Record<string,unknown>;
-   const result={source:'Open-Meteo',attribution_url:'https://open-meteo.com/',fetched_at:new Date().toISOString(),current:data.current,units:data.current_units,timezone:data.timezone};
-   if(this.weatherCache.size>=1000) this.weatherCache.clear();
-   this.weatherCache.set(cacheKey,{expires:Date.now()+10*60*1000,data:result});
-   return result;
-  } catch {throw new ServiceUnavailableException('El clima no está disponible en este momento. Tus registros siguen disponibles.');}
+  return this.parcelWeather.read(Number(crop.latitude),Number(crop.longitude));
  }
  async deleteAccount(ctx:AuthRequest) {
   // Reject incomplete cleanup; never return success before Auth deletion succeeds.
