@@ -85,6 +85,7 @@ const farmerDestinations = [
   { id: "progress", title: "Progreso", icon: ChartNoAxesCombined, views: ["progress", "history"] },
   { id: "profile", title: "Perfil", icon: UserRound, views: ["profile", "crops", "learning"] },
 ];
+type TaskResult = "completed" | "partial" | "skipped";
 type ModalState = { type: string; row?: Row; kind?: string; recordId?: string; photoIds?: string[]; cameraPhoto?: File };
 type WorkspaceProps = { initialSection?:string;accountPage?:boolean; embedded?: { view:string; onViewChange:(view:string)=>void; module:"field"|"manage" } };
 
@@ -123,6 +124,8 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
   const [syncing,setSyncing]=useState(false);
   const [syncError,setSyncError]=useState("");
   const syncLock=useRef(false);
+  const taskResultSaving=useRef(false);
+  const taskResultAttempt=useRef<{taskId:string;status:TaskResult;record:PendingFieldRecord} | null>(null);
   const scope=auth.scope;
   const farmerAccount=auth.profile?.role==="farmer";
   const persistFieldRecord=useCallback(async(record:PendingFieldRecord)=>{
@@ -147,12 +150,22 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
       const records=await refreshPending();
       if(!navigator.onLine)return;
       let sent=0;
+      let legacyActivity=false;
       for(const record of records){
         if(!scope.isCurrent())return;
-        await persistFieldRecord(record);
+        try {
+          await persistFieldRecord(record);
+        } catch (error) {
+          if(error instanceof ApiRequestError && error.code==="TASK_RESULT_REQUIRED"){
+            legacyActivity=true;
+            continue;
+          }
+          throw error;
+        }
         await removePendingRecord(record);
         sent++;
       }
+      if(legacyActivity&&scope.isCurrent())setSyncError("Hay registros anteriores sin una tarea vinculada guardados en este dispositivo.");
       if(sent&&scope.isCurrent())setRevision(value=>value+1);
     } catch(error) {
       if(scope.isCurrent())setSyncError(error instanceof Error?error.message:"No se pudieron sincronizar los registros.");
@@ -203,9 +216,6 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
     selected ? `/crops/${selected.id}/plans` : null,
     revision,
   );
-  const activityPlanVersions = useResource<Row[]>(
-    selected ? `/crops/${selected.id}/plan-versions` : null, revision,
-  );
   const progress = useResource<Row>(
     auth.session && auth.profile && (auth.profile.role === "farmer" || ["progress","learning"].includes(view)) ? "/progress" : null,
     revision,
@@ -225,7 +235,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
   const closeParcelLimit = useCallback(() => setParcelLimit(null), []);
   const open = (type: string, row?: Row, kind?: string, cameraPhoto?: File) => {
     setFailure("");
-    setModal({ type, row, kind, cameraPhoto, recordId: ['activity','report','plan'].includes(type) ? createUuid() : undefined,
+    setModal({ type, row, kind, cameraPhoto, recordId: ['task-guide','report','plan'].includes(type) ? createUuid() : undefined,
       photoIds: type === 'report' ? Array.from({length:3}, createUuid) : undefined });
   };
   useEffect(() => {
@@ -309,9 +319,8 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
         ? fullActivities.data || []
         : summary.data?.activities || []
     ) as Row[];
-  const pending = tasks.filter(
-    (t) => !["completed", "skipped"].includes(t.status),
-  );
+  const pending = tasks.filter(t=>!["completed","skipped"].includes(t.status) &&
+    !pendingRecords.some(record=>record.collection==="activities" && record.body.task_id===t.id));
   const latestPlan = plans.data?.slice().sort((a,b)=>String(b.updated_at).localeCompare(String(a.updated_at)))[0];
   const editablePlan = latestPlan && ["draft","changes_requested"].includes(latestPlan.status) ? latestPlan : undefined;
   const lastActivity = summary.data?.activities?.[0];
@@ -416,38 +425,38 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
       },photos:files.map((file,index)=>({file,id:modal.photoIds![index]}))};
     await saveField(record,"Observación guardada en el historial del cultivo.");
   }
-  async function submitActivity(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    if (!selected || !modal?.recordId || !scope.userId) return;
-    const d = new FormData(e.currentTarget);
-    const record:PendingFieldRecord={id:modal.recordId,userId:scope.userId,cropId:selected.id,collection:"activities",createdAt:Date.now(),body:{
-          id: modal.recordId,
-          ...(modal?.row?.id ? { task_id: modal.row.id } : {}),
-          title: String(d.get("title")),
-          category: modal?.row?.category ?? d.get("category"),
-          status: d.get("status"),
-          performed_at: new Date(`${d.get("performed_at")}T00:00:00`).toISOString(),
-          notes: d.get("notes") || "",
-          details: {
-            ...(d.get("status") !== "skipped" && modal?.row?.completed_steps?.length ? {completed_steps:modal.row.completed_steps} : {}),
-            ...(modal?.row?.library_entry_id ? {library_entry_id:modal.row.library_entry_id} : {}),
-            ...((modal?.row?.category ?? d.get("category")) === "fertilization" ? {stage:selected.stage || "unknown"} : {}),
-            ...(d.get("plan_version_id") ? {plan_version_id:d.get("plan_version_id")} : {}),
-            ...(d.get("expense") && String(d.get("campaign") || "").trim() ? {campaign:String(d.get("campaign")).trim()} : {}),
-            ...(d.get("status") !== "skipped" && d.get("product") ? { product: String(d.get("product")).trim() } : {}),
-            ...(d.get("status") !== "skipped" && d.get("quantity") ? { quantity: Number(d.get("quantity")), unit: d.get("unit") } : {}),
-            ...(d.has('capture_incomplete') ? {capture_incomplete:true} : {}),
-            ...(d.get('plants_treated') ? {plants_treated:Number(d.get('plants_treated'))} : {}),
-            ...(d.get('hectares_treated') ? {hectares_treated:Number(d.get('hectares_treated'))} : {}),
-            ...(String(d.get("expense") ?? "").length ? { expense: Number(d.get("expense")), currency: "PEN" } : {}),
+  async function recordTaskResult(task:Row,status:TaskResult,steps:number[]) {
+    if (!selected || !scope.userId || task.crop_id!==selected.id || typeof task.id!=="string" ||
+        !task.field_rule_id || task.blocked_reason ||
+        !["pending","partial"].includes(task.status) || taskResultSaving.current) return;
+    taskResultSaving.current=true;
+    try {
+      const prior=taskResultAttempt.current;
+      const existing=prior?.taskId===task.id ? prior : null;
+      if (existing && existing.status!==status) {
+        setFailure("Vuelve a intentar el mismo resultado para confirmar si se guardó.");
+        return;
+      }
+      const id=modal?.recordId??createUuid();
+      const record:PendingFieldRecord=existing?.record ?? {
+        id,userId:scope.userId,cropId:selected.id,collection:"activities",createdAt:Date.now(),
+        body:{
+          id,task_id:task.id,title:task.title,category:task.category,status,
+          performed_at:new Date().toISOString(),
+          details:{
+            ...(status!=="skipped"&&steps.length ? {completed_steps:steps} : {}),
+            ...(task.category==="fertilization"&&status!=="skipped" ? {stage:selected.stage||"unknown",capture_incomplete:true} : {}),
           },
-        }};
-    await saveField(record,"Labor registrada. La agenda refleja lo que realizaste.");
+        },
+      };
+      taskResultAttempt.current={taskId:task.id,status,record};
+      if (await saveField(record,"Resultado guardado en el historial de la parcela.")) taskResultAttempt.current=null;
+    } finally {taskResultSaving.current=false;}
   }
 
   async function saveField(record:PendingFieldRecord, message:string) {
     let savedOffline=false;
-    await action(async()=>{
+    return action(async()=>{
       if(farmerAccount&&!navigator.onLine){
         await savePendingRecord(record);
         await refreshPending();
@@ -476,9 +485,8 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
     e.preventDefault();
     if (!selected || !modal?.recordId) return;
     const d = new FormData(e.currentTarget);
-    const registerPrevious = (e.nativeEvent as SubmitEvent).submitter?.getAttribute("value") === "previous";
     let message = "Configuración guardada. Consulta el estado en Aplicar.";
-    const saved = await action(async () => {
+    await action(async () => {
       const body = {
         notes: String(d.get("notes") || ""),
         details: {
@@ -502,7 +510,6 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
       });
       if (outcome.calculation_status === "calculated") message = "Tu plan de fertilización está listo.";
     }, ()=>message);
-    if (saved && registerPrevious) open("activity",{category:"fertilization"});
   }
   const sections =
     fieldSections.map((item) => (
@@ -718,8 +725,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
                         </div>
                       </section>
                       <FarmerLibrary key={`guides:${selected.id}`} crop={selected}
-                        onReport={entry => open("report",{title:String(entry.title).slice(0,160),library_entry_id:entry.id},entry.category === "deficiency" ? "crop" : "incident")}
-                        onActivity={entry => open("activity",{title:String(entry.title).slice(0,160),library_entry_id:entry.id,category:"maintenance"})} />
+                        onReport={entry => open("report",{title:String(entry.title).slice(0,160),library_entry_id:entry.id},entry.category === "deficiency" ? "crop" : "incident")} />
                     </div>
                     <div className="field-home-column">
                       <ParcelWeather key={`${selected.id}:${selected.latitude}:${selected.longitude}`} crop={selected} revision={revision} onEditLocation={()=>open("crop",selected)} />
@@ -758,7 +764,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
                               <button
                                 className="list-row"
                                 key={t.id}
-                                onClick={() => useFarmerBar ? goToFarmerView("tasks") : open("activity", t)}
+                                onClick={() => goToFarmerView("tasks")}
                               >
                                 <span className="list-icon">
                                   <CalendarDays size={19} />
@@ -986,7 +992,6 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
                         <button type="button" className="button button-green" onClick={()=>open("plan",editablePlan)}>
                           <Sprout size={17} aria-hidden="true"/> {latestPlan ? "Personalizar mi plan" : "Crear mi plan de fertilización"}
                         </button>
-                        {latestPlan && <button className="button button-outline" type="button" onClick={()=>open("activity",{category:"fertilization"})}>Registrar aplicación</button>}
                         {plans.data.length > 1 && <details>
                           <summary>Planes anteriores</summary>
                           <div className="list-stack">
@@ -1004,8 +1009,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
                     <section className="card field-apply-agenda">
                       <div className="field-card-title"><CalendarDays size={23} aria-hidden="true"/><h2>Agenda de la parcela</h2></div>
                       <div className="field-apply-actions">
-                        <button type="button" className="button button-outline" onClick={()=>open("activity")}><Plus size={16} aria-hidden="true"/> Registrar labor</button>
-                        <button type="button" className="button button-outline" onClick={()=>goToFarmerView("history")}><History size={16} aria-hidden="true"/> Ver labores realizadas</button>
+                        <button type="button" className="button button-outline" onClick={()=>goToFarmerView("history")}><History size={16} aria-hidden="true"/> Ver resultados</button>
                       </div>
                       {fullTasks.loading ? <Loading /> : fullTasks.data && <>
                         {pending.length ? <>
@@ -1063,9 +1067,6 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
                 <section className="card">
                   <div className="card-header">
                     <h2>Labores registradas</h2>
-                    <button onClick={() => open("activity")}>
-                      Registrar labor <Plus size={14} />
-                    </button>
                   </div>
                   {fullActivities.loading ? (
                     <Loading />
@@ -1090,7 +1091,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
                   ) : fullActivities.data&&(
                     <Empty
                       title="Tu historial empieza con la primera labor."
-                      description="Registra qué se hizo, cuándo y si la actividad quedó completa o parcial."
+                      description="Los resultados aparecen aquí cuando los marcas en una tarea de Aplicar."
                     />
                   )}
                 </section>
@@ -1533,72 +1534,10 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
           {modal.type === "report" && (
             <FarmerReportForm key={modal.recordId} kind={modal.kind} entryTitle={modal.row?.title} fromGuide={!!modal.row?.library_entry_id} cameraPhoto={modal.cameraPhoto} followup={!!modal.row?.parent_report_id} busy={busy} onClose={closeModal} onSubmit={submitReport} />
           )}
-          {modal.type === "activity" && (
-            <form className="form-stack" onSubmit={submitActivity}>
-              <Input
-                label="Labor realizada"
-                name="title"
-                value={modal.row?.title}
-                required
-              />
-              <Select
-                label="Tipo de labor"
-                name="category"
-                options={options([
-                  "observation",
-                  "fertilization",
-                  "maintenance",
-                  "harvest",
-                  "other",
-                ])}
-                value={modal.row?.category}
-              />
-              <Input
-                label="Fecha real de la labor"
-                name="performed_at"
-                type="date"
-                value={modal.row?.date ?? localToday()}
-                max={localToday()}
-                required
-              />
-              <Select
-                label="Resultado de la labor"
-                name="status"
-                value={modal.row?.draft_status}
-                options={options(["completed", "partial", "skipped"])}
-              />
-              <Textarea
-                label="Detalles y pendientes"
-                name="notes"
-                hint="Si fue parcial, indica qué parte quedó pendiente."
-              />
-              <Input label="Producto utilizado" name="product" />
-              <label className="check-label"><input type="checkbox" name="capture_incomplete" /> Hay datos que aún desconozco</label>
-              <Input name="plants_treated" label="Plantas tratadas (opcional)" type="number" min={1} step="1" />
-              <Input name="hectares_treated" label="Superficie tratada (ha, opcional)" type="number" min={0.000001} step="any" />
-              <label className="field">Cantidad real<input name="quantity" type="number" min="0.000001" step="any" /></label>
-              <label className="field">Unidad<select name="unit">{["kg", "g", "L", "mL", "g/planta"].map(unit => <option key={unit}>{unit}</option>)}</select></label>
-              <label className="field">Gasto registrado (PEN)<input name="expense" type="number" min="0" step="0.01" /></label>
-              <Input label="Campaña del gasto (opcional)" name="campaign" />
-              <label className="field">Versión del plan<select name="plan_version_id">
-                <option value="">Sin plan vinculado</option>
-                {activityPlanVersions.data?.map(row=><option key={row.revision} value={row.revision}>Revisión {row.revision} · {date(row.recorded_at)}</option>)}
-              </select></label>
-              <p className="notice-small">
-                Registra lo que realmente se hizo. Consultar un plan no confirma
-                que lo hayas aplicado.
-              </p>
-              <FormActions
-                busy={busy}
-                onClose={closeModal}
-                label="Guardar registro"
-              />
-            </form>
-          )}
           {modal.type === "plan" && selected && (
             <FertilizationForm key={modal.recordId} crop={selected} previous={modal.row ?? latestPlan} busy={busy} onClose={closeModal} onSubmit={submitPlan} />
           )}
-          {modal.type === "task-guide" && modal.row && <TaskGuide key={modal.row.id} task={modal.row} onRecord={steps=>open("activity",{...modal.row,completed_steps:steps})} />}
+          {modal.type === "task-guide" && modal.row && <TaskGuide key={modal.row.id} task={modal.row} busy={busy} onRecord={(status,steps)=>recordTaskResult(modal.row!,status,steps)} />}
           {modal.type === "report-detail" && modal.row && (
             <ReportDetail
               key={modal.row.id}
@@ -1837,7 +1776,6 @@ function modalTitle(m: ModalState) {
         "parcel-service": ({calculations:"Plan de abonamiento",soil:"Análisis de suelo",messages:"Soporte de la parcela",production:"Producción y gastos"} as Row)[m.kind??""] || "Servicios de la parcela",
         report: "Registra lo que observas",
         "task-guide": m.row?.title || "Detalle de la labor",
-        activity: "Registra lo realizado",
         plan: "Prepara tu plan",
         "report-detail": "Detalle del reporte",
         "plan-detail": "Tu plan de fertilización",
@@ -1989,7 +1927,7 @@ function FertilizationForm({crop,previous,busy,onClose,onSubmit}:{
       <label className="field">¿Ya fertilizaste en esta campaña?<select name="application_history" value={experience} onChange={event=>setExperience(event.target.value)}>
         <option value="">Por confirmar</option><option value="none">Todavía no</option><option value="previous">Quiero continuar lo que inicié</option>
       </select></label>
-      {experience === "previous" && <p>Registra cada aplicación con la fecha, el producto y la cantidad usada para que el equipo pueda revisar cómo continuar.</p>}
+      {experience === "previous" && <p>Indica la fecha de la última aplicación y agrega en Observaciones lo que recuerdes. El equipo técnico revisará cómo continuar.</p>}
     </div>
     <div className="form-stack" hidden={step!==2}>
       <Input name="goal" label="Nombre del plan" value={initial.goal || initial.objective || "Plan de fertilización"}/>
@@ -2002,7 +1940,6 @@ function FertilizationForm({crop,previous,busy,onClose,onSubmit}:{
         const fields=event.currentTarget.form?.querySelectorAll<HTMLInputElement>(".farmer-wizard > div:not([hidden]) input");
         if(!fields || Array.from(fields).every(field=>field.reportValidity())) setStep(step+1);
       }}>Continuar</button> : <>
-        {experience === "previous" && <button type="submit" value="previous" className="button button-outline" disabled={busy}>Guardar y registrar aplicación</button>}
         <button type="submit" className="button button-green" disabled={busy}>{busy ? "Guardando…" : "Guardar configuración"}</button>
       </>}
     </div>
@@ -2030,7 +1967,7 @@ function RegionalRecommendation({calculation,onLocate}:{calculation:Row;onLocate
   </div>;
 }
 
-function TaskGuide({task,onRecord}:{task:Row;onRecord:(steps:number[])=>void}) {
+function TaskGuide({task,busy,onRecord}:{task:Row;busy:boolean;onRecord:(status:TaskResult,steps:number[])=>void}) {
   const {session}=useAuth();
   const stepsKey=`agrocic.task_steps.${session?.user.id}.${task.id}`;
   const guide=useResource<Row>(task.field_rule_id ? `/field-rules/${task.field_rule_id}/guide` : null);
@@ -2063,7 +2000,15 @@ function TaskGuide({task,onRecord}:{task:Row;onRecord:(steps:number[])=>void}) {
       </div>}
       {rule?.warnings?.length > 0 && <div><h3>Advertencias</h3><ul>{rule.warnings.map((warning:string,index:number)=><li key={index}>{warning}</li>)}</ul></div>}
       {rule?.tip && <p>{rule.tip}</p>}
-      <button type="button" className="button button-green" onClick={()=>onRecord([...progress].sort((a,b)=>a-b))}>Registrar resultado</button>
+      {["pending","partial"].includes(task.status) && <div className="form-stack">
+        <h3>¿Cómo quedó esta tarea?</h3>
+        <div className="field-apply-actions">
+          {([["completed","La hice"],["partial","La hice en parte"],["skipped","No la hice"]] as const).map(([status,caption])=>
+            <button key={status} type="button" className={status==="completed" ? "button button-green" : "button button-outline"}
+              disabled={busy} onClick={()=>onRecord(status,[...progress].sort((a,b)=>a-b))}>{caption}</button>
+          )}
+        </div>
+      </div>}
     </>}
   </div>;
 }

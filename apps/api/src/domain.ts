@@ -12,6 +12,7 @@ export function unwrap<T>(result:DbResult<T>):T {
  if (result.error) {
   const error=result.error;
   const code=error.code;
+  if (code==='P0001' && 'details' in error && error.details==='TASK_RESULT_REQUIRED') throw new BadRequestException({code:error.details,message:error.message});
   if (code==='P0001' && 'details' in error && /^(PARCEL_LIMIT_PENDING|PARCEL_LIMIT_REACHED|MESSAGE_LIMIT_PENDING)$/.test(error.details ?? '')) throw new ConflictException({code:error.details,message:error.message});
   if (code==='42501') throw new ForbiddenException('No tienes permiso para acceder o modificar este registro.');
   if (code==='23505') throw new ConflictException('El registro ya existe o este identificador pertenece a otro contenido.');
@@ -237,7 +238,7 @@ export class DomainService {
    ctx.db.from('lesson_progress').select('lesson_id',{count:'exact',head:true}).eq('user_id',ctx.user.id)
   ]);
   values.forEach(value => unwrap<any>(value));
-  const definitions=[['first_crop','Tu primer cultivo','Registra una parcela y su cultivo.',10],['first_report','Una observación con contexto','Guarda tu primera observación.',30],['first_activity','Tu primera labor','Registra una labor realizada.',20],['first_lesson','Aprender para cuidar','Completa una lección.',10]] as const;
+  const definitions=[['first_crop','Tu primer cultivo','Registra una parcela y su cultivo.',10],['first_report','Una observación con contexto','Guarda tu primera observación.',30],['first_activity','Tu primera labor','Marca el resultado de una tarea recomendada.',20],['first_lesson','Aprender para cuidar','Completa una lección.',10]] as const;
   const challenges=definitions.map((x,i)=>({id:x[0],title:x[1],description:x[2],points:x[3],completed:(values[i].count??0)>0}));
   const completed=challenges.filter(c=>c.completed).length;
   const learning=unwrap<Record<string,unknown>>(await ctx.db.rpc('learning_account'));

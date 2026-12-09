@@ -285,7 +285,7 @@ class ChallengesPage extends StatelessWidget {
         if (crop == null) {
           pushPage(context, const CropWizardPage());
         } else {
-          pushPage(context, const ActivityFormPage());
+          pushPage(context, const AgroPage(title: 'Aplicar', child: WorkTab()));
         }
       case 'first_lesson':
         pushPage(context, const CoursesPage());

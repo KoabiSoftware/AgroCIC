@@ -345,7 +345,7 @@ export function PlanCorrections({ cropId, planId, onChange }: { cropId: string; 
 const guideCategories = [
   {id:"pests",title:"Plagas y enfermedades",description:"Consulta síntomas y registra lo que ves",icon:Bug},
   {id:"deficiency",title:"Deficiencias de nutrientes",description:"Reconoce señales en tus plantas",icon:FlaskConical},
-  {id:"work",title:"Labores del cultivo",description:"Consulta guías y registra tus labores",icon:Shovel},
+  {id:"work",title:"Labores del cultivo",description:"Aprende cómo realizar cada labor",icon:Shovel},
 ];
 
 function guideClassification(entry:Row) {
@@ -354,7 +354,7 @@ function guideClassification(entry:Row) {
 
 type GuideView = "pests" | "deficiency" | "work" | "search" | "favorites";
 
-export function FarmerLibrary({crop,onReport,onActivity}: {crop:Crop;onReport:(entry:Row)=>void;onActivity:(entry:Row)=>void}) {
+export function FarmerLibrary({crop,onReport}: {crop:Crop;onReport:(entry:Row)=>void}) {
   const [view,setView] = useState<GuideView>();
   const [detail,setDetail] = useState<string>();
   const [query,setQuery] = useState("");
@@ -414,8 +414,7 @@ export function FarmerLibrary({crop,onReport,onActivity}: {crop:Crop;onReport:(e
           <button type="button" className="guide-back" onClick={()=>setDetail(undefined)}><ArrowLeft size={17}/> {title}</button>
           <GuideDetail entry={current} engagement={reactions[current.id] ?? current.engagement}
             onReaction={saved=>setReactions(previous=>({...previous,[current.id]:saved}))}
-            onReport={entry=>{setView(undefined);onReport(entry);}}
-            onActivity={entry=>{setView(undefined);onActivity(entry);}}/>
+            onReport={entry=>{setView(undefined);onReport(entry);}}/>
         </> : <>
           {view==="search" && <label className="field">Enfermedad, síntoma o labor
             <input type="search" placeholder="Ej. roya o deshierbo" value={query} onChange={event=>setQuery(event.target.value)}/>
@@ -452,7 +451,7 @@ export function FarmerLibrary({crop,onReport,onActivity}: {crop:Crop;onReport:(e
   </section>;
 }
 
-function GuideDetail({entry,engagement,onReaction,onReport,onActivity}: {entry:Row;engagement?:Row;onReaction:(saved:Row)=>void;onReport:(entry:Row)=>void;onActivity:(entry:Row)=>void}) {
+function GuideDetail({entry,engagement,onReaction,onReport}: {entry:Row;engagement?:Row;onReaction:(saved:Row)=>void;onReport:(entry:Row)=>void}) {
   const {patch} = useApi();
   const {scope,profile} = useAuth();
   const [image,setImage] = useState(0);
@@ -504,7 +503,6 @@ function GuideDetail({entry,engagement,onReaction,onReport,onActivity}: {entry:R
     {entry.source && <small>Fuente técnica · {entry.source}</small>}
     <div className="form-actions">
       {entry.category !== "work" && <button type="button" className="button button-green" onClick={()=>onReport(entry)}>Ocurre en mi parcela</button>}
-      {entry.category !== "deficiency" && <button type="button" className="button button-outline" onClick={()=>onActivity(entry)}>{entry.category === "work" ? "Registrar labor realizada" : "Registrar control realizado"}</button>}
     </div>
     <p>¿Te ayudó esta ficha?</p>
     <div className="form-actions">

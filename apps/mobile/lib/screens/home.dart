@@ -591,7 +591,7 @@ class _HomeTabState extends State<HomeTab> {
           (
             'work',
             'Labores del cultivo',
-            'Consulta guías y registra tus labores',
+            'Aprende cómo realizar cada labor',
             Icons.agriculture_outlined,
           ),
         ]) ...[

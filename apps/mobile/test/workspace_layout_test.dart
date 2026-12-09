@@ -221,7 +221,16 @@ void main() {
             const CropOverviewPage(),
             const CropDetailsPage(),
             const Scaffold(body: WorkTab()),
-            const ActivityFormPage(initialCategory: 'fertilization'),
+            const TaskDetailPage(
+              task: {
+                'id': 'tarea-prueba',
+                'crop_id': 'crop-1',
+                'field_rule_id': 'regla-prueba',
+                'title': 'Tarea recomendada',
+                'category': 'fertilization',
+                'status': 'pending',
+              },
+            ),
             const ActivityHistoryPage(),
             const ReportFormPage(kind: 'incident'),
             const ReportsPage(),

@@ -867,5 +867,28 @@ test('PostgreSQL migrations, tenant isolation, permissions and atomic workflows'
   await evaluate();
   assert.equal(await taskCount(),0);
  });
+ await runSql('202612090003_task_results_only.sql');
+ await t.test('Farmers only record outcomes of their approved agenda tasks',async()=>{
+  const base={title:'Revisar el cafetal',category:'observation',status:'completed',performed_at:new Date().toISOString()};
+  await assert.rejects(asUser(fieldOwner,()=>db.query('select record_activity($1,$2)',[fieldCrop,base])),{code:'P0001',detail:'TASK_RESULT_REQUIRED'});
+  const rule=(await asUser(AGR,()=>db.query<{id:string}>(`
+    insert into field_rules(rule_key,version,stage,event,offset_days,title,category,explanation,steps)
+    values('qa-task-outcome',1,'nursery','observation',0,'Revisar el cafetal','observation','Revisar registro','{"Ver plantas"}') returning id
+  `))).rows[0].id;
+  await asUser(AGR,()=>db.query('select approve_field_rule($1)',[rule]));
+  await asUser(fieldOwner,()=>db.query('select create_report($1,$2)',[fieldCrop,{
+    kind:'crop',title:'Observación de prueba',observed_at:new Date(Date.now()+1000).toISOString(),
+  }]));
+  await asUser(fieldOwner,()=>db.query('select evaluate_field_agenda($1)',[fieldCrop]));
+  const task=await scalar('select id from tasks where crop_id=$1 and field_rule_id=$2',[fieldCrop,rule]);
+  assert.ok(task.id);
+  await assert.rejects(asUser(fieldOwner,()=>db.query('select record_activity($1,$2)',[fieldCrop,{...base,task_id:task.id,title:'Otra tarea'}])),
+    {code:'P0001',detail:'TASK_RESULT_REQUIRED'});
+  for(const status of ['partial','completed']){
+   await asUser(fieldOwner,()=>db.query('select record_activity($1,$2)',[fieldCrop,{...base,task_id:task.id,status}]));
+   assert.equal((await scalar('select status from tasks where id=$1',[task.id])).status,status);
+  }
+  assert.equal((await scalar('select count(*)::int as n from activities where task_id=$1',[task.id])).n,2);
+ });
  }finally{await db.close();}
 });

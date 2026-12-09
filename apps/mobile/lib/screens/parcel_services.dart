@@ -14,7 +14,7 @@ import '../core/theme.dart';
 import '../widgets/realtime_body.dart';
 import '../widgets/ui.dart';
 import 'reports.dart' show ReportFormPage;
-import 'work.dart' show ActivityFormPage, validAmount;
+import 'work.dart' show validAmount;
 
 enum ParcelService {
   progress('Producción y gastos', 'production'),
@@ -730,7 +730,6 @@ class _ParcelServicePageState extends State<ParcelServicePage> {
                           guideEngagement[entry['id']] ??
                           asJson(entry['engagement']),
                       canReport: selected != null,
-                      cropId: crop,
                       onSave: (data) => saveGuide(entry, data),
                       onRate: () => rateGuide(entry),
                     ),
@@ -854,14 +853,12 @@ class _GuideDetailsPage extends StatefulWidget {
     required this.entry,
     required this.engagement,
     required this.canReport,
-    required this.cropId,
     required this.onSave,
     required this.onRate,
   });
   final Json entry;
   final Json engagement;
   final bool canReport;
-  final String? cropId;
   final Future<Json?> Function(Json) onSave;
   final Future<Json?> Function() onRate;
 
@@ -957,26 +954,6 @@ class _GuideDetailsPageState extends State<_GuideDetailsPage> {
             ),
             smallGap,
           ],
-          if (widget.canReport && category != 'deficiency')
-            OutlinedButton(
-              onPressed:
-                  () => pushPage(
-                    context,
-                    ActivityFormPage(
-                      draft: {
-                        'crop_id': widget.cropId,
-                        'title': title,
-                        'library_entry_id': entry['id'],
-                        'category': 'maintenance',
-                      },
-                    ),
-                  ),
-              child: Text(
-                category == 'work'
-                    ? 'Registrar labor realizada'
-                    : 'Registrar control realizado',
-              ),
-            ),
           gap,
           const Text('¿Te ayudó esta ficha?'),
           Wrap(

@@ -148,7 +148,7 @@ void main() {
     expect(find.text('Revisar el sector de prueba'), findsOneWidget);
     await tester.drag(find.byType(Scrollable).first, const Offset(0, -250));
     await tester.pumpAndSettle();
-    expect(find.text('Registrar resultado'), findsOneWidget);
+    expect(find.text('La hice'), findsOneWidget);
   });
 
   testWidgets('Shows an evaluated empty day even while formulas are pending', (

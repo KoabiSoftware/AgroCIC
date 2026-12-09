@@ -14,7 +14,6 @@ import '../core/theme.dart';
 import '../core/task_reminders.dart';
 import '../widgets/ui.dart';
 import '../widgets/realtime_body.dart';
-import 'reports.dart';
 
 String _limaDay(dynamic value) =>
     DateTime.tryParse(stringOf(value))
@@ -273,34 +272,12 @@ class WorkTab extends StatelessWidget {
                 gap,
                 if (calculation.isNotEmpty)
                   RegionalRecommendation(calculation: calculation),
-                smallGap,
-                PrimaryButton(
-                  'Registrar aplicación',
-                  icon: Icons.science_outlined,
-                  onPressed: () async {
-                    await pushPage(
-                      context,
-                      const ActivityFormPage(initialCategory: 'fertilization'),
-                    );
-                    reload();
-                  },
-                ),
               ],
               second: [
                 const SectionTitle('Agenda de la parcela'),
                 ActionRow(
-                  icon: Icons.add_task,
-                  title: 'Registrar labor',
-                  subtitle: 'Completa, parcial o no realizada',
-                  onTap: () async {
-                    await pushPage(context, const ActivityFormPage());
-                    reload();
-                  },
-                ),
-                smallGap,
-                ActionRow(
                   icon: Icons.history,
-                  title: 'Ver labores realizadas',
+                  title: 'Ver resultados',
                   onTap: () => pushPage(context, const ActivityHistoryPage()),
                 ),
                 gap,
@@ -534,9 +511,80 @@ class _TaskReminderSettingsPageState extends State<TaskReminderSettingsPage> {
   );
 }
 
-class TaskDetailPage extends StatelessWidget {
+class TaskDetailPage extends StatefulWidget {
   const TaskDetailPage({super.key, required this.task});
   final Json task;
+  @override
+  State<TaskDetailPage> createState() => _TaskDetailPageState();
+}
+
+class _TaskDetailPageState extends State<TaskDetailPage> {
+  Json get task => widget.task;
+  bool busy = false;
+  String? error;
+  bool get canRecord =>
+      task['field_rule_id'] is String &&
+      task['blocked_reason'] == null &&
+      ['pending', 'partial'].contains(task['status']);
+
+  Future<void> record(String result) async {
+    if (!canRecord || busy) return;
+    final app = context.read<AppState>();
+    final actor = app.userId;
+    final cropId = stringOf(task['crop_id']);
+    final taskId = stringOf(task['id']);
+    if (actor == null || cropId.isEmpty || taskId.isEmpty) return;
+    final category = stringOf(task['category']);
+    final steps =
+        (app.prefs.getStringList('agrocic.task_steps.$actor.$taskId') ?? [])
+            .map(int.tryParse)
+            .whereType<int>()
+            .toList()
+          ..sort();
+    final crop = app.crops.where((row) => row['id'] == cropId).firstOrNull;
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
+      final saved = await app.queue.save(
+        path: '/crops/$cropId/activities',
+        cropId: cropId,
+        body: {
+          'id': const Uuid().v4(),
+          'task_id': taskId,
+          'title': task['title'],
+          'category': category,
+          'status': result,
+          'performed_at': DateTime.now().toUtc().toIso8601String(),
+          'details': {
+            if (result != 'skipped' && steps.isNotEmpty)
+              'completed_steps': steps,
+            if (result != 'skipped' && category == 'fertilization') ...{
+              'stage': stringOf(crop?['stage'], 'unknown'),
+              'capture_incomplete': true,
+            },
+          },
+        },
+      );
+      await TaskReminders.instance.cancel(actor, taskId: taskId);
+      if (!saved.queued) await app.refresh();
+      if (mounted) {
+        showMessage(
+          context,
+          saved.queued
+              ? 'Resultado guardado. Se enviará cuando vuelva la conexión.'
+              : 'Resultado guardado en el historial.',
+        );
+        Navigator.pop(context);
+      }
+    } catch (failure) {
+      if (mounted) setState(() => error = errorMessage(failure));
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) => AgroPage(
     title: stringOf(task['title']),
@@ -568,11 +616,6 @@ class TaskDetailPage extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 24),
-        Text(
-          'Cuando termines, registra qué hiciste y si quedó algo pendiente.',
-          style: TextStyle(color: context.agroColors.muted),
-        ),
-        gap,
         if (task['blocked_reason'] case final String reason) ErrorPanel(reason),
         if (task['field_rule_id'] case final String ruleId)
           _TaskGuide(
@@ -597,15 +640,24 @@ class TaskDetailPage extends StatelessWidget {
             },
             child: const Text('Programar avisos de prueba'),
           ),
-        PrimaryButton(
-          'Registrar resultado',
-          orange: true,
-          onPressed:
-              task['blocked_reason'] != null ||
-                      ['completed', 'skipped'].contains(task['status'])
-                  ? null
-                  : () => pushPage(context, ActivityFormPage(task: task)),
-        ),
+        if (canRecord) ...[
+          const SectionTitle('¿Cómo quedó esta tarea?'),
+          PrimaryButton(
+            'La hice',
+            busy: busy,
+            onPressed: () => record('completed'),
+          ),
+          smallGap,
+          OutlinedButton(
+            onPressed: busy ? null : () => record('partial'),
+            child: const Text('La hice en parte'),
+          ),
+          OutlinedButton(
+            onPressed: busy ? null : () => record('skipped'),
+            child: const Text('No la hice'),
+          ),
+        ],
+        if (error != null) ErrorPanel(error!),
       ],
     ),
   );
@@ -1124,26 +1176,6 @@ class _PlanFormPageState extends State<PlanFormPage> {
                     ],
                   ),
             ),
-            TextButton(
-              onPressed: () async {
-                await pushPage(
-                  context,
-                  ActivityFormPage(
-                    draft: {'crop_id': crop['id'], 'category': 'fertilization'},
-                  ),
-                );
-                if (mounted) {
-                  setState(
-                    () =>
-                        applications = context.read<AppState>().downloaded(
-                          '/crops/${crop['id']}/activities',
-                          offlineDefault: <dynamic>[],
-                        ),
-                  );
-                }
-              },
-              child: const Text('Añadir una aplicación anterior'),
-            ),
           ],
           TextFormField(
             controller: lastApplication,
@@ -1547,15 +1579,6 @@ class _ApplicationGuidePageState extends State<ApplicationGuidePage> {
   Widget build(BuildContext context) => AgroPage(
     title: 'Antes de aplicar',
     subtitle: 'Revisa las indicaciones de tu plan y prepara la labor.',
-    bottom: PrimaryButton(
-      'Registrar lo realizado',
-      orange: true,
-      onPressed:
-          () => pushPage(
-            context,
-            const ActivityFormPage(initialCategory: 'fertilization'),
-          ),
-    ),
     child: ListView(
       padding: const EdgeInsets.all(20),
       children: [
@@ -1603,424 +1626,10 @@ class _ApplicationGuidePageState extends State<ApplicationGuidePage> {
           ),
         gap,
         Text(
-          'Esta lista sólo te ayuda a prepararte. La labor se registra cuando confirmas qué realizaste.',
+          'Marca el resultado en la tarea de fertilización cuando aparezca en Aplicar.',
           style: TextStyle(color: context.agroColors.muted),
         ),
       ],
-    ),
-  );
-}
-
-class ActivityFormPage extends StatefulWidget {
-  const ActivityFormPage({
-    super.key,
-    this.task,
-    this.initialCategory,
-    this.draft,
-  });
-  final Json? task;
-  final String? initialCategory;
-  final Json? draft;
-  @override
-  State<ActivityFormPage> createState() => _ActivityFormPageState();
-}
-
-class _ActivityFormPageState extends State<ActivityFormPage> {
-  final recordId = const Uuid().v4();
-  final form = GlobalKey<FormState>();
-  late final TextEditingController title;
-  final notes = TextEditingController();
-  final product = TextEditingController();
-  final quantity = TextEditingController();
-  final expense = TextEditingController();
-  final campaign = TextEditingController();
-  final plantsTreated = TextEditingController();
-  final hectaresTreated = TextEditingController();
-  bool incompleteDetails = false;
-  String unit = 'kg';
-  late String category;
-  String status = 'completed';
-  DateTime performed = DateTime.now();
-  bool busy = false;
-  String? error;
-  late final String cropId;
-  late final String stageAtEntry;
-  late final Future<dynamic> planVersions;
-  String? planVersion;
-  @override
-  void initState() {
-    super.initState();
-    final state = context.read<AppState>();
-    cropId = stringOf(
-      widget.draft?['crop_id'] ??
-          widget.task?['crop_id'] ??
-          state.selectedCropId,
-    );
-    stageAtEntry = stringOf(
-      state.crops.where((crop) => crop['id'] == cropId).firstOrNull?['stage'],
-      'unknown',
-    );
-    planVersions = state.api
-        .get('/crops/$cropId/plan-versions')
-        .catchError((_) => <dynamic>[]);
-    title = TextEditingController(
-      text: stringOf(widget.task?['title'] ?? widget.draft?['title']),
-    );
-    status = stringOf(widget.draft?['status'], 'completed');
-    performed =
-        DateTime.tryParse(stringOf(widget.draft?['performed_at']))?.toLocal() ??
-        DateTime.now();
-    category = stringOf(
-      widget.task?['category'],
-      stringOf(
-        widget.draft?['category'],
-        widget.initialCategory ?? 'observation',
-      ),
-    );
-  }
-
-  @override
-  void dispose() {
-    for (final field in [
-      title,
-      notes,
-      product,
-      quantity,
-      expense,
-      campaign,
-      plantsTreated,
-      hectaresTreated,
-    ]) {
-      field.dispose();
-    }
-    super.dispose();
-  }
-
-  Future<void> save() async {
-    if (busy || !form.currentState!.validate()) return;
-    setState(() {
-      busy = true;
-      error = null;
-    });
-    final state = context.read<AppState>();
-    try {
-      final completedSteps =
-          widget.task == null
-              ? <String>[]
-              : state.prefs.getStringList(
-                    'agrocic.task_steps.${state.userId}.${widget.task!['id']}',
-                  ) ??
-                  [];
-      final body = <String, dynamic>{
-        'id': recordId,
-        if (widget.task != null) 'task_id': widget.task!['id'],
-        'category': category,
-        'title': title.text.trim(),
-        'performed_at': performed.toUtc().toIso8601String(),
-        'status': status,
-        'notes': notes.text.trim(),
-        'details': {
-          if (completedSteps.isNotEmpty && status != 'skipped')
-            'completed_steps': completedSteps.map(int.parse).toList()..sort(),
-          if (widget.draft?['library_entry_id'] != null)
-            'library_entry_id': widget.draft!['library_entry_id'],
-          if (category == 'fertilization') 'stage': stageAtEntry,
-          if (category == 'fertilization' && planVersion != null)
-            'plan_version_id': planVersion,
-          if (expense.text.trim().isNotEmpty && campaign.text.trim().isNotEmpty)
-            'campaign': campaign.text.trim(),
-          if (category == 'fertilization' && status != 'skipped')
-            'product': product.text.trim().isEmpty ? null : product.text.trim(),
-          if (category == 'fertilization' && status != 'skipped')
-            'quantity': double.tryParse(quantity.text.replaceAll(',', '.')),
-          if (category == 'fertilization' && status != 'skipped') ...{
-            'unit': unit == 'unknown' ? null : unit,
-            'capture_incomplete': incompleteDetails,
-            'plants_treated': int.tryParse(plantsTreated.text.trim()),
-            'hectares_treated': double.tryParse(
-              hectaresTreated.text.replaceAll(',', '.'),
-            ),
-          },
-          if (expense.text.trim().isNotEmpty)
-            'expense': double.parse(expense.text.replaceAll(',', '.')),
-          if (expense.text.trim().isNotEmpty) 'currency': 'PEN',
-        },
-      };
-      final result = await state.queue.save(
-        path: '/crops/$cropId/activities',
-        cropId: cropId,
-        body: body,
-      );
-      if (widget.task?['id'] case final String id) {
-        final actor = state.userId;
-        if (actor != null) {
-          await TaskReminders.instance.cancel(actor, taskId: id);
-        }
-      }
-      if (!result.queued) await state.refresh();
-      if (mounted) {
-        Navigator.of(context).pushReplacement(
-          MaterialPageRoute<void>(
-            builder: (_) => RecordSavedPage(record: result),
-          ),
-        );
-      }
-    } catch (failure) {
-      if (mounted) setState(() => error = errorMessage(failure));
-    } finally {
-      if (mounted) setState(() => busy = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => AgroPage(
-    title:
-        category == 'fertilization'
-            ? 'Registrar aplicación'
-            : 'Registrar labor',
-    bottom: PrimaryButton(
-      'Guardar registro',
-      orange: true,
-      busy: busy,
-      onPressed: save,
-    ),
-    child: Form(
-      key: form,
-      child: ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          CropContext(
-            crop:
-                context
-                    .read<AppState>()
-                    .crops
-                    .where((crop) => crop['id'] == cropId)
-                    .firstOrNull,
-          ),
-          gap,
-          formField('Nombre de la labor', title, required: true),
-          DropdownButtonFormField<String>(
-            isExpanded: true,
-            initialValue: category,
-            decoration: const InputDecoration(labelText: 'Tipo de labor'),
-            items:
-                categoryLabels.entries
-                    .map(
-                      (entry) => DropdownMenuItem(
-                        value: entry.key,
-                        child: Text(entry.value),
-                      ),
-                    )
-                    .toList(),
-            onChanged:
-                widget.task == null
-                    ? (value) =>
-                        setState(() => category = value ?? 'observation')
-                    : null,
-          ),
-          gap,
-          const Text(
-            '¿Cómo quedó la labor?',
-            style: TextStyle(fontWeight: FontWeight.w600),
-          ),
-          smallGap,
-          Column(
-            children: [
-              for (final entry
-                  in {
-                    'completed': 'Completa',
-                    'partial': 'Parcial',
-                    'skipped': 'No realizada',
-                  }.entries)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 6),
-                  child: Surface(
-                    color:
-                        status == entry.key
-                            ? context.agroColors.fieldHighlight
-                            : null,
-                    padding: EdgeInsets.zero,
-                    child: Semantics(
-                      selected: status == entry.key,
-                      child: ListTile(
-                        leading: Icon(
-                          status == entry.key
-                              ? Icons.check_circle
-                              : Icons.radio_button_off,
-                          color: context.agroColors.accent,
-                        ),
-                        title: Text(entry.value),
-                        onTap: () => setState(() => status = entry.key),
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-          gap,
-          OutlinedButton.icon(
-            onPressed: () async {
-              final value = await showDatePicker(
-                context: context,
-                initialDate: performed,
-                firstDate: DateTime(2000),
-                lastDate: DateTime.now(),
-              );
-              if (value != null && mounted) setState(() => performed = value);
-            },
-            icon: const Icon(Icons.calendar_today_outlined),
-            label: Text(dateLabel(performed.toIso8601String())),
-          ),
-          gap,
-          formField(
-            status == 'partial'
-                ? '¿Qué quedó pendiente?'
-                : status == 'skipped'
-                ? '¿Por qué no se realizó?'
-                : 'Notas de la labor',
-            notes,
-            maxLines: 4,
-            required: status != 'completed',
-          ),
-          if (category == 'fertilization' && status != 'skipped') ...[
-            const SectionTitle('Producto y cantidad aplicada'),
-            CheckboxListTile(
-              value: incompleteDetails,
-              title: const Text('Hay datos que aún desconozco'),
-              onChanged:
-                  (value) => setState(() {
-                    incompleteDetails = value ?? false;
-                    if (!incompleteDetails && unit == 'unknown') unit = 'kg';
-                  }),
-            ),
-            formField(
-              'Producto utilizado',
-              product,
-              required: !incompleteDetails,
-            ),
-            Row(
-              children: [
-                Expanded(
-                  flex: 2,
-                  child: formField(
-                    'Cantidad real',
-                    quantity,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    validator:
-                        (value) =>
-                            incompleteDetails && (value?.trim().isEmpty ?? true)
-                                ? null
-                                : validAmount(value, allowZero: false),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.only(bottom: 16),
-                    child: DropdownButtonFormField<String>(
-                      isExpanded: true,
-                      initialValue: unit,
-                      decoration: const InputDecoration(labelText: 'Unidad'),
-                      items:
-                          [
-                                'kg',
-                                'g',
-                                'L',
-                                'mL',
-                                'g/planta',
-                                if (incompleteDetails) 'unknown',
-                              ]
-                              .map(
-                                (item) => DropdownMenuItem(
-                                  value: item,
-                                  child: Text(
-                                    item == 'unknown' ? 'Desconocida' : item,
-                                  ),
-                                ),
-                              )
-                              .toList(),
-                      onChanged:
-                          (value) => setState(() => unit = value ?? 'kg'),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            formField(
-              'Plantas tratadas (opcional)',
-              plantsTreated,
-              keyboardType: TextInputType.number,
-              validator:
-                  (value) =>
-                      value!.trim().isEmpty ||
-                              (int.tryParse(value.trim()) ?? 0) > 0
-                          ? null
-                          : 'Escribe un número entero positivo.',
-            ),
-            formField(
-              'Superficie tratada en hectáreas (opcional)',
-              hectaresTreated,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-              ),
-              validator:
-                  (value) =>
-                      value!.trim().isEmpty
-                          ? null
-                          : validAmount(value, allowZero: false),
-            ),
-            gap,
-          ],
-          if (category == 'fertilization')
-            FutureBuilder<dynamic>(
-              future: planVersions,
-              builder: (context, snapshot) {
-                final versions = asList(snapshot.data);
-                if (versions.isEmpty) return const SizedBox.shrink();
-                return DropdownButtonFormField<String>(
-                  isExpanded: true,
-                  initialValue: planVersion,
-                  decoration: const InputDecoration(
-                    labelText: 'Versión del plan (opcional)',
-                  ),
-                  items: [
-                    const DropdownMenuItem(
-                      value: '',
-                      child: Text('Sin plan vinculado'),
-                    ),
-                    for (final version in versions)
-                      DropdownMenuItem(
-                        value: version['revision'].toString(),
-                        child: Text(
-                          'Revisión ${version['revision']} · ${dateLabel(version['recorded_at'])}',
-                        ),
-                      ),
-                  ],
-                  onChanged:
-                      (value) => setState(
-                        () =>
-                            planVersion =
-                                value?.isNotEmpty == true ? value : null,
-                      ),
-                );
-              },
-            ),
-          formField(
-            'Gasto registrado (PEN, opcional)',
-            expense,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            validator:
-                (value) =>
-                    value == null || value.trim().isEmpty
-                        ? null
-                        : validAmount(value),
-          ),
-          formField('Campaña del gasto (opcional)', campaign),
-          if (error != null) ErrorPanel(error!),
-        ],
-      ),
     ),
   );
 }
@@ -2144,7 +1753,7 @@ class _ActivityHistoryPageState extends State<ActivityHistoryPage> {
                 const EmptyState(
                   title: 'La historia empieza contigo',
                   message:
-                      'Cuando registres una labor, podrás consultarla aquí.',
+                      'Aquí aparecen los resultados que marques en las tareas de Aplicar.',
                   icon: Icons.history,
                 ),
               for (final item in items) ...[
