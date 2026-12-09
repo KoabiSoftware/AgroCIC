@@ -2,6 +2,7 @@ import { IsArray, IsBoolean, IsDateString, IsEmail, IsIn, IsNumber, IsObject, Is
 import { PartialType, OmitType, ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import { normalizeYoutubeUrl, youtubeWatchUrl } from './youtube';
+import { courseVideoPath } from './course-media';
 export class ProfileDto {
  @ApiPropertyOptional() @IsOptional() @IsString() @MinLength(1) @MaxLength(120) full_name?: string;
  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(32) phone?: string;
@@ -92,6 +93,7 @@ class LearningVideoDto {
  @IsOptional() @IsString() @Matches(youtubeWatchUrl,{message:'Ingresa un enlace válido de un video de YouTube.'}) youtube_url?: string|null;
 }
 export class CourseDto extends LearningVideoDto {
+ @IsOptional() @IsString() @Matches(courseVideoPath) video_path?: string|null;
  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(160) teacher?: string|null;
  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(160) institution?: string|null;
  @ApiPropertyOptional() @IsOptional() @IsUUID() required_level_id?: string|null;
@@ -108,7 +110,8 @@ export class CourseResourceDto {
  @IsString() @MaxLength(2048) @Matches(/^(?:https:\/\/[^\s]+|[a-z0-9-]+\.webp|http:\/\/(?:localhost|127\.0\.0\.1):[0-9]+\/storage\/v1\/object\/public\/agrocic-landing\/resources\/[0-9a-f-]+\.webp)$/) url:string;
 }
 export class CourseWatchDto {
- @IsString() @Matches(youtubeWatchUrl) youtube_url:string;
+ @IsOptional() @IsString() @Matches(youtubeWatchUrl) youtube_url?:string;
+ @IsOptional() @IsString() @Matches(courseVideoPath) video_path?:string;
  @IsNumber() @Min(0) @Max(43201) position:number;
  @IsNumber() @Min(0.01) @Max(43200) duration:number;
  @IsBoolean() ended:boolean;

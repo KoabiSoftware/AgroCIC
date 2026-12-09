@@ -773,5 +773,27 @@ test('PostgreSQL migrations, tenant isolation, permissions and atomic workflows'
   const published=(await asUser(F1,()=>db.query('select status,approved_by from stage_questionnaire_versions where id=$1',[form.id]))).rows[0];
   assert.deepEqual(published,{status:'approved',approved_by:AGR});
  });
+ await runSql('202612080007_course_video_uploads.sql');
+ await t.test('Uploaded course videos keep storage private and use the same access and completion rules',async()=>{
+  const path=`${ADMIN}/b0000000-0000-4000-a000-000000000091.mp4`;
+  assert.deepEqual(await scalar("select public,allowed_mime_types from storage.buckets where id='agrocic-course-videos'"),
+    {public:false,allowed_mime_types:['video/mp4']});
+  await db.query("insert into storage.objects(bucket_id,name) values('agrocic-course-videos',$1)",[path]);
+  assert.equal((await asUser(F1,()=>db.query('select name from storage.objects where name=$1',[path]))).rows.length,0);
+  await rejectsAs(F1,"insert into courses(slug,title,video_path) values('mp4-qa','MP4 QA',$1)",[path],'42501');
+  const course=(await asUser(ADMIN,()=>db.query<{id:string}>(
+    "insert into courses(slug,title,teacher,institution,video_path) values('mp4-qa','MP4 QA','Docente','Institución',$1) returning id",[path]))).rows[0].id;
+  assert.equal((await asUser(F1,()=>db.query('select video_path from courses where id=$1',[course]))).rows.length,0);
+  await rejectsAs(ADMIN,"update courses set youtube_url='https://www.youtube.com/watch?v=M7lc1UVf-VE' where id=$1",[course],'23514');
+  await asUser(ADMIN,()=>db.query('update courses set published=true where id=$1',[course]));
+  assert.equal((await asUser(F1,()=>db.query<{video_path:string}>('select video_path from courses where id=$1',[course]))).rows[0].video_path,path);
+  const watch='select record_course_watch($1,$2,$3,$4,$5)';
+  await rejectsAs(F1,watch,[course,'https://www.youtube.com/watch?v=M7lc1UVf-VE',0,2,false],'42501');
+  await asUser(F1,()=>db.query(watch,[course,path,0,2,false]));
+  await db.query("update course_video_progress set server_at=now()-interval '1.5 seconds' where course_id=$1",[course]);
+  await asUser(F1,()=>db.query(watch,[course,path,2,2,true]));
+  const marked=await asUser(F1,()=>db.query<{result:{marked:boolean}}>('select mark_course_seen($1) as result',[course]));
+  assert.equal(marked.rows[0].result.marked,true);
+ });
  }finally{await db.close();}
 });

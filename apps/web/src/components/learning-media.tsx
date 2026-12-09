@@ -90,7 +90,7 @@ export function LearningCover({ url, title, image, playable = false,onPlay }: {
   ) : <div className="learning-poster">{thumbnail}</div>;
 }
 
-export function YoutubeField({ initial, title }: { initial?: string; title: string }) {
+export function YoutubeField({ initial, title, required }: { initial?: string; title: string; required?: boolean }) {
   const [url, setUrl] = useState(initial || "");
   const [preview,setPreview]=useState(false);
   const id = useId();
@@ -98,10 +98,10 @@ export function YoutubeField({ initial, title }: { initial?: string; title: stri
   return (
     <div className="form-stack">
       <label className="field">
-        <span>Enlace de YouTube (opcional)</span>
+        <span>Enlace de YouTube</span>
         <input type="url" name="youtube_url" maxLength={2048} value={url}
           placeholder="https://www.youtube.com/watch?v=…"
-          aria-invalid={!!url.trim() && !valid} aria-describedby={id}
+          required={required} aria-invalid={!!url.trim() && !valid} aria-describedby={id}
           onChange={(event) => {
             const value = event.target.value;
             event.target.setCustomValidity(value.trim() && !videoId(value) ? "Ingresa un enlace válido de un video de YouTube." : "");

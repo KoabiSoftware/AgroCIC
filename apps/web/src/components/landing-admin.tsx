@@ -2,6 +2,7 @@
 import { ChevronDown, Download, Images, Pencil, RotateCcw, Save, Upload, Wrench } from "lucide-react";
 import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 import { courseImagePath } from "@/lib/course-image";
+import { uploadSignedFile } from "@/lib/signed-upload";
 import { API_URL } from "@/lib/api";
 import { useApi, useAuth } from "./auth-provider";
 import { defaultMaintenanceMessage, landingImage, landingImages, useLandingStatus, type ImageSlot, type LandingSettings } from "./platform-status";
@@ -19,29 +20,6 @@ const messages:Record<string,string>={
   sending:"Ya hay un envío en curso para esta versión.",
   disabled:"Habilita primero la descarga de una versión.",
 };
-
-function uploadSignedApk(url:string,file:File,signal:AbortSignal,onProgress:(percent:number)=>void) {
-  return new Promise<void>((resolve,reject)=>{
-    const interrupted="La sesión cambió. Inicia sesión para continuar.";
-    if(signal.aborted){reject(new Error(interrupted));return;}
-    const request=new XMLHttpRequest();
-    const abort=()=>request.abort();
-    request.open("PUT",url);
-    request.setRequestHeader("Content-Type",apkMime);
-    request.upload.onprogress=event=>{
-      if(event.lengthComputable)onProgress(Math.round(event.loaded/event.total*100));
-    };
-    request.onload=()=>{
-      if(request.status>=200&&request.status<300)resolve();
-      else reject(new Error(`No se pudo subir el APK (${request.status}). Vuelve a seleccionar el archivo.`));
-    };
-    request.onerror=()=>reject(new Error("Se interrumpió la carga. Comprueba tu conexión y vuelve a seleccionar el APK."));
-    request.onabort=()=>reject(new Error(interrupted));
-    request.onloadend=()=>signal.removeEventListener("abort",abort);
-    signal.addEventListener("abort",abort,{once:true});
-    request.send(file);
-  });
-}
 
 export function LandingAdmin() {
   const {api,patch,post}=useApi();
@@ -106,7 +84,7 @@ export function LandingAdmin() {
         return {message:`La versión ${ticket.release.version_name} ya estaba verificada y quedó seleccionada.`};
       }
       setApkProgress({text:"Subiendo APK",percent:0});
-      await uploadSignedApk(ticket.signedUrl,file,scope.signal,percent=>setApkProgress({text:"Subiendo APK",percent}));
+      await uploadSignedFile(ticket.signedUrl,file,apkMime,scope.signal,percent=>setApkProgress({text:"Subiendo APK",percent}));
       setApkProgress({text:"Verificando firma…"});
       const release=await post<Release>(`/admin/platform/android/uploads/${ticket.id}/verify`,{});
       setUploadedRelease(release);

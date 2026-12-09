@@ -1,8 +1,14 @@
+import 'dart:io';
+
+import 'package:dio/dio.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../core/api.dart';
 import '../core/app_state.dart';
+import '../core/course_video_downloads.dart';
 import '../core/models.dart';
 import '../widgets/learning_media.dart';
 import '../widgets/realtime_body.dart';
@@ -188,6 +194,15 @@ class _TrainingEditorState extends State<_TrainingEditor> {
   late String? _resource = widget.row?['cover_resource_id'] as String?;
   late String? _level = widget.row?['required_level_id'] as String?;
   late bool _published = widget.row?['published'] == true;
+  late String _videoSource =
+      widget.row == null || widget.row?['video_path'] != null
+          ? 'device'
+          : _url.text.isEmpty
+          ? 'none'
+          : 'youtube';
+  PlatformFile? _video;
+  String? _uploadedPath;
+  double? _uploadProgress;
   bool _preview = false;
   bool _saving = false;
   String? _error;
@@ -209,18 +224,59 @@ class _TrainingEditorState extends State<_TrainingEditor> {
 
   Future<void> save() async {
     if (_saving || !_key.currentState!.validate()) return;
-    final api = context.read<AppState>().api;
+    if (_videoSource == 'device' &&
+        _video == null &&
+        widget.row?['video_path'] == null) {
+      setState(() => _error = 'Selecciona un video MP4.');
+      return;
+    }
+    final state = context.read<AppState>();
+    final api = state.api;
+    final epoch = api.sessionEpoch;
     setState(() {
       _saving = true;
       _error = null;
     });
     try {
+      final file = _video;
+      if (_videoSource == 'device' && file != null && _uploadedPath == null) {
+        final ticket = asJson(
+          await api.post('/admin/course-videos/upload', {'size': file.size}),
+        );
+        final transfer = Dio(
+          BaseOptions(sendTimeout: const Duration(minutes: 6)),
+        );
+        try {
+          await transfer.put(
+            ticket['signedUrl'] as String,
+            data: kIsWeb ? file.bytes : File(file.path!).openRead(),
+            options: Options(
+              headers: {
+                'Content-Type': 'video/mp4',
+                'Content-Length': file.size,
+              },
+            ),
+            onSendProgress: (sent, total) {
+              if (mounted && total > 0) {
+                setState(() => _uploadProgress = sent / total);
+              }
+            },
+          );
+        } finally {
+          transfer.close();
+        }
+        _uploadedPath = ticket['path'] as String;
+      }
+      if (!mounted || api.sessionEpoch != epoch) return;
       final id = widget.row?['id'];
       final payload = {
         'title': _title.text.trim(),
         'slug': _slug.text.trim(),
         'description': _description.text.trim(),
-        'youtube_url': _url.text.trim().isEmpty ? null : _url.text.trim(),
+        'youtube_url': _videoSource == 'youtube' ? _url.text.trim() : null,
+        if (_videoSource != 'device') 'video_path': null,
+        if (_videoSource == 'device' && _uploadedPath != null)
+          'video_path': _uploadedPath,
         'teacher': _teacher.text.trim().isEmpty ? null : _teacher.text.trim(),
         'institution':
             _institution.text.trim().isEmpty ? null : _institution.text.trim(),
@@ -237,7 +293,35 @@ class _TrainingEditorState extends State<_TrainingEditor> {
     } catch (error) {
       if (mounted) setState(() => _error = errorMessage(error));
     } finally {
-      if (mounted) setState(() => _saving = false);
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _uploadProgress = null;
+        });
+      }
+    }
+  }
+
+  Future<void> _selectVideo() async {
+    try {
+      final selection = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['mp4'],
+        withData: kIsWeb,
+      );
+      final file = selection?.files.single;
+      if (file == null || !mounted) return;
+      if (file.size <= 0 || file.size > CourseVideoDownload.maxBytes) {
+        setState(() => _error = 'Selecciona un video MP4 de hasta 50 MB.');
+        return;
+      }
+      setState(() {
+        _video = file;
+        _uploadedPath = null;
+        _error = null;
+      });
+    } catch (error) {
+      if (mounted) setState(() => _error = errorMessage(error));
     }
   }
 
@@ -323,30 +407,75 @@ class _TrainingEditorState extends State<_TrainingEditor> {
               ],
               onChanged: (value) => setState(() => _level = value),
             ),
-            TextFormField(
-              controller: _url,
-              decoration: const InputDecoration(labelText: 'Enlace de YouTube'),
-              keyboardType: TextInputType.url,
-              validator:
-                  (text) =>
-                      text!.trim().isNotEmpty && youtubeVideoId(text) == null
-                          ? 'Ingresa un enlace válido.'
-                          : null,
+            DropdownButtonFormField<String>(
+              initialValue: _videoSource,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'Origen del video'),
+              items: const [
+                DropdownMenuItem(
+                  value: 'device',
+                  child: Text('Subir desde mi dispositivo'),
+                ),
+                DropdownMenuItem(
+                  value: 'youtube',
+                  child: Text('Enlace de YouTube'),
+                ),
+                DropdownMenuItem(value: 'none', child: Text('Sin video')),
+              ],
+              onChanged:
+                  _saving
+                      ? null
+                      : (value) => setState(() => _videoSource = value!),
             ),
-            TextButton(
-              onPressed: () => setState(() => _preview = !_preview),
-              child: Text(
-                _preview
-                    ? 'Ocultar vista previa'
-                    : 'Ver vista previa de la URL',
+            if (_videoSource == 'device') ...[
+              smallGap,
+              OutlinedButton.icon(
+                icon: const Icon(Icons.video_file_outlined),
+                label: Text(
+                  widget.row?['video_path'] == null
+                      ? 'Seleccionar MP4'
+                      : 'Reemplazar MP4',
+                ),
+                onPressed: _saving ? null : _selectVideo,
               ),
-            ),
-            if (_preview)
-              LearningCover(
-                title: 'Vista previa del video',
-                url: _url.text,
-                playable: true,
+              if (_video case final file?) Text(file.name),
+              const Text(
+                'MP4 de hasta 50 MB. Disponible para descargar y ver sin conexión.',
               ),
+              if (_uploadProgress case final progress?)
+                LinearProgressIndicator(
+                  value: progress,
+                  semanticsLabel: 'Carga del video',
+                ),
+            ],
+            if (_videoSource == 'youtube') ...[
+              TextFormField(
+                controller: _url,
+                decoration: const InputDecoration(
+                  labelText: 'Enlace de YouTube',
+                ),
+                keyboardType: TextInputType.url,
+                validator:
+                    (text) =>
+                        youtubeVideoId(text ?? '') == null
+                            ? 'Ingresa un enlace válido.'
+                            : null,
+              ),
+              TextButton(
+                onPressed: () => setState(() => _preview = !_preview),
+                child: Text(
+                  _preview
+                      ? 'Ocultar vista previa'
+                      : 'Ver vista previa de la URL',
+                ),
+              ),
+              if (_preview)
+                LearningCover(
+                  title: 'Vista previa del video',
+                  url: _url.text,
+                  playable: true,
+                ),
+            ],
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               title: const Text('Publicar'),

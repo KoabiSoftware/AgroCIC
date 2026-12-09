@@ -11,6 +11,7 @@ import '../core/models.dart';
 import '../widgets/learning_media.dart';
 import '../widgets/realtime_body.dart';
 import '../widgets/ui.dart';
+import 'uploaded_course_video.dart';
 
 class CourseDetailPage extends StatelessWidget {
   const CourseDetailPage({super.key, required this.id});
@@ -32,7 +33,16 @@ class CourseDetailPage extends StatelessWidget {
             padding: const EdgeInsets.all(20),
             children: [
               SectionTitle(stringOf(row['title'])),
-              if (youtubeVideoId(url) != null)
+              if (row['video_path'] case final String source)
+                UploadedCourseVideo(
+                  key: ValueKey(source),
+                  id: id,
+                  source: source,
+                  title: stringOf(row['title']),
+                  finished: watch['finished_at'] != null,
+                  marked: watch['marked_at'] != null,
+                )
+              else if (youtubeVideoId(url) != null)
                 _CourseVideo(
                   key: ValueKey(url),
                   course: id,

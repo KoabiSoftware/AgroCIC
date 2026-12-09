@@ -43,6 +43,7 @@ import { useAuth, useApi } from "./auth-provider";
 import { SetupNotice } from "./auth-form";
 import { ExpandableDescription, LearningCover, useLearningRevision } from "./learning-media";
 import { TrainingVideo } from "./training-video";
+import { UploadedTrainingVideo } from "./uploaded-training-video";
 import { AccountAvatar, AccountMenu, SidebarHeader, SidebarToggle, useSidebar } from "./account-menu";
 import { AccountPlans, ParcelLimitNotice, type ParcelLimitCode } from "./account-plans";
 import { ParcelLocation } from "./parcel-location";
@@ -2390,7 +2391,9 @@ function CourseDetail({courseId,onComplete}:{courseId:string;onComplete:()=>void
   const row=course.data;
   if(!row)return null;
   return <div className="course-detail">
-    {row.youtube_url ? <TrainingVideo key={row.youtube_url} id={courseId} url={row.youtube_url} title={row.title} image={row.image}
+    {row.video_path ? <UploadedTrainingVideo key={row.video_path} id={courseId} path={row.video_path} title={row.title} image={row.image}
+      initialFinished={!!row.watch?.finished_at} initialMarked={!!row.watch?.marked_at} onSeen={onComplete}/>
+      : row.youtube_url ? <TrainingVideo key={row.youtube_url} id={courseId} url={row.youtube_url} title={row.title} image={row.image}
       initialFinished={!!row.watch?.finished_at} initialMarked={!!row.watch?.marked_at} onSeen={onComplete} />
       : <LearningCover image={row.image} title={row.title} />}
     <ExpandableDescription text={row.description} />

@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect, useCallback, FormEvent } from "react";
+import { useState, useEffect, useCallback, useRef, FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -39,7 +39,9 @@ import { AssignedParcels, FarmerLibrary, PlanCorrections } from "./parcel-servic
 import { useAuth, useApi } from "./auth-provider";
 import Workspace, { fieldSections } from "./workspace";
 import { SetupNotice } from "./auth-form";
-import { ExpandableDescription, LearningCover, YoutubeField, useLearningRevision, useTableRevision } from "./learning-media";
+import { ExpandableDescription, LearningCover, useLearningRevision, useTableRevision } from "./learning-media";
+import { CourseVideoField } from "./course-video-field";
+import { uploadSignedFile } from "@/lib/signed-upload";
 import { Row, Crop, CropType, date, label } from "@/lib/types";
 import { AccountMenu, PersonAvatar, SidebarHeader, useSidebar } from "./account-menu";
 import { AppearanceButton } from "./appearance";
@@ -131,6 +133,8 @@ function ProfessionalPanelSession({ initialModule="manage",initialSection,accoun
   const authorized =
       !!auth.session && !!auth.profile && auth.profile.role !== "farmer",
     admin = auth.profile?.role === "admin";
+  const uploadedCourseVideo=useRef<string|undefined>(undefined);
+  const [courseVideoProgress,setCourseVideoProgress]=useState<number|null>(null);
   const managing = authorized && module === "manage" && !accountPage;
   const warm=useResourceWarmup();
   useEffect(()=>{
@@ -176,6 +180,7 @@ function ProfessionalPanelSession({ initialModule="manage",initialSection,accoun
   const reload = () => setRevision((v) => v + 1);
   const rewardLevels = useResource<Row[]>(managing && admin && view === 'courses' ? '/admin/rewards/levels' : null, revision);
   const open = (kind: string, row?: Row) => {
+    uploadedCourseVideo.current=undefined;
     setError("");
     setEdit({ kind, row });
   };
@@ -328,22 +333,39 @@ function ProfessionalPanelSession({ initialModule="manage",initialSection,accoun
       );
     }
     if (edit.kind === "course") {
+      const source=d.get("video_source");
+      const file=d.get("course_video");
       const body = {
         title: d.get("title"),
         slug: d.get("slug"),
         description: d.get("description"),
         cover_resource_id: d.get("cover_resource_id") || null,
-        youtube_url: d.get("youtube_url"),
+        youtube_url: source==="youtube" ? d.get("youtube_url") : null,
         teacher: String(d.get('teacher')||'').trim() || null,
         institution: String(d.get('institution')||'').trim() || null,
         required_level_id: d.get('required_level_id') || null,
         published: d.has("published"),
       };
       return action(
-        () =>
-          edit.row
-            ? patch(`/admin/courses/${edit.row.id}`, body)
-            : post("/admin/courses", body),
+        async () => {
+          let path:string|null|undefined=source==="device"?undefined:null;
+          if(source==="device" && !edit.row?.video_path && (!(file instanceof File)||!file.size)){
+            throw new Error("Selecciona un video MP4 para guardar la capacitación.");
+          }
+          if(source==="device" && file instanceof File && file.size>0){
+            if(!uploadedCourseVideo.current){
+              setCourseVideoProgress(0);
+              try{
+                const ticket=await post<{path:string;signedUrl:string}>("/admin/course-videos/upload",{size:file.size});
+                await uploadSignedFile(ticket.signedUrl,file,"video/mp4",auth.scope.signal,setCourseVideoProgress);
+                uploadedCourseVideo.current=ticket.path;
+              }finally{setCourseVideoProgress(null);}
+            }
+            path=uploadedCourseVideo.current;
+          }
+          const payload={...body,...(path!==undefined?{video_path:path}:{})};
+          return edit.row ? patch(`/admin/courses/${edit.row.id}`,payload) : post("/admin/courses",payload);
+        },
         "Capacitación guardada.",
       );
     }
@@ -1166,7 +1188,9 @@ function ProfessionalPanelSession({ initialModule="manage",initialSection,accoun
                 required
               />
               <CourseResourcePicker initial={edit.row?.cover_resource_id} fallback={edit.row?.image} />
-              <YoutubeField key={`course-${edit.row?.id || "new"}`} initial={edit.row?.youtube_url} title={edit.row?.title || "Capacitación"} />
+              <CourseVideoField key={`course-${edit.row?.id || "new"}`} isNew={!edit.row} uploaded={!!edit.row?.video_path}
+                youtube={edit.row?.youtube_url} title={edit.row?.title || "Capacitación"} progress={courseVideoProgress}
+                onFileChange={()=>{uploadedCourseVideo.current=undefined;}} />
               <Input label="Docente" name="teacher" value={edit.row?.teacher ?? ''} />
               <Input label="Universidad o institución" name="institution" value={edit.row?.institution ?? ''} />
               <label className="field">Nivel mínimo<select name="required_level_id" defaultValue={edit.row?.required_level_id ?? ''}>

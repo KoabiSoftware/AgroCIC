@@ -39,3 +39,7 @@
 .learning-video > a { display: inline-block; margin: 6px 0 13px; font-size: .875rem; text-decoration: underline; }
 
 .course-card .learning-poster { margin-bottom: 16px; }
+.learning-video video { display: block; width: 100%; max-height: 60dvh; border-radius: 12px; background: #000; }
+.course-video-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.course-video-field { min-width: 0; margin: 0; padding: 12px; border: 1px solid var(--app-border); border-radius: 12px; }
+.course-video-field legend { padding: 0 5px; font-weight: 650; }

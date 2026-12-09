@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Inject, Param, ParseUUIDPipe, Patch, Post, Query, Res, ConflictException, ServiceUnavailableException, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, Header, HttpCode, Inject, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Query, Res, ConflictException, ServiceUnavailableException, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
@@ -8,6 +8,7 @@ import { AccountStatusDto, CourseResourceDto, CourseWatchDto, CreateAccountDto, 
 import { storePublicImage } from './public-image';
 import { avatarLinks } from './avatar-links';
 import { parcelLocality } from './parcel-location';
+import { checkCourseVideo, courseVideoLink, courseVideoUpload } from './course-media';
 import { AccountPlanDto } from './dto';
 import { ActivityDto, AssignmentDto, CourseDto, CreateCropDto, CropTypeDto, DeleteMeDto, PlanDto, PlanReviewDto, ProfileDto, ReportDto, ReviewDto, RoleDto, RuleDto, TaskDto, UpdateCourseDto, UpdateCropDto, UpdateCropTypeDto, UpdateReportDto, UpdateRuleDto, UpdateTaskDto } from './dto';
 const uuid=new ParseUUIDPipe();
@@ -20,7 +21,7 @@ export class SystemController {
 }
 @ApiTags('Farmer') @ApiBearerAuth() @Controller()
 export class FarmerController {
- constructor(@Inject(DomainService) private readonly service:DomainService){}
+ constructor(@Inject(DomainService) private readonly service:DomainService,@Inject(SupabaseFactory) private readonly factory:SupabaseFactory){}
  @Get('me') async me(@Context()ctx:AuthRequest){
   const profile=unwrap<{avatar_path:string|null}>(await ctx.db.rpc('my_account_profile'));
   if(!profile)throw new BadRequestException('No se encontró tu perfil activo.');
@@ -70,11 +71,18 @@ export class FarmerController {
    ctx.db.from('course_video_progress').select('video_url,finished_at,marked_at').eq('user_id',ctx.user.id).eq('course_id',id).maybeSingle(),
   ]);
   const row=unwrap<any>(record), progress=unwrap<any>(viewed);
-  return {...row,image:row.cover?.url??row.image,watch:progress?.video_url===row.youtube_url?progress:null};
+  return {...row,image:row.cover?.url??row.image,watch:progress?.video_url===(row.video_path??row.youtube_url)?progress:null};
+ }
+ @Get('learning/courses/:id/video') @Header('Cache-Control','private, no-store')
+ async courseVideo(@Context()ctx:AuthRequest,@Param('id',uuid)id:string,@Query('download')download?:string){
+  const row=unwrap(await ctx.db.from('courses').select('video_path,slug').eq('id',id).is('archived_at',null).eq('published',true).maybeSingle<{video_path:string|null;slug:string}>());
+  if(!row?.video_path)throw new NotFoundException('El video no está disponible para esta cuenta.');
+  return {url:await courseVideoLink(this.factory,row.video_path,download==='1'?`${row.slug}.mp4`:undefined)};
  }
  @Post('learning/courses/:id/watch') @HttpCode(200)
  async courseWatch(@Context()ctx:AuthRequest,@Param('id',uuid)id:string,@Body()body:CourseWatchDto) {
-  return unwrap(await ctx.db.rpc('record_course_watch',{p_course:id,p_video:body.youtube_url,p_position:body.position,p_duration:body.duration,p_ended:body.ended}));
+  if(Boolean(body.youtube_url)===Boolean(body.video_path))throw new BadRequestException('Indica el video de la capacitación.');
+  return unwrap(await ctx.db.rpc('record_course_watch',{p_course:id,p_video:body.video_path??body.youtube_url,p_position:body.position,p_duration:body.duration,p_ended:body.ended}));
  }
  @Post('learning/courses/:id/seen') @HttpCode(200) async seenCourse(@Context()ctx:AuthRequest,@Param('id',uuid)id:string) {
   const result=await ctx.db.rpc('mark_course_seen',{p_course:id});
@@ -153,8 +161,17 @@ export class AdminController {
   const rows=unwrap<any[]>(await ctx.db.from('courses').select('*,cover:course_resources(url)').is('archived_at',null).order('created_at',{ascending:false}));
   return rows.map(row=>({...row,image:row.cover?.url??row.image}));
  }
- @Post('courses') async createCourse(@Context()ctx:AuthRequest,@Body()body:CourseDto){return unwrap(await ctx.db.from('courses').insert(body).select('*').single());}
- @Patch('courses/:id') async course(@Context()ctx:AuthRequest,@Param('id',uuid)id:string,@Body()body:UpdateCourseDto){return unwrap(await ctx.db.from('courses').update(body).eq('id',id).select('*').single());}
+ @Post('course-videos/upload') uploadCourseVideo(@Context()ctx:AuthRequest,@Body('size')size:number){
+  return courseVideoUpload(this.factory,ctx.user.id,size);
+ }
+ @Post('courses') async createCourse(@Context()ctx:AuthRequest,@Body()body:CourseDto){
+  if(body.video_path)await checkCourseVideo(this.factory,ctx.user.id,body.video_path);
+  return unwrap(await ctx.db.from('courses').insert(body).select('*').single());
+ }
+ @Patch('courses/:id') async course(@Context()ctx:AuthRequest,@Param('id',uuid)id:string,@Body()body:UpdateCourseDto){
+  if(body.video_path)await checkCourseVideo(this.factory,ctx.user.id,body.video_path);
+  return unwrap(await ctx.db.from('courses').update(body).eq('id',id).select('*').single());
+ }
  @Delete('courses/:id') async archiveCourse(@Context()ctx:AuthRequest,@Param('id',uuid)id:string){
   unwrap(await ctx.db.from('courses').update({archived_at:new Date().toISOString(),published:false}).eq('id',id).is('archived_at',null));
   return {archived:true};
