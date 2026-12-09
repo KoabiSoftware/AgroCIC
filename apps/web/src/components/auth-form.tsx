@@ -90,7 +90,9 @@ function AuthFormSession({ mode: initialMode }: { mode: string }) {
     [busy, setBusy] = useState(false),
     [showPassword, setShowPassword] = useState(false);
   const next = search.get("next");
-  const destination = profile?.role === "agronomist" ? "/panel?section=plans"
+  const fieldNext = next && /^\/panel\?area=campo(?:&section=[a-z]+)?$/.test(next) ? next : null;
+  const destination = fieldNext && profile && profile.role !== "farmer" ? fieldNext
+    : profile?.role === "agronomist" ? "/panel?section=plans"
     : next === "/cuenta" ? "/cuenta"
     : profile?.role === "admin" ? "/panel" : "/app";
   useEffect(() => {
