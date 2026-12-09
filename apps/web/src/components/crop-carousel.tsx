@@ -1,108 +1,118 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, ArrowUpRight, Leaf } from "lucide-react";
 
 type Crop = { name: string; image: string; detail: string };
 
-function scrollToCrop(track: HTMLDivElement, index: number, behavior: ScrollBehavior = "instant") {
-  const first = track.children[0] as HTMLElement | undefined;
-  const target = track.children[index] as HTMLElement | undefined;
-  if (first && target) track.scrollTo({ left: target.offsetLeft - first.offsetLeft, behavior });
+function scrollToCard(track: HTMLDivElement, index: number, behavior: ScrollBehavior) {
+  const first = track.children[0];
+  const card = track.children[index];
+  if (first && card) {
+    const left = card.getBoundingClientRect().left - first.getBoundingClientRect().left;
+    track.scrollTo({ left, behavior });
+  }
 }
 
 export function CropCarousel({ crops }: { crops: readonly Crop[] }) {
   const viewport = useRef<HTMLDivElement>(null);
-  const activePage = useRef(0);
+  const leadingCard = useRef(0);
+  const settleTimer = useRef<number | undefined>(undefined);
   const userNavigation = useRef(0);
-  const [page, setPage] = useState(0);
+  const [position, setPosition] = useState(0);
   const [visibleCards, setVisibleCards] = useState(1);
-  const allVisible = visibleCards >= crops.length;
-  const lastPage = Math.max(0, crops.length - (allVisible ? 1 : visibleCards));
-  const orderedCrops = allVisible ? [...crops.slice(page), ...crops.slice(0, page)] : crops;
+  const count = crops.length;
+  const canSlide = count > 1;
+  const cards = canSlide ? [...crops, ...crops, ...crops] : crops;
 
-  useEffect(() => {
+  const align = useCallback((track: HTMLDivElement, index: number) => {
+    leadingCard.current = index;
+    setPosition(index);
+    scrollToCard(track, index, "instant");
+  }, []);
+
+  useLayoutEffect(() => {
     const track = viewport.current;
-    if (!track) return;
+    if (!track || !canSlide) return;
 
-    function measure() {
-      if (!track) return;
-      const count = Number(getComputedStyle(track).getPropertyValue("--visible-crops")) || 1;
-      const fits = count >= crops.length;
-      const next = Math.min(activePage.current, Math.max(0, crops.length - (fits ? 1 : count)));
-      activePage.current = next;
-      setPage(next);
-      setVisibleCards(count);
-      scrollToCrop(track, fits ? 0 : next);
-    }
+    const measure = () => {
+      window.clearTimeout(settleTimer.current);
+      setVisibleCards(Number(getComputedStyle(track).getPropertyValue("--visible-crops")) || 1);
+      align(track, count + leadingCard.current % count);
+    };
 
     measure();
     const resize = new ResizeObserver(measure);
     resize.observe(track);
-    return () => resize.disconnect();
-  }, [crops.length]);
+    return () => {
+      resize.disconnect();
+      window.clearTimeout(settleTimer.current);
+    };
+  }, [align, canSlide, count]);
 
-  const goToPage = useCallback((index: number, behavior: ScrollBehavior) => {
+  const slide = useCallback((offset: number, behavior: ScrollBehavior) => {
     const track = viewport.current;
-    if (!track) return;
-    const next = (index + lastPage + 1) % (lastPage + 1);
-    if (allVisible) {
-      activePage.current = next;
-      setPage(next);
-    } else {
-      scrollToCrop(track, next, behavior);
+    if (!track || !canSlide || !offset) return;
+    let next = leadingCard.current + offset;
+    if (next < 0 || next > cards.length - visibleCards) {
+      const middle = count + leadingCard.current % count;
+      align(track, middle);
+      next = middle + offset;
     }
-  }, [allVisible, lastPage]);
+    scrollToCard(track, next, behavior);
+  }, [align, canSlide, cards.length, count, visibleCards]);
 
   useEffect(() => {
     const track = viewport.current;
-    if (!track || !lastPage) return;
+    if (!track || !canSlide) return;
 
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
     const hover = window.matchMedia("(hover: hover) and (pointer: fine)");
     let inView = false;
-    const observer = new IntersectionObserver(([entry]) => { inView = entry.isIntersecting; }, { threshold: 0.5 });
+    const observer = new IntersectionObserver(([entry]) => { inView = entry.intersectionRatio >= 0.5; }, { threshold: 0.5 });
     observer.observe(track);
     const timer = window.setInterval(() => {
       if (!inView || document.hidden || reduced.matches || performance.now() < userNavigation.current ||
         (hover.matches && track.matches(":hover")) || track.closest("section")?.matches(":focus-within")) return;
-      goToPage(activePage.current + 1, "smooth");
+      slide(-1, "smooth");
     }, 4200);
     return () => {
       observer.disconnect();
       window.clearInterval(timer);
     };
-  }, [goToPage, lastPage]);
-
-  useEffect(() => {
-    const track = viewport.current;
-    if (!track || !allVisible || !lastPage || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const animation = track.animate([
-      { opacity: 0.68, transform: "translateY(6px)" },
-      { opacity: 1, transform: "translateY(0)" },
-    ], { duration: 360, easing: "ease-out" });
-    return () => animation.cancel();
-  }, [allVisible, lastPage, page]);
+  }, [canSlide, slide]);
 
   function postponeAutoplay() {
     userNavigation.current = performance.now() + 8500;
   }
 
-  function navigate(index: number) {
+  function navigate(offset: number) {
     postponeAutoplay();
-    goToPage(index, window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth");
+    slide(offset, window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth");
+  }
+
+  function selectCrop(index: number) {
+    const forward = (index - leadingCard.current % count + count) % count;
+    navigate(forward > count / 2 ? forward - count : forward);
   }
 
   function onScroll() {
     const track = viewport.current;
-    if (!track || allVisible || !lastPage) return;
-    const step = (track.children[1] as HTMLElement).offsetLeft - (track.children[0] as HTMLElement).offsetLeft;
-    const next = Math.min(lastPage, Math.max(0, Math.round(track.scrollLeft / step)));
-    if (Number.isFinite(next) && next !== activePage.current) {
-      activePage.current = next;
-      setPage(next);
+    if (!track || !canSlide) return;
+    const step = track.children[1].getBoundingClientRect().left - track.children[0].getBoundingClientRect().left;
+    if (!step) return;
+    const next = Math.round(track.scrollLeft / step);
+    if (next !== leadingCard.current) {
+      leadingCard.current = next;
+      setPosition(next);
     }
+
+    // Recenter only after the slide settles, at the matching cards in the middle copy.
+    window.clearTimeout(settleTimer.current);
+    settleTimer.current = window.setTimeout(() => {
+      if (next < count || next >= count * 2) align(track, count + next % count);
+    }, 150);
   }
 
   return (
@@ -113,30 +123,33 @@ export function CropCarousel({ crops }: { crops: readonly Crop[] }) {
           <h2 id="cultivos-title">Empezamos por el café</h2>
           <p>Cacao, maíz y otros cultivos son posibles expansiones.</p>
         </div>
-        {lastPage > 0 && <div className="carousel-buttons">
-          <button type="button" aria-label="Cultivos anteriores" aria-controls="crop-track" onClick={() => navigate(page - 1)}><ArrowLeft size={17} /></button>
-          <button type="button" aria-label="Siguientes cultivos" aria-controls="crop-track" onClick={() => navigate(page + 1)}><ArrowRight size={17} /></button>
+        {canSlide && <div className="carousel-buttons">
+          <button type="button" aria-label="Cultivos anteriores" aria-controls="crop-track" onClick={() => navigate(-1)}><ArrowLeft size={17} /></button>
+          <button type="button" aria-label="Siguientes cultivos" aria-controls="crop-track" onClick={() => navigate(1)}><ArrowRight size={17} /></button>
         </div>}
       </div>
       <div className="crop-carousel" id="crop-track" ref={viewport} onScroll={onScroll}
         onPointerDown={postponeAutoplay} onPointerUp={postponeAutoplay} onPointerCancel={postponeAutoplay}
-        onWheel={postponeAutoplay} tabIndex={lastPage > 0 && !allVisible ? 0 : undefined} aria-label="Cultivos" >
-        {orderedCrops.map(crop=>(
-          <article className="crop-card" key={crop.name}>
-            <img src={crop.image} alt="" loading="lazy" draggable={false} />
-            <div>
-              <span className="crop-icon"><Leaf size={23} aria-hidden="true" /></span>
-              <h3>{crop.name}</h3>
-              <p>{crop.detail}</p>
-              {crop.name === "Café" && <Link href="/auth/registro">Registrar parcela <ArrowUpRight size={16} aria-hidden="true" /></Link>}
-            </div>
-          </article>
-        ))}
+        onWheel={postponeAutoplay} tabIndex={canSlide ? 0 : undefined} aria-label="Cultivos">
+        {cards.map((crop, index) => {
+          const visible = index >= position && index < position + visibleCards;
+          return (
+            <article className="crop-card" key={index} aria-hidden={visible ? undefined : true}>
+              <img src={crop.image} alt="" loading="lazy" draggable={false} />
+              <div>
+                <span className="crop-icon"><Leaf size={23} aria-hidden="true" /></span>
+                <h3>{crop.name}</h3>
+                <p>{crop.detail}</p>
+                {crop.name === "Café" && <Link href="/auth/registro" tabIndex={visible ? undefined : -1}>Registrar parcela <ArrowUpRight size={16} aria-hidden="true" /></Link>}
+              </div>
+            </article>
+          );
+        })}
       </div>
-      {lastPage > 0 && <div className="carousel-controls">
+      {canSlide && <div className="carousel-controls">
         <div className="carousel-dots" aria-label="Elegir cultivo">
-          {crops.slice(0, lastPage + 1).map((crop, index) => (
-            <button type="button" key={crop.name} className={page === index ? "active" : ""} aria-label={`Ver ${crop.name}`} aria-pressed={page === index} aria-controls="crop-track" onClick={() => navigate(index)} />
+          {crops.map((crop, index) => (
+            <button type="button" key={crop.name} className={position % count === index ? "active" : ""} aria-label={`Ver ${crop.name}`} aria-pressed={position % count === index} aria-controls="crop-track" onClick={() => selectCrop(index)} />
           ))}
         </div>
       </div>}
