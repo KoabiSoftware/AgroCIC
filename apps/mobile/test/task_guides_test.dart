@@ -151,7 +151,7 @@ void main() {
     expect(find.text('La hice'), findsOneWidget);
   });
 
-  testWidgets('Shows an evaluated empty day even while formulas are pending', (
+  testWidgets('Hides the empty agenda and keeps the plan available', (
     tester,
   ) async {
     api.agenda = {'tasks': [], 'routine_evaluated': true, 'review_count': 0};
@@ -159,7 +159,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.drag(find.byType(Scrollable).first, const Offset(0, -350));
     await tester.pumpAndSettle();
-    expect(find.text('Hoy no tienes labores disponibles.'), findsOneWidget);
+    expect(find.text('Agenda de la parcela'), findsNothing);
+    expect(find.text('Plan de fertilización'), findsOneWidget);
   });
 
   testWidgets(

@@ -246,6 +246,12 @@ class ProfileTab extends StatelessWidget {
             second: [
               const SectionTitle('Preferencias y seguridad'),
               ActionRow(
+                icon: Icons.notifications_outlined,
+                title: 'Avisos de labores',
+                onTap:
+                    () => pushPage(context, const TaskReminderSettingsPage()),
+              ),
+              ActionRow(
                 icon: Icons.settings_outlined,
                 title: 'Configuración',
                 subtitle: 'Apariencia, notificaciones y acceso',

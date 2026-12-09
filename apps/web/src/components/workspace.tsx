@@ -1,6 +1,6 @@
 "use client";
 import "./farmer-workspace.css";
-import { useState, useEffect, useCallback, useId, useRef, FormEvent } from "react";
+import { useState, useEffect, useCallback, useId, useRef, FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import {
   LayoutDashboard,
@@ -27,6 +27,7 @@ import {
   RefreshCw,
   BookOpen,
   CheckCircle2,
+  Scan,
   Sprout,
   History,
   Trash2,
@@ -100,8 +101,6 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
     router = useRouter();
   const sidebar=useSidebar();
   const cameraInput = useRef<HTMLInputElement>(null);
-  const parcelChoicesId=useId();
-  const [showParcelChoices,setShowParcelChoices]=useState(true);
   const [notice, setNotice] = useTransientNotice();
   const [localView, setLocalView] = useState(initialSection === "profile" || initialSection === "notifications" || fieldSections.some(item=>item.id===initialSection)?initialSection!:"home"),
     [revision, setRevision] = useState(0),
@@ -280,10 +279,10 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
       setFailure((e as Error).message);
     }
   }
-  function selectCrop(crop: Crop) {
+  function selectCrop(crop: Crop, destination="home") {
     sessionStorage.setItem(`agrocic.active_crop.${auth.session?.user.id}`,crop.id);
     setSelectedId(crop.id);
-    setView("home");
+    setView(destination);
     setNotice("");
   }
   if (!auth.configured) return <SetupNotice />;
@@ -640,18 +639,11 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
           )}
           {view === "home" && (
             <>
-              <div className="page-heading field-home-heading">
+              {!selected && <div className="page-heading">
                 <div>
                   <h1>{auth.profile.full_name?.trim() ? `Hola, ${auth.profile.full_name.trim()}.` : "Tu campo"}</h1>
                 </div>
-                {selected && !useFarmerBar && <button
-                  className="button button-green"
-                  onClick={() => open("crop")}
-                >
-                  <Plus size={16} />
-                  Agregar cultivo
-                </button>}
-              </div>
+              </div>}
               {crops.loading ? (
                 <Loading />
               ) : crops.error&&!crops.data ? null : !selected ? (
@@ -670,42 +662,19 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
                 </div>
               ) : (
                 <>
-                  {useFarmerBar && <section className="farmer-parcel-picker" aria-label="Mis parcelas">
-                    <button type="button" className="card farmer-parcel-switch" aria-expanded={showParcelChoices} aria-controls={parcelChoicesId}
-                      aria-label={showParcelChoices?"Contraer parcelas":`Expandir parcelas. Parcela activa: ${selected.name}`}
-                      onClick={()=>setShowParcelChoices(value=>!value)}>
-                      {showParcelChoices ? <strong>Mis parcelas</strong> : <>
-                        <CropCover crop={selected}/>
-                        <span><strong>{selected.crop_type?.name || "Cultivo"} · {selected.name}</strong>
-                          <small>{selected.location_label || "Ubicación por completar"}</small></span>
-                      </>}
-                      <ChevronDown size={19} aria-hidden="true"/>
-                    </button>
-                    <div id={parcelChoicesId} hidden={!showParcelChoices}>
-                      <div className="farmer-parcels">
-                        {crops.data?.map(crop=><button key={crop.id} type="button" aria-pressed={crop.id===selected.id} onClick={()=>selectCrop(crop)}>
-                          <CropCover crop={crop}/><span>{crop.name}</span>
-                        </button>)}
-                        <button type="button" onClick={()=>open("crop")}><span className="farmer-add-parcel"><Plus size={23} /></span><span>Agregar</span></button>
+                  <ParcelHero crop={selected} crops={crops.data??[]} mode="home"
+                    onSelect={crop=>selectCrop(crop)} onAdd={()=>open("crop")}>
+                    {information?.total>0 && <div className="parcel-hero-progress">
+                      <div>
+                        <p><strong>Ficha de la parcela</strong> · {information.completed} de {information.total} datos</p>
+                        <progress max={information.total} value={information.completed} aria-label="Datos de la parcela completados"/>
                       </div>
-                    </div>
-                  </section>}
+                      {incomplete.length>0 && <button type="button" className="button parcel-hero-button" onClick={()=>open("crop",selected)}>Completar ficha</button>}
+                    </div>}
+                  </ParcelHero>
                   {summary.error && (
                     <ErrorNotice message={summary.error} onRetry={reload} />
                   )}
-                  {!useFarmerBar && <article className="card field-parcel-banner">
-                    <CropCover crop={selected}/>
-                    <div>
-                      <span className="badge">{selected.crop_type?.name || "Mi cultivo"}</span>
-                      <h2>{selected.name}</h2>
-                      <p><MapPin size={16} aria-hidden="true"/> {selected.location_label || "Ubicación por completar"}</p>
-                    </div>
-                  </article>}
-                  {information?.total > 0 && <section className="card field-ficha-progress" aria-label="Datos de la parcela">
-                    <div><strong>Datos de tu parcela</strong><span>{information.completed} de {information.total} completos</span></div>
-                    <progress max={information.total} value={information.completed} aria-label="Datos de la parcela completados"/>
-                    {incomplete.length > 0 && <button className="button button-outline" onClick={()=>open("crop",selected)}>Completar ficha</button>}
-                  </section>}
                   <div className="field-home-grid">
                     <div className="field-home-column">
                       <section className="card field-daily" aria-labelledby="field-daily-title">
@@ -959,28 +928,20 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
               {crops.loading ? <Loading /> : crops.data && <NoCrop selected={selected} />}
               {selected && (
                 <>
-                  <section className="card field-apply-parcel">
-                    <div className="field-apply-parcel-header">
-                      <img src={cropImage(selected)} alt="" />
-                      <div>
-                        <p>{selected.crop_type?.name || "Cultivo"} · {label(selected.stage)}</p>
-                        <h2>{selected.name}</h2>
-                        {selected.location_label && <small><MapPin size={14} aria-hidden="true"/> {selected.location_label}</small>}
-                      </div>
-                    </div>
-                    <details className="field-apply-parcel-details">
-                      <summary>Datos y fechas de mi parcela</summary>
+                  <ParcelHero crop={selected} crops={crops.data??[]} mode="apply" onSelect={crop=>selectCrop(crop,"tasks")}>
+                    <div className="parcel-hero-details">
                       <dl>
-                        <div><dt>Superficie</dt><dd>{selected.area_ha ? `${selected.area_ha} ha` : "Por completar"}</dd></div>
                         <div><dt>Trasplante</dt><dd>{latestPlan?.details?.transplanted_on ? date(latestPlan.details.transplanted_on) : "Por completar"}</dd></div>
                         <div><dt>Densidad</dt><dd>{latestPlan?.details?.plants_per_ha ? `${latestPlan.details.plants_per_ha} plantas/ha` : "Por completar"}</dd></div>
                         <div><dt>Modalidad</dt><dd>{({chemical:"Química",organic:"Orgánica"} as Row)[latestPlan?.details?.fertilization_mode] || "Por completar"}</dd></div>
                         <div><dt>Última prefloración</dt><dd>{latestPlan?.details?.last_preflowering_on ? date(latestPlan.details.last_preflowering_on) : "Por completar"}</dd></div>
                       </dl>
-                      <button type="button" className="button button-outline" onClick={()=>open("plan",editablePlan)}>Editar datos y fechas</button>
-                    </details>
-                  </section>
-                  <div className="field-apply-grid">
+                      <button type="button" className="button parcel-hero-button" onClick={()=>open("plan",editablePlan)}>
+                        <Pencil size={17} aria-hidden="true"/> Editar datos y fechas
+                      </button>
+                    </div>
+                  </ParcelHero>
+                  <div className={`field-apply-grid${pending.length ? " has-agenda" : ""}`}>
                     <section className="card field-apply-plan">
                       <div className="field-card-title"><Leaf size={23} aria-hidden="true"/><h2>Plan de fertilización</h2></div>
                       {plans.error && <ErrorNotice message={plans.error} onRetry={reload} />}
@@ -1006,34 +967,29 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
                       {fullTasks.data?.calculation && <RegionalRecommendation calculation={fullTasks.data.calculation}
                         onLocate={()=>open("crop",selected)} />}
                     </section>
-                    <section className="card field-apply-agenda">
+                    {pending.length>0 && <section className="card field-apply-agenda">
                       <div className="field-card-title"><CalendarDays size={23} aria-hidden="true"/><h2>Agenda de la parcela</h2></div>
                       <div className="field-apply-actions">
                         <button type="button" className="button button-outline" onClick={()=>goToFarmerView("history")}><History size={16} aria-hidden="true"/> Ver resultados</button>
                       </div>
-                      {fullTasks.loading ? <Loading /> : fullTasks.data && <>
-                        {pending.length ? <>
-                          {!pending.some(task=>task.due_at && limaDay(task.due_at)===limaDay() && !task.blocked_reason) && <p>Hoy no tienes labores disponibles.</p>}
-                          <ul className="list-stack field-apply-tasks">
-                            {pending.map(task=><li key={task.id} className="list-row">
-                              <span className="list-icon"><CalendarDays size={19} aria-hidden="true"/></span>
-                              <div className="list-copy">
-                                <strong>{task.title}</strong>
-                                <small>{date(task.due_at)} · {label(task.category)}</small>
-                                {task.blocked_reason && <p>{task.blocked_reason}</p>}
-                                {task.rule?.explanation && <p>{task.rule.explanation}</p>}
-                                <Badge value={task.status}/>
-                              </div>
-                              <button type="button" className="button button-outline" onClick={()=>open("task-guide",task)}>{task.blocked_reason ? "Ver detalle" : "Comenzar"}</button>
-                            </li>)}
-                          </ul>
-                        </> : <Empty title="Sin labores programadas" description="AgroCIC programa labores cuando tus reportes y datos coinciden con una regla aprobada." />}
-                        {((fullTasks.data.missing?.length ?? 0) > 0 || fullTasks.data.review_count > 0) && <ul className="field-agenda-notes">
-                          {fullTasks.data.missing?.map((message:string)=><li key={message}>{message}</li>)}
-                          {fullTasks.data.review_count > 0 && <li>Hay labores que requieren revisión del agrónomo.</li>}
-                        </ul>}
-                      </>}
-                    </section>
+                      <ul className="list-stack field-apply-tasks">
+                        {pending.map(task=><li key={task.id} className="list-row">
+                          <span className="list-icon"><CalendarDays size={19} aria-hidden="true"/></span>
+                          <div className="list-copy">
+                            <strong>{task.title}</strong>
+                            <small>{date(task.due_at)} · {label(task.category)}</small>
+                            {task.blocked_reason && <p>{task.blocked_reason}</p>}
+                            {task.rule?.explanation && <p>{task.rule.explanation}</p>}
+                            <Badge value={task.status}/>
+                          </div>
+                          <button type="button" className="button button-outline" onClick={()=>open("task-guide",task)}>{task.blocked_reason ? "Ver detalle" : "Comenzar"}</button>
+                        </li>)}
+                      </ul>
+                      {((fullTasks.data?.missing?.length ?? 0) > 0 || (fullTasks.data?.review_count ?? 0) > 0) && <ul className="field-agenda-notes">
+                        {fullTasks.data?.missing?.map((message:string)=><li key={message}>{message}</li>)}
+                        {(fullTasks.data?.review_count ?? 0) > 0 && <li>Hay labores que requieren revisión del agrónomo.</li>}
+                      </ul>}
+                    </section>}
                   </div>
                 </>
               )}
@@ -2150,10 +2106,43 @@ function ReportDetail({
     </>
   );
 }
-function CropCover({crop}: {crop:Crop}) {
+function ParcelHero({crop,crops,mode,onSelect,onAdd,children}:{
+  crop:Crop;crops:Crop[];mode:"home"|"apply";onSelect:(crop:Crop)=>void;onAdd?:()=>void;children:ReactNode;
+}) {
+  const pickerId=useId();
+  const [expanded,setExpanded]=useState(false);
+  const type=crop.crop_type?.name||"Cultivo";
+  const area=crop.area_ha ? `${crop.area_ha} ha` : null;
+  const details=[type,label(crop.stage),...(mode==="home"&&area ? [area] : [])].filter(Boolean).join(" · ");
+  return <section className={`parcel-hero parcel-hero-${mode}`} aria-label={mode==="home" ? "Ficha de la parcela" : "Datos y fechas de mi parcela"}>
+    <CropCover crop={crop} className="parcel-hero-photo"/>
+    <div className="parcel-hero-content">
+      <div className="parcel-hero-identity">
+        {mode==="apply" && <p className="parcel-hero-meta">{details}</p>}
+        <h2><button type="button" className="parcel-hero-title" aria-expanded={expanded} aria-controls={pickerId}
+          aria-label={`Cambiar parcela. Parcela activa: ${crop.name}`} onClick={()=>setExpanded(value=>!value)}>
+          <span>{crop.name}</span><ChevronDown size={21} aria-hidden="true"/>
+        </button></h2>
+        {mode==="home" && <p className="parcel-hero-meta">{details}</p>}
+        <p className="parcel-hero-location"><MapPin size={17} aria-hidden="true"/>{crop.location_label || "Ubicación por completar"}</p>
+        {mode==="apply" && <p className="parcel-hero-area"><Scan size={17} aria-hidden="true"/><strong>{area || "Superficie por completar"}</strong></p>}
+        {onAdd && <button type="button" className="button parcel-hero-button" onClick={onAdd}><Plus size={18} aria-hidden="true"/> Agregar parcela</button>}
+      </div>
+      <div id={pickerId} className="parcel-hero-picker" hidden={!expanded}>
+        {crops.map(item=><button className="parcel-hero-option" key={item.id} type="button"
+          aria-pressed={item.id===crop.id} onClick={()=>{setExpanded(false);onSelect(item);}}>
+          <CropCover crop={item}/><span>{item.name}</span>{item.id===crop.id && <Check size={16} aria-label="Activa"/>}
+        </button>)}
+      </div>
+      {children}
+    </div>
+  </section>;
+}
+
+function CropCover({crop,className="field-parcel-image"}: {crop:Crop;className?:string}) {
   const image=cropImage(crop);
   const [failed,setFailed]=useState("");
-  return <img className="field-parcel-image" src={image===failed ? "/images/hero-farm.webp" : image} alt=""
+  return <img className={className} src={image===failed ? "/images/hero-farm.webp" : image} alt=""
     onError={()=>setFailed(image)}/>;
 }
 

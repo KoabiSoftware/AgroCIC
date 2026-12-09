@@ -9,6 +9,7 @@ import '../core/api.dart';
 import '../core/models.dart';
 import '../core/theme.dart';
 import '../core/task_reminders.dart';
+import '../widgets/parcel_banner.dart';
 import '../widgets/ui.dart';
 import 'crops.dart';
 import 'profile.dart';
@@ -474,7 +475,6 @@ class _HomeTabState extends State<HomeTab> {
     }
   }
 
-  bool expanded = true;
   @override
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
@@ -699,24 +699,61 @@ class _HomeTabState extends State<HomeTab> {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
             children: [
-              if (expanded) ...[
-                Surface(
-                  onTap: () => setState(() => expanded = false),
-                  child: const Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          'Mis parcelas',
-                          style: TextStyle(fontWeight: FontWeight.w700),
-                        ),
-                      ),
-                      Icon(Icons.keyboard_arrow_up),
-                    ],
-                  ),
-                ),
-                cropStrip(state),
-              ] else
-                CropContext(onTap: () => setState(() => expanded = true)),
+              ParcelBanner(
+                crop: crop,
+                parcels: state.crops,
+                onSelect: state.selectCrop,
+                onAdd: () => pushPage(context, const CropWizardPage()),
+                footer:
+                    total > 0
+                        ? LayoutBuilder(
+                          builder: (context, constraints) {
+                            final progress = Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Text(
+                                  'Ficha de la parcela · $completed de $total datos',
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                LinearProgressIndicator(
+                                  value: (completed / total).clamp(0.0, 1.0),
+                                  backgroundColor: const Color(0x58FFFFFF),
+                                  color: const Color(0xFFA0ED67),
+                                  borderRadius: BorderRadius.circular(6),
+                                  semanticsLabel:
+                                      'Datos de la parcela completados',
+                                ),
+                              ],
+                            );
+                            if (missing.isEmpty) return progress;
+                            final button = ParcelBannerButton(
+                              label: 'Completar ficha',
+                              onPressed:
+                                  () => pushPage(
+                                    context,
+                                    const CropOverviewPage(),
+                                  ),
+                            );
+                            return constraints.maxWidth >= 450
+                                ? Row(
+                                  children: [
+                                    Expanded(child: progress),
+                                    const SizedBox(width: 12),
+                                    button,
+                                  ],
+                                )
+                                : Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [progress, smallGap, button],
+                                );
+                          },
+                        )
+                        : null,
+              ),
               if (state.error != null)
                 ErrorPanel(state.error!, onRetry: state.refresh),
               if (state.queue.count > 0) ...[
@@ -730,38 +767,6 @@ class _HomeTabState extends State<HomeTab> {
                           : 'Guardados en este dispositivo',
                   orange: true,
                   onTap: () => pushPage(context, const SyncPage()),
-                ),
-              ],
-              gap,
-              if (total > 0) ...[
-                gap,
-                Surface(
-                  onTap:
-                      missing.isNotEmpty
-                          ? () => pushPage(context, const CropOverviewPage())
-                          : null,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Row(
-                        children: [
-                          const Expanded(
-                            child: Text(
-                              'Datos de tu parcela',
-                              style: TextStyle(fontWeight: FontWeight.w700),
-                            ),
-                          ),
-                          Text('$completed de $total completos'),
-                        ],
-                      ),
-                      smallGap,
-                      LinearProgressIndicator(
-                        value: (completed / total).clamp(0.0, 1.0),
-                        borderRadius: BorderRadius.circular(8),
-                        semanticsLabel: 'Datos de la parcela completados',
-                      ),
-                    ],
-                  ),
                 ),
               ],
               gap,
@@ -825,97 +830,6 @@ class _HomeTabState extends State<HomeTab> {
         ],
       );
     },
-  );
-
-  Widget cropStrip(AppState state) => SizedBox(
-    height: 136,
-    child: ListView(
-      scrollDirection: Axis.horizontal,
-      children: [
-        for (final item in state.crops)
-          Padding(
-            padding: const EdgeInsets.only(right: 12),
-            child: InkWell(
-              onTap: () => state.selectCrop(item['id'] as String),
-              child: SizedBox(
-                width: 76,
-                child: Column(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(3),
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color:
-                              item['id'] == state.selectedCropId
-                                  ? context.agroColors.green
-                                  : Colors.transparent,
-                          width: 2,
-                        ),
-                      ),
-                      child: ClipOval(
-                        child: CropTypeImage(crop: item, height: 62, width: 62),
-                      ),
-                    ),
-                    smallGap,
-                    Text(
-                      stringOf(asJson(item['crop_type'])['name'], 'Cultivo'),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    if (item['id'] == state.selectedCropId)
-                      Text(
-                        stringOf(item['name']),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: context.agroColors.muted,
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        InkWell(
-          onTap: () => pushPage(context, const CropWizardPage()),
-          child: SizedBox(
-            width: 76,
-            child: Column(
-              children: [
-                SizedBox(
-                  width: 72,
-                  height: 72,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      border: Border.fromBorderSide(
-                        BorderSide(
-                          color: context.agroColors.accent,
-                          width: 1.5,
-                        ),
-                      ),
-                    ),
-                    child: Icon(
-                      Icons.add,
-                      color: context.agroColors.accent,
-                      size: 32,
-                    ),
-                  ),
-                ),
-                smallGap,
-                Text('Agregar', style: TextStyle(fontSize: 12)),
-              ],
-            ),
-          ),
-        ),
-      ],
-    ),
   );
 
   Widget dataRow(IconData icon, String label, String value) => Padding(

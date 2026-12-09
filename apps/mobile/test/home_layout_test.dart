@@ -65,7 +65,9 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Mis parcelas'), findsOneWidget);
+      expect(find.text('Key cacao'), findsOneWidget);
+      expect(find.text('Agregar parcela'), findsOneWidget);
+      expect(find.text('Completar ficha'), findsOneWidget);
       await tester.scrollUntilVisible(
         find.text('Ficha del cultivo'),
         180,

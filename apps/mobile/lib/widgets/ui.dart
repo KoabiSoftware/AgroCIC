@@ -115,7 +115,7 @@ class ResponsiveSections extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
-      if (constraints.maxWidth < 740) {
+      if (constraints.maxWidth < 740 || second.isEmpty) {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [...first, ...second],
