@@ -126,8 +126,16 @@ test('HTTP authentication, role guards and DTO validation',async(t)=>{
  await t.test('Caller cannot supply owner_id, role or workflow state',async()=>{
   await auth(request(server).post('/v1/crops')).send({crop_type_id:'00000000-0000-4000-a000-000000000001',name:'Parcela',owner_id:userId}).expect(400);
   await auth(request(server).patch('/v1/me')).send({role:'admin'}).expect(400);
-  await auth(request(server).patch(`/v1/tasks/${cropId}`)).send({status:'completed'}).expect(400);
+  profileRole='admin';
+  try {
+   await auth(request(server).patch(`/v1/tasks/${cropId}`)).send({status:'completed'}).expect(400);
+  } finally {profileRole='farmer';}
   await auth(request(server).post(`/v1/crops/${cropId}/plans`)).send({status:'approved'}).expect(400);
+ });
+ await t.test('Farmers cannot create or edit agenda tasks directly',async()=>{
+  await auth(request(server).post(`/v1/crops/${cropId}/tasks`))
+   .send({title:'Tarea de prueba',category:'maintenance',due_at:'2026-12-10T08:00:00-05:00'}).expect(403);
+  await auth(request(server).patch(`/v1/tasks/${cropId}`)).send({title:'Cambio manual'}).expect(403);
  });
  await t.test('Missing coffee workbook returns a valid JSON null for the Methods panel',async()=>{
   profileRole='admin';
