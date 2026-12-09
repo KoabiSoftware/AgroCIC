@@ -361,8 +361,9 @@
   .workspace.farmer-app-layout .field-camera { display: none; }
   .workspace.farmer-app-layout:has(.field-camera) .workspace-body { padding-bottom: calc(82px + env(safe-area-inset-bottom)); }
   .farmer-workspace .field-home-grid .field-discovery { order: 3; padding: 0; border: 0; box-shadow: none; }
-  .farmer-workspace .field-home-grid .field-history-link { order: 2; display: flex; padding: .38rem .55rem; min-height: 44px; gap: .55rem; }
+  .farmer-workspace .field-home-grid .field-history-link { order: 2; display: flex; width: 100%; padding: .38rem .55rem; min-height: 44px; gap: .55rem; border-color: var(--app-border); }
   .farmer-workspace .field-home-grid .field-history-link small { margin-top: .1rem; }
+  .field-discovery > .field-history-link { line-height: normal; }
   .farmer-workspace .field-home-grid .field-tasks-link { order: 4; }
   .field-history-link .list-icon { width: 32px; height: 32px; flex: none; }
 }
