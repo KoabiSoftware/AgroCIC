@@ -109,8 +109,6 @@ class WorkTab extends StatelessWidget {
       loadingView: ListView(
         padding: const EdgeInsets.fromLTRB(20, 10, 20, 100),
         children: [
-          Text('Aplicar', style: Theme.of(context).textTheme.headlineMedium),
-          gap,
           if (state.crop case final parcel?)
             ParcelBanner(
               crop: parcel,
@@ -181,13 +179,6 @@ class WorkTab extends StatelessWidget {
         return ListView(
           padding: const EdgeInsets.fromLTRB(20, 10, 20, 100),
           children: [
-            Text('Aplicar', style: Theme.of(context).textTheme.headlineMedium),
-            smallGap,
-            Text(
-              'Consulta tu plan y las labores de tu parcela.',
-              style: TextStyle(color: context.agroColors.muted),
-            ),
-            gap,
             if (state.crop case final parcel?)
               ParcelBanner(
                 crop: parcel,

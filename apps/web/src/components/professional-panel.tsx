@@ -452,49 +452,15 @@ function ProfessionalPanelSession({ initialModule="manage",initialSection,accoun
       ) : (
       <main className="workspace-main">
         <header className="workspace-topbar">
-          <div>
-            <span className="breadcrumb">
-              {view==="dashboard"?"Dashboard":`Gestionar / ${pageTitle}`}
-            </span>
-          </div>
+          <h1 className="workspace-module-title">{pageTitle}</h1>
           <div>
             <AppearanceButton />
             <AccountMenu logout={logout} from="manage" />
           </div>
         </header>
         <div className="workspace-body">
-          <div className="page-heading">
-            <div>
-              <h1>{pageTitle}</h1>
-              {agronomist && view === "plans" && (auth.profile.full_name.trim().includes(" ")
-                ? <p>Hola, {auth.profile.full_name.trim()}.</p>
-                : <Link href="/cuenta?desde=manage">Completar nombre y apellido</Link>)}
-              <p>
-                {view === "dashboard"
-                  ? admin ? "Parcelas, reportes y análisis de la plataforma." : "Seguimiento de las parcelas y reportes que tienes asignados."
-                  : view === "resources"
-                    ? "Biblioteca de imágenes para capacitaciones y portada."
-                    : view === "reports"
-                  ? "Cada observación merece contexto y una respuesta clara."
-                  : view === "plans"
-                    ? "Revisa los planes de las parcelas asignadas, propone cambios y consulta las correcciones pendientes."
-                    : view === "assignments"
-                      ? "Define quién acompaña cada cultivo."
-                      : view === "users"
-                        ? "Los permisos se asignan de forma explícita y se validan en el servidor."
-                        : view === "catalog"
-                          ? "Gestiona el catálogo de especies. Las nuevas altas están habilitadas para café."
-                          : view === "courses"
-                            ? "Publica contenidos útiles para el trabajo en el campo."
-                            : view === "account-plans"
-                              ? "Gestiona los cupos y las ofertas que se muestran en la portada."
-                              : view === "soil"
-                                ? "Revisa muestras, confirma ubicaciones y consulta los métodos de fertilización."
-                              : "Mantén orientaciones documentadas y aplicables al contexto del cultivo."}
-              </p>
-            </div>
-            {admin &&
-              ["assignments", "catalog", "courses", "rules", "users"].includes(view) && (
+          {agronomist && view === "plans" && !auth.profile.full_name.trim().includes(" ") && <div className="workspace-module-actions"><Link href="/cuenta?desde=manage">Completar nombre y apellido</Link></div>}
+          {admin && ["assignments", "catalog", "courses", "rules", "users"].includes(view) && <div className="workspace-module-actions">
                 <button
                   className="button button-green"
                   onClick={() =>
@@ -514,8 +480,7 @@ function ProfessionalPanelSession({ initialModule="manage",initialSection,accoun
                   <Plus size={16} />
                   {view === "assignments" ? "Asignar cultivo" : view === "users" ? "Agregar persona" : "Agregar"}
                 </button>
-              )}
-          </div>
+          </div>}
           {view === "reports" && <AssignedParcels />}
           {view === "reports" && <FieldReviewQueue />}
           {["reports","rules","coffee"].includes(view) && <CoffeeStaff />}

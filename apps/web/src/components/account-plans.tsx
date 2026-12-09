@@ -53,17 +53,22 @@ export function parcelLimitLabel(limit: number | null | undefined) {
   return limit === 1 ? "1 parcela activa" : `Hasta ${limit} parcelas activas`;
 }
 
-export function AccountPlans({ current, landing = false, onSelectFree }: { current?: Plan; landing?: boolean; onSelectFree?:()=>void }) {
-  const limits = usePlanLimits();
+function usePublishedOffers() {
   const [offers, setOffers] = useState<PublishedOffer[]>([]);
   useEffect(() => {
-    if (!landing || !configured) return;
+    if (!configured) return;
     let active = true;
     void supabase().rpc("list_published_account_offers").then(({ data, error }) => {
       if (active && !error && Array.isArray(data)) setOffers(data);
     });
     return () => { active = false; };
-  }, [landing]);
+  }, []);
+  return offers;
+}
+
+export function AccountPlans({ current, landing = false, onSelectFree }: { current?: Plan; landing?: boolean; onSelectFree?:()=>void }) {
+  const limits = usePlanLimits();
+  const offers = usePublishedOffers();
   return <PlanCards current={current} landing={landing} limits={landing ? publishedBaseline : limits} onSelectFree={onSelectFree} offers={offers} />;
 }
 
@@ -76,30 +81,45 @@ function PlanCards({ current, limits, landing = false, onSelectFree, offers = []
 }) {
   const free = offers.find(offer => offer.slug === "free");
   const premium = offers.find(offer => offer.slug === "premium");
+  if (!landing) return <div className="account-plans"><div className="account-plan-grid">
+    {(["free", "premium"] as const).map(plan => {
+      const published = plan === "free" ? free : premium;
+      const offer = published?.archived ? undefined : published;
+      const active = current === plan;
+      const benefits = offer?.benefits ?? (plan === "free"
+        ? ["Registro de observaciones", "Historial y capacitaciones"]
+        : ["Todo lo del plan Gratuito", "Soporte agronómico"]);
+      return <article className={`account-plan-card${active ? " account-plan-selected" : ""}`} key={plan} aria-current={active || undefined}>
+        <h3>{offer?.name ?? (plan === "free" ? "Gratuito" : "Premium")} {active && <small>Plan actual</small>}</h3>
+        <strong>{offer ? offerPrice(offer) : plan === "free" ? "S/ 0" : "Precio por publicar"}</strong>
+        <p>{parcelLimitLabel((!active ? offer?.parcel_limit : undefined) ?? limits[plan])}</p>
+        <ul>{benefits.map((benefit, index) => <li key={index}><Check size={16} aria-hidden="true"/> {benefit}</li>)}</ul>
+        {plan === "premium" && !active && <Link href="/planes/premium?desde=cuenta" className="button button-green">Obtener</Link>}
+        {plan === "free" && !active && onSelectFree && <button type="button" className="button button-outline" onClick={onSelectFree}>Cambiar al plan Gratuito</button>}
+      </article>;
+    })}
+  </div></div>;
   return (
     <div className="account-plans">
       <div className="account-plan-grid">
         {!free && <article className="account-plan-card">
-          <h3>Gratuito {current === "free" && <small>Tu plan</small>}</h3>
+          <h3>Gratuito</h3>
           <strong>{parcelLimitLabel(limits.free)}</strong>
           <ul>
             <li><Check size={16} /> Registro de labores y observaciones</li>
             <li><Check size={16} /> Historial y capacitaciones</li>
           </ul>
-          {landing && <Link href="/auth/registro" className="button button-green" aria-label="Obtener prueba gratuita del plan Gratuito">Obtener prueba gratuita</Link>}
-          {current==="premium"&&onSelectFree&&<button type="button" className="button button-outline" onClick={onSelectFree}>Cambiar al plan Gratuito</button>}
+          <Link href="/auth/registro" className="button button-green" aria-label="Obtener prueba gratuita del plan Gratuito">Obtener prueba gratuita</Link>
         </article>}
         {free && !free.archived && <OfferCard offer={free} />}
         {!premium && <article className="account-plan-card account-plan-premium">
-          <h3>Premium {current === "premium" && <small>Tu plan</small>}</h3>
+          <h3>Premium</h3>
           <strong>{parcelLimitLabel(limits.premium)}</strong>
           <ul>
             <li><Check size={16} /> Todo lo del plan Gratuito</li>
             <li><Check size={16} /> Análisis de suelo propio y soporte agronómico</li>
           </ul>
-          {landing ? <Link href="/planes/premium" className="button button-outline" aria-label="Obtener prueba gratuita de Premium">Obtener prueba gratuita</Link>
-            : current==="free"&&onSelectFree ? <Link href="/planes/premium?desde=cuenta" className="button button-green">Cambiar a Premium</Link>
-            : <p>Precio y contratación pendientes de confirmación.</p>}
+          <Link href="/planes/premium" className="button button-outline" aria-label="Obtener prueba gratuita de Premium">Obtener prueba gratuita</Link>
         </article>}
         {premium && !premium.archived && <OfferCard offer={premium} />}
         {offers.filter(offer => !offer.archived && !["free", "premium"].includes(offer.slug)).map(offer =>
@@ -109,12 +129,17 @@ function PlanCards({ current, limits, landing = false, onSelectFree, offers = []
   );
 }
 
-function OfferCard({ offer }: { offer: PublishedOffer }) {
+function offerPrice(offer: PublishedOffer) {
   const periods = { monthly: " al mes", yearly: " al año", one_time: " · pago único" };
+  if (offer.price === 0) return "S/ 0";
   const price = new Intl.NumberFormat("es-PE", { style: "currency", currency: "PEN" }).format(offer.price);
+  return price + (offer.periodicity ? periods[offer.periodicity] : "");
+}
+
+function OfferCard({ offer }: { offer: PublishedOffer }) {
   return <article className={`account-plan-card${offer.slug === "premium" ? " account-plan-premium" : ""}`}>
     <h3>{offer.name}</h3>
-    <strong>{offer.price === 0 ? "Sin costo" : price}{offer.periodicity && offer.price !== 0 ? periods[offer.periodicity] : ""}</strong>
+    <strong>{offer.price === 0 ? "Sin costo" : offerPrice(offer)}</strong>
     <p>{parcelLimitLabel(offer.parcel_limit)}</p>
     <ul>{offer.benefits.map((benefit, index) => <li key={index}><Check size={16} /> {benefit}</li>)}</ul>
     <p>{offer.message_limit} {offer.message_limit === 1 ? "mensaje" : "mensajes"} de soporte · {offer.analysis_limit} {offer.analysis_limit === 1 ? "análisis incluido" : "análisis incluidos"}</p>
@@ -130,19 +155,14 @@ export function ParcelLimitNotice({ code, plan, onClose }: {
 }) {
   const [details, setDetails] = useState(false);
   const limits = usePlanLimits();
+  const offers = usePublishedOffers();
   const limit = limits[plan];
   const pending = limit === null || (limit === undefined && code === "PARCEL_LIMIT_PENDING");
   const name = plan === "premium" ? "Premium" : "Gratuito";
   return (
     <Modal title={details ? "Planes de AgroCIC" : pending ? "Cupo de parcelas en configuración" : "Límite de parcelas alcanzado"} onClose={onClose}>
       {details ? (
-        <>
-          <PlanCards current={plan} limits={limits} />
-          <div className="modal-actions">
-            <Link className="button button-outline" href="/#planes" target="_blank" rel="noopener noreferrer">Ver planes en la portada</Link>
-            <button type="button" className="button button-green" onClick={onClose}>Entendido</button>
-          </div>
-        </>
+        <PlanCards current={plan} limits={limits} offers={offers} />
       ) : (
         <div className="parcel-limit-message">
           <Sprout size={28} aria-hidden="true" />
@@ -150,7 +170,7 @@ export function ParcelLimitNotice({ code, plan, onClose }: {
           {!pending && <p>Si sigues sin cupo, puedes archivar una parcela activa y conservar su historial.</p>}
           <div className="modal-actions">
             <button type="button" className="button button-outline" onClick={onClose}>Entendido</button>
-            <button type="button" className="button button-green" onClick={() => setDetails(true)}>Ver más información</button>
+            <button type="button" className="button button-green" onClick={() => setDetails(true)}>Cambiar plan</button>
           </div>
         </div>
       )}

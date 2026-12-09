@@ -33,7 +33,6 @@ export function CoffeeAdministration() {
 
   const failure = error || commercial.error;
   return <section className="card coffee-services">
-    <h2>Configuración de AgroCIC</h2>
     {failure && <p role="alert">{failure}</p>}
     <details><summary>Historial administrativo</summary>
       {audit.error && <p role="alert">{audit.error}</p>}
@@ -105,7 +104,6 @@ export function GuideAdministration({admin}:{admin:boolean}) {
   }
 
   return <section className="card coffee-services">
-    <h2>Guías de campo</h2>
     {(error||library.error) && <p role="alert">{error||library.error}</p>}
     {notice && <p className="alert alert-success" role="status">{notice}</p>}
       <label>Guía para editar<select value={entry?.id ?? ""} onChange={event => setEntry(library.data?.find(row => row.id === event.target.value) ?? null)}>

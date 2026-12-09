@@ -29,11 +29,6 @@ class ProgressTab extends StatelessWidget {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(20, 10, 20, 100),
         children: [
-          Text(
-            'Tu progreso',
-            style: Theme.of(context).textTheme.headlineMedium,
-          ),
-          smallGap,
           ResponsiveSections(
             first: [
               if (state.crop != null) ...[

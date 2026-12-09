@@ -6,9 +6,11 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../core/api.dart';
 import '../core/app_state.dart';
+import '../core/config.dart';
 import '../core/models.dart';
 import '../core/theme.dart';
 import '../widgets/realtime_body.dart';
@@ -986,17 +988,45 @@ class ModalityPage extends StatelessWidget {
     _ => 'Cupo pendiente de configuración',
   };
 
+  String priceLabel(String code, Json? offer) {
+    final price = offer?['price'];
+    if (price is! num) return code == 'free' ? 'S/ 0' : 'Precio por publicar';
+    if (price == 0) return 'S/ 0';
+    final period = switch (offer?['periodicity']) {
+      'monthly' => ' al mes',
+      'yearly' => ' al año',
+      'one_time' => ' · pago único',
+      _ => '',
+    };
+    return 'S/ ${price.toStringAsFixed(2)}$period';
+  }
+
+  Future<void> openPremium(BuildContext context) async {
+    final uri = Uri.parse(
+      AppConfig.apiUrl,
+    ).resolve('/planes/premium?desde=cuenta');
+    try {
+      if (await launchUrl(uri, mode: LaunchMode.externalApplication)) return;
+    } catch (_) {
+      // Some devices do not have a registered browser.
+    }
+    if (context.mounted) {
+      showMessage(context, 'No se pudo abrir la página de Premium.');
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final app = context.read<AppState>();
     return AgroPage(
-      title: 'Modalidad de cuenta',
+      title: 'Planes de AgroCIC',
       child: RealtimeBody(
         table: 'plan_limits',
         load:
             () => Future.wait([
               app.api.get('/me/modality'),
               app.client.from('plan_limits').select('code,parcel_limit'),
+              app.client.rpc('list_published_account_offers'),
             ]),
         builder: (value, _) {
           final response = value as List;
@@ -1005,33 +1035,86 @@ class ModalityPage extends StatelessWidget {
             for (final plan in asList(response[1]))
               plan['code']: plan['parcel_limit'],
           };
-          final premium = mode['code'] == 'premium';
+          final offers = {
+            for (final offer in asList(response[2]))
+              if (offer['archived'] != true) offer['slug']: offer,
+          };
+          final current = mode['code'];
+          Widget planCard(String code) {
+            final offer = offers[code];
+            final active = current == code;
+            final premium = code == 'premium';
+            final title = stringOf(
+              offer?['name'],
+              premium ? 'Premium' : 'Gratuito',
+            );
+            final benefits =
+                (offer?['benefits'] as List?)?.whereType<String>() ??
+                (premium
+                    ? ['Todo lo del plan Gratuito', 'Soporte agronómico']
+                    : [
+                      'Registro de observaciones',
+                      'Historial y capacitaciones',
+                    ]);
+            return Surface(
+              color: active ? context.agroColors.softGreen : null,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 8,
+                    children: [
+                      Text(
+                        title,
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
+                      if (active) const Chip(label: Text('Plan actual')),
+                    ],
+                  ),
+                  Text(
+                    priceLabel(code, offer),
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  Text(
+                    limitLabel(
+                      (active ? null : offer?['parcel_limit']) ?? limits[code],
+                    ),
+                  ),
+                  smallGap,
+                  for (final benefit in benefits)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 3),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.check,
+                            size: 18,
+                            color: context.agroColors.accent,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(child: Text(benefit)),
+                        ],
+                      ),
+                    ),
+                  if (premium && !active) ...[
+                    smallGap,
+                    FilledButton(
+                      onPressed: () => openPremium(context),
+                      child: const Text('Obtener'),
+                    ),
+                  ],
+                ],
+              ),
+            );
+          }
+
           return ListView(
             padding: const EdgeInsets.all(20),
             children: [
-              SectionTitle('Tu plan · ${premium ? 'Premium' : 'Gratuito'}'),
-              Text(limitLabel(limits[mode['code']])),
-              if (stringOf(mode['benefits']).isNotEmpty)
-                Text(stringOf(mode['benefits'])),
-              const SectionTitle('Planes de AgroCIC'),
-              Surface(
-                child: ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text('Gratuito · ${limitLabel(limits['free'])}'),
-                  subtitle: const Text(
-                    'Registro de labores y observaciones, historial y capacitaciones.',
-                  ),
-                ),
-              ),
-              gap,
-              Surface(
-                child: ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text('Premium · ${limitLabel(limits['premium'])}'),
-                  subtitle: const Text(
-                    'Incluye análisis de suelo propio y soporte agronómico. Precio y contratación pendientes de confirmación.',
-                  ),
-                ),
+              ResponsiveSections(
+                first: [planCard('free')],
+                second: [planCard('premium')],
               ),
             ],
           );

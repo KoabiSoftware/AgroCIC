@@ -16,6 +16,7 @@
 }
 
 .account-plan-premium { border-color: #289a38; background: #009f081b; }
+.account-plan-selected { border-color: var(--app-accent); background: var(--app-green-soft); }
 .account-plan-card h3 { display: flex; gap: 9px; align-items: center; flex-wrap: wrap; font-size: 1.125rem; }
 .account-plan-card h3 small { background: #dbf3dc; color: #20321b; padding: 3px 8px; border-radius: 99px; font-size: .75rem; }
 .account-plan-card > strong { font-size: clamp(1.15rem, 2vw, 1.45rem); }

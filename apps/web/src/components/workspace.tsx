@@ -532,8 +532,10 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
     ));
   const farmerNavigation = auth.profile.role === "farmer";
   const useFarmerBar = !embedded && farmerNavigation;
-  const mobileGreeting = view === "home" && selected ? auth.profile.full_name?.trim().split(/\s+/)[0] : undefined;
-  const sectionTitle = view === "profile" ? "Perfil" : fieldSections.find((item) => item.id === view)?.title || "Notificaciones";
+  const firstName = auth.profile.full_name?.trim().split(/\s+/)[0];
+  const sectionTitle = accountPage ? "Mi cuenta" : view === "home" && firstName ? `Hola, ${firstName}` :
+    ({profile:"Perfil", reports:"Historial de reportes", history:"Historial de labores"} as Record<string,string>)[view] ??
+    fieldSections.find((item) => item.id === view)?.title ?? "Notificaciones";
   function goToFarmerView(section: string) {
     if(accountPage && section !== "profile") { router.push(`/app?section=${section}`); return; }
     setView(section);
@@ -564,16 +566,8 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
         <WorkspaceModules active="field" field={sections} compact={!sidebar.open} onExpand={sidebar.expand}/>
       </aside>}
       <main className="workspace-main">
-        <header className={`workspace-topbar${useFarmerBar && mobileGreeting ? " field-home-topbar" : ""}`}>
-          <div>
-            {useFarmerBar ? <>
-              <div className="farmer-compact-brand"><Brand dark linked={false} /></div>
-              <span className="breadcrumb farmer-desktop-section">{sectionTitle}</span>
-              {mobileGreeting && <h1 className="field-mobile-greeting">Hola, {mobileGreeting}</h1>}
-            </> : <span className="breadcrumb">
-              {accountPage ? "Mi cuenta" : farmerNavigation ? sectionTitle : `Mi campo / ${sectionTitle}`}
-            </span>}
-          </div>
+        <header className="workspace-topbar">
+          <h1 className="workspace-module-title">{sectionTitle}</h1>
           <div>
             {useFarmerBar && progress.data && <button type="button" className="farmer-points" onClick={()=>goToFarmerView("progress")} aria-label={`Ver progreso, ${progress.data.points ?? 0} puntos`}><Leaf size={17} /> {progress.data.points ?? 0} pts</button>}
             {!accountPage && !useFarmerBar &&
@@ -641,11 +635,6 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
           )}
           {view === "home" && (
             <>
-              {!selected && <div className="page-heading">
-                <div>
-                  <h1>{auth.profile.full_name?.trim() ? `Hola, ${auth.profile.full_name.trim()}.` : "Tu campo"}</h1>
-                </div>
-              </div>}
               {crops.loading ? (
                 <Loading />
               ) : crops.error&&!crops.data ? null : !selected ? (
@@ -766,10 +755,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
           )}
           {view === "crops" && (
             <>
-              <Heading
-                title="Mis cultivos"
-                subtitle="Un espacio propio y un historial independiente para cada parcela."
-                action={
+              <div className="workspace-module-actions">
                   <button
                     className="button button-green"
                     onClick={() => open("crop")}
@@ -777,8 +763,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
                     <Plus size={16} />
                     Agregar cultivo
                   </button>
-                }
-              />
+              </div>
               {crops.loading ? (
                 <Loading />
               ) : crops.error&&!crops.data ? null : crops.data?.length ? (
@@ -838,10 +823,8 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
           )}
           {view === "reports" && (
             <>
-              <Heading
-                title="Observaciones y reportes"
-                subtitle={cropLabel}
-                action={
+              <div className="workspace-module-actions">
+                  {selected && <span>{cropLabel}</span>}
                   <button
                     className="button button-green"
                     disabled={!selected}
@@ -850,8 +833,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
                     <Camera size={16} />
                     Nuevo reporte
                   </button>
-                }
-              />
+              </div>
               {crops.loading?<Loading />:crops.data&&<NoCrop selected={selected} />}
               {selected && (
                 <>
@@ -925,7 +907,6 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
           )}
           {view === "tasks" && (
             <>
-              <Heading title="Aplicar" subtitle="Consulta tu plan y las labores de tu parcela." />
               {crops.loading ? <Loading /> : crops.data && <NoCrop selected={selected} />}
               {selected && (
                 <>
@@ -998,10 +979,8 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
           )}
           {view === "history" && (
             <>
-              <Heading
-                title="La historia de tu cultivo"
-                subtitle={cropLabel}
-                action={
+              <div className="workspace-module-actions">
+                  {selected && <span>{cropLabel}</span>}
                   <button
                     className="button button-outline"
                     disabled={!selected || busy}
@@ -1017,8 +996,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
                     <Download size={15} />
                     Exportar CSV
                   </button>
-                }
-              />
+              </div>
               {crops.loading?<Loading />:crops.data&&<NoCrop selected={selected} />}
               {selected && (
                 <section className="card">
@@ -1057,10 +1035,6 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
           )}
           {view === "progress" && (
             <>
-              <Heading
-                title="Tu progreso"
-                subtitle="Reconocimientos por conocer y registrar tu campo."
-              />
               {useFarmerBar && selected && <section className="card farmer-progression">
                 <h2>Actividad reciente</h2>
                 <div className="farmer-profile-links">
@@ -1145,10 +1119,6 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
           )}
           {view === "learning" && (
             <>
-              <Heading
-                title="Aprende a tu ritmo."
-                subtitle="Conocimientos para acompañar el trabajo de cada día."
-              />
               {progress.data && <p>{progress.data.points} puntos · {progress.data.level?.label ?? 'Inicio'}{progress.data.next_level && ` · Faltan ${progress.data.next_level.minimum_points-progress.data.points} para ${progress.data.next_level.label}`}</p>}
               {courses.error && <ErrorNotice message={courses.error} />}
               {courses.loading && !courses.data ? (
@@ -1185,11 +1155,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
           )}
           {view === "profile" && (
             <div className="account-page-content">
-              <Heading
-                title={useFarmerBar ? "Tu perfil" : "Mi cuenta"}
-                subtitle="Edita tus datos y administra tu cuenta."
-                action={auth.profile.role!=="farmer" && <button type="button" className="button button-outline" onClick={()=>open("professional-access")}><ShieldCheck size={17}/> Acceso profesional</button>}
-              />
+              {auth.profile.role!=="farmer" && <div className="workspace-module-actions"><button type="button" className="button button-outline" onClick={()=>open("professional-access")}><ShieldCheck size={17}/> Acceso profesional</button></div>}
               {useFarmerBar && <div className="farmer-profile-links" aria-label="Accesos de perfil">
                 {[
                   {id:"crops",label:"Mis parcelas",icon:Sprout},
@@ -1360,10 +1326,6 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
           )}
           {view === "notifications" && (
             <>
-              <Heading
-                title="Tus notificaciones"
-                subtitle="Cambios y novedades relacionadas con tu cuenta."
-              />
               <div className="card">
                 {notifications.error && (
                   <ErrorNotice message={notifications.error} />
@@ -1693,25 +1655,6 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
   return (
     <div className={embedded ? "workspace-main farmer-workspace" : `workspace farmer-workspace ${useFarmerBar ? "farmer-app-layout" : ""} ${sidebar.className}`}>
       {content}
-    </div>
-  );
-}
-function Heading({
-  title,
-  subtitle,
-  action,
-}: {
-  title: string;
-  subtitle: string;
-  action?: React.ReactNode;
-}) {
-  return (
-    <div className="page-heading">
-      <div>
-        <h1>{title}</h1>
-        <p>{subtitle}</p>
-      </div>
-      {action}
     </div>
   );
 }

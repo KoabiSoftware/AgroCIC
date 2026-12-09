@@ -84,7 +84,7 @@ export function PlanAdministration() {
         ))}
       </div>
       <section className="plan-offers">
-        <div className="card-header"><h2>Ofertas de la portada</h2>
+        <div className="card-header"><h2>Ofertas de planes</h2>
           <button className="button button-green" disabled={busy} type="button" onClick={() => { setPreset(undefined); setEditing("new"); }}>Crear oferta</button></div>
         <p>Guarda los cambios como borrador. La revisión y publicación requieren un motivo. Las asignaciones y condiciones de las cuentas vigentes se mantienen.</p>
         {offers.error && <ErrorNotice message={offers.error} />}
@@ -123,7 +123,7 @@ export function PlanAdministration() {
                   if (busy || !["publish", "archive"].includes(action)) return;
                   void changeOffer(() => post(`/admin/plan-offers/${offer.id}/state`, {
                     action, revision: offer.revision, reason: data.get("reason"),
-                  }), `${offer.name} · ${action === "publish" ? "Oferta publicada en la portada" : "Oferta archivada"}.`);
+                  }), `${offer.name} · ${action === "publish" ? "Oferta publicada" : "Oferta archivada"}.`);
                 }}>
                   <label>Motivo de la decisión<textarea name="reason" required minLength={5} maxLength={1500} /></label>
                   <button name="action" value="publish" disabled={busy}>Aprobar y publicar</button>

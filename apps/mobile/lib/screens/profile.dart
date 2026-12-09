@@ -79,10 +79,6 @@ class ProfileTab extends StatelessWidget {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(20, 10, 20, 90),
         children: [
-          Text('Tu perfil', style: Theme.of(context).textTheme.headlineMedium),
-          smallGap,
-          const Text('Edita tus datos y administra tu cuenta.'),
-          gap,
           Surface(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,

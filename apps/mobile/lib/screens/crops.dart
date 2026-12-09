@@ -260,7 +260,7 @@ class _CropWizardPageState extends State<CropWizardPage> {
                   ),
                   FilledButton(
                     onPressed: () => Navigator.of(dialogContext).pop(true),
-                    child: const Text('Ver más información'),
+                    child: const Text('Cambiar plan'),
                   ),
                 ],
               ),

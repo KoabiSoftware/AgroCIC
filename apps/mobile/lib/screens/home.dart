@@ -220,9 +220,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       appBar: AppBar(
         toolbarHeight: showSidebar ? 66 : (compactHome ? 48 : null),
         title: Text(
-          compactHome && name.isNotEmpty
-              ? 'Hola, $name'
-              : (showSidebar ? destinations[tab].label : 'AgroCIC'),
+          tab == 0 && name.isNotEmpty ? 'Hola, $name' : destinations[tab].label,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: const TextStyle(fontWeight: FontWeight.w800),
