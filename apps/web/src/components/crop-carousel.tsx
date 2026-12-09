@@ -1,15 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, ArrowUpRight, Leaf, Pause, Play } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ArrowLeft, ArrowRight, ArrowUpRight, Leaf } from "lucide-react";
 
 type Crop = { name: string; image: string; detail: string };
 
-function scrollToCrop(track: HTMLDivElement, index: number) {
+function scrollToCrop(track: HTMLDivElement, index: number, behavior: ScrollBehavior = "instant") {
   const first = track.children[0] as HTMLElement | undefined;
   const target = track.children[index] as HTMLElement | undefined;
-  if (first && target) track.scrollTo({ left: target.offsetLeft - first.offsetLeft, behavior: "instant" });
+  if (first && target) track.scrollTo({ left: target.offsetLeft - first.offsetLeft, behavior });
 }
 
 export function CropCarousel({ crops }: { crops: readonly Crop[] }) {
@@ -18,8 +18,9 @@ export function CropCarousel({ crops }: { crops: readonly Crop[] }) {
   const userNavigation = useRef(0);
   const [page, setPage] = useState(0);
   const [visibleCards, setVisibleCards] = useState(1);
-  const [paused, setPaused] = useState(false);
-  const lastPage = Math.max(0, crops.length - visibleCards);
+  const allVisible = visibleCards >= crops.length;
+  const lastPage = Math.max(0, crops.length - (allVisible ? 1 : visibleCards));
+  const orderedCrops = allVisible ? [...crops.slice(page), ...crops.slice(0, page)] : crops;
 
   useEffect(() => {
     const track = viewport.current;
@@ -28,11 +29,12 @@ export function CropCarousel({ crops }: { crops: readonly Crop[] }) {
     function measure() {
       if (!track) return;
       const count = Number(getComputedStyle(track).getPropertyValue("--visible-crops")) || 1;
-      const next = Math.min(activePage.current, Math.max(0, crops.length - count));
+      const fits = count >= crops.length;
+      const next = Math.min(activePage.current, Math.max(0, crops.length - (fits ? 1 : count)));
       activePage.current = next;
       setPage(next);
       setVisibleCards(count);
-      scrollToCrop(track, next);
+      scrollToCrop(track, fits ? 0 : next);
     }
 
     measure();
@@ -41,38 +43,60 @@ export function CropCarousel({ crops }: { crops: readonly Crop[] }) {
     return () => resize.disconnect();
   }, [crops.length]);
 
+  const goToPage = useCallback((index: number, behavior: ScrollBehavior) => {
+    const track = viewport.current;
+    if (!track) return;
+    const next = (index + lastPage + 1) % (lastPage + 1);
+    if (allVisible) {
+      activePage.current = next;
+      setPage(next);
+    } else {
+      scrollToCrop(track, next, behavior);
+    }
+  }, [allVisible, lastPage]);
+
   useEffect(() => {
     const track = viewport.current;
-    if (!track || paused || !lastPage) return;
+    if (!track || !lastPage) return;
 
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const hover = window.matchMedia("(hover: hover) and (pointer: fine)");
     let inView = false;
     const observer = new IntersectionObserver(([entry]) => { inView = entry.isIntersecting; }, { threshold: 0.5 });
     observer.observe(track);
     const timer = window.setInterval(() => {
       if (!inView || document.hidden || reduced.matches || performance.now() < userNavigation.current ||
-        track.matches(":hover") || track.closest("section")?.matches(":focus-within")) return;
-      scrollToCrop(track, (activePage.current + 1) % (lastPage + 1));
-    }, 6500);
+        (hover.matches && track.matches(":hover")) || track.closest("section")?.matches(":focus-within")) return;
+      goToPage(activePage.current + 1, "smooth");
+    }, 4200);
     return () => {
       observer.disconnect();
       window.clearInterval(timer);
     };
-  }, [lastPage, paused]);
+  }, [goToPage, lastPage]);
+
+  useEffect(() => {
+    const track = viewport.current;
+    if (!track || !allVisible || !lastPage || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const animation = track.animate([
+      { opacity: 0.68, transform: "translateY(6px)" },
+      { opacity: 1, transform: "translateY(0)" },
+    ], { duration: 360, easing: "ease-out" });
+    return () => animation.cancel();
+  }, [allVisible, lastPage, page]);
 
   function postponeAutoplay() {
     userNavigation.current = performance.now() + 8500;
   }
 
   function navigate(index: number) {
-    if (!viewport.current) return;
     postponeAutoplay();
-    scrollToCrop(viewport.current, (index + lastPage + 1) % (lastPage + 1));
+    goToPage(index, window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth");
   }
 
   function onScroll() {
     const track = viewport.current;
-    if (!track || !lastPage) return;
+    if (!track || allVisible || !lastPage) return;
     const step = (track.children[1] as HTMLElement).offsetLeft - (track.children[0] as HTMLElement).offsetLeft;
     const next = Math.min(lastPage, Math.max(0, Math.round(track.scrollLeft / step)));
     if (Number.isFinite(next) && next !== activePage.current) {
@@ -96,8 +120,8 @@ export function CropCarousel({ crops }: { crops: readonly Crop[] }) {
       </div>
       <div className="crop-carousel" id="crop-track" ref={viewport} onScroll={onScroll}
         onPointerDown={postponeAutoplay} onPointerUp={postponeAutoplay} onPointerCancel={postponeAutoplay}
-        onWheel={postponeAutoplay} tabIndex={lastPage > 0 ? 0 : undefined} aria-label="Cultivos" >
-        {crops.map(crop=>(
+        onWheel={postponeAutoplay} tabIndex={lastPage > 0 && !allVisible ? 0 : undefined} aria-label="Cultivos" >
+        {orderedCrops.map(crop=>(
           <article className="crop-card" key={crop.name}>
             <img src={crop.image} alt="" loading="lazy" draggable={false} />
             <div>
@@ -115,9 +139,6 @@ export function CropCarousel({ crops }: { crops: readonly Crop[] }) {
             <button type="button" key={crop.name} className={page === index ? "active" : ""} aria-label={`Ver ${crop.name}`} aria-pressed={page === index} aria-controls="crop-track" onClick={() => navigate(index)} />
           ))}
         </div>
-        <button type="button" className="carousel-pause" onClick={() => setPaused(!paused)} aria-label={paused ? "Reanudar movimiento de cultivos" : "Pausar movimiento de cultivos"} aria-pressed={paused}>
-          {paused ? <Play size={12} /> : <Pause size={12} />}<span>{paused ? "Reanudar" : "Pausar"}</span>
-        </button>
       </div>}
     </section>
   );

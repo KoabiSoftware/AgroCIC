@@ -10,8 +10,6 @@ import {
   CalendarDays,
   Camera,
   Leaf,
-  Layers3,
-  CloudSun,
   Check,
   ChevronDown,
   ChevronRight,
@@ -21,7 +19,6 @@ import {
   LayoutDashboard,
   ChartNoAxesCombined,
   ClipboardList,
-  UserRound,
   Settings2,
   ShieldCheck,
   Download,
@@ -174,79 +171,6 @@ function DashboardPreview() {
     </div>
   );
 }
-function PhonePreview() {
-  const {settings}=useLandingStatus();
-  return (
-    <div className="phone-frame">
-      <div className="phone-status">
-        <span>9:41</span>
-        <span>••• ▰</span>
-      </div>
-      <div className="phone-island" />
-      <div className="phone-content">
-        <Brand dark linked={false} />
-        <div className="phone-heading">
-          <span>Tu campo, al día</span>
-          <h3>Mis parcelas</h3>
-        </div>
-        <div className="phone-selector">
-          <img src={landingImage("coffee",settings)} alt="" />
-          <span>
-            Café<strong>La Esperanza</strong>
-          </span>
-          <ChevronDown size={14} />
-        </div>
-        <div className="phone-map">
-          <img
-            src={landingImage("map",settings)}
-            alt="Parcela vista desde arriba"
-          />
-          <span>
-            <MapPin size={11} />
-            La Esperanza
-          </span>
-        </div>
-        <div className="phone-info">
-          <span className="dot" />
-          Información actualizada
-        </div>
-        <h4>Próximas tareas</h4>
-        <div className="phone-task">
-          <CalendarDays size={15} />
-          Revisar fertilización
-          <ChevronRight size={12} />
-        </div>
-        <div className="phone-task">
-          <ClipboardList size={15} />
-          Registrar observación
-          <ChevronRight size={12} />
-        </div>
-        <div className="phone-camera">
-          <Camera size={16} />
-          Reportar con foto
-        </div>
-        <div className="phone-nav">
-          {[
-            [LayoutDashboard, "Inicio"],
-            [Leaf, "Aplicar"],
-            [ChartNoAxesCombined, "Progreso"],
-            [UserRound, "Perfil"],
-          ].map(([Icon, title], i) => {
-            const I = Icon as typeof Leaf;
-            return (
-              <span key={String(title)} className={i === 0 ? "active" : ""}>
-                <I size={17} />
-                {String(title)}
-              </span>
-            );
-          })}
-        </div>
-      </div>
-      <div className="phone-home" />
-    </div>
-  );
-}
-
 export default function Landing() {
   const {settings}=useLandingStatus();
   const [updatePlatform,setUpdatePlatform]=useState<"android"|"windows"|null>(null);
@@ -266,19 +190,24 @@ export default function Landing() {
     const root = landing.current;
     if (!root || !("IntersectionObserver" in window)) return;
     const elements = root.querySelectorAll<HTMLElement>(
-      ".section-heading, .features-section > .kicker, .features-section > h2, .feature-card, .intelligence, .companion-device, .companion-copy, .how-section, .roles-grid, .faq-section, .final-cta, .footer",
+      ".hero-copy, .hero-landscape img, .hero-product, .section-heading, .features-section > .kicker, .features-section > h2, .feature-card, .intelligence, .how-section, .roles-grid, .faq-section, .final-cta, .footer",
     );
     const reveal = new IntersectionObserver((entries) => {
       entries.forEach((entry) => {
-        if (entry.isIntersecting) {
-          entry.target.classList.add("is-revealed");
-          reveal.unobserve(entry.target);
-        }
+        if (entry.isIntersecting) entry.target.classList.add("is-revealed");
       });
-    }, { threshold: 0.12, rootMargin: "0px 0px -20px 0px" });
+    }, { threshold: 0.12 });
+    const reset = new IntersectionObserver((entries) => {
+      entries.forEach((entry) => {
+        if (!entry.isIntersecting) entry.target.classList.remove("is-revealed");
+      });
+    }, { rootMargin: "64px 0px" });
     elements.forEach((element) => {
+      const rect = element.getBoundingClientRect();
+      element.classList.toggle("is-revealed", rect.bottom > 0 && rect.top < window.innerHeight);
       element.dataset.reveal = "";
       reveal.observe(element);
+      reset.observe(element);
     });
     root.dataset.motionReady = "true";
     const visibleSections = new Set<string>();
@@ -297,6 +226,7 @@ export default function Landing() {
     if (sentinel) header.observe(sentinel);
     return () => {
       reveal.disconnect();
+      reset.disconnect();
       navigation.disconnect();
       header.disconnect();
       delete root.dataset.motionReady;
@@ -574,60 +504,6 @@ export default function Landing() {
           </Link>
         </div>
       </section>
-      <section className="section companion">
-        <div className="companion-device">
-          <div className="orange-orbit" />
-          <PhonePreview />
-          <span className="companion-caption">
-            <span className="dot" />
-            El campo te acompaña.
-          </span>
-        </div>
-        <div className="companion-copy">
-          <div className="kicker">
-            <span />
-            ACOMPAÑAMIENTO DIARIO
-          </div>
-          <h2>
-            Sigue la historia
-            <br />
-            de cada cultivo
-          </h2>
-          <p>
-            Selecciona una parcela para consultar su historial y las labores pendientes.
-          </p>
-          {[
-            [
-              CalendarDays,
-              "Tareas y recordatorios",
-              "Consulta lo pendiente y registra lo realizado.",
-            ],
-            [
-              CloudSun,
-              "Clima y ubicación",
-              "Revisa el entorno de tus parcelas.",
-            ],
-            [
-              Layers3,
-              "Historial y documentos",
-              "Conserva tus registros y exporta reportes.",
-            ],
-          ].map(([Icon, title, description]) => {
-            const I = Icon as typeof Leaf;
-            return (
-              <div className="companion-feature" key={String(title)}>
-                <span>
-                  <I size={23} />
-                </span>
-                <div>
-                  <h3>{String(title)}</h3>
-                  <p>{String(description)}</p>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </section>
       <section className="section how-section" id="como-funciona">
         <div className="kicker">
           <span />
@@ -655,7 +531,6 @@ export default function Landing() {
                 <h3>{title}</h3>
                 <p>{description}</p>
               </div>
-              {i < 2 && <div className="step-line" />}
             </article>
           ))}
         </div>
