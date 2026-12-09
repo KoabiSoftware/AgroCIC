@@ -395,7 +395,7 @@ export default function Landing() {
               <MapPin />
               <div>
                 <h3>Parcelas y tareas</h3>
-                <p>Organiza tu campo y las labores de cada día.</p>
+                <p>Consulta las tareas recomendadas para tu parcela.</p>
               </div>
             </div>
           </article>
@@ -518,7 +518,7 @@ export default function Landing() {
             ],
             [
               "Cuéntanos qué ocurre",
-              "Registra labores, fotos y observaciones.",
+              "Registra observaciones y fotos desde Inicio.",
             ],
             [
               "Consulta tus próximos pasos",
@@ -556,7 +556,7 @@ export default function Landing() {
               <Leaf size={26} />
               <h3>Para agricultores</h3>
               <p>
-                Parcelas, labores, reportes y orientación en un mismo lugar.
+                Parcelas, tareas recomendadas y reportes en un mismo lugar.
               </p>
             </div>
           </article>

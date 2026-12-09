@@ -10,7 +10,6 @@ import '../widgets/ui.dart';
 import 'course_detail.dart';
 import 'course_reward.dart';
 import 'learning.dart';
-import 'reports.dart';
 
 class ProgressTab extends StatelessWidget {
   const ProgressTab({super.key});
@@ -193,12 +192,6 @@ class ProgressTab extends StatelessWidget {
                 ),
                 smallGap,
               ],
-              if (app.crop != null)
-                OutlinedButton.icon(
-                  onPressed: () => pushPage(context, const ReportsPage()),
-                  icon: const Icon(Icons.history),
-                  label: const Text('Historial de reportes'),
-                ),
             ],
           ),
         );

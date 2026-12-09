@@ -77,19 +77,18 @@ import {
 const fieldSections = [
   { id: "home", title: "Inicio", icon: LayoutDashboard },
   { id: "tasks", title: "Aplicar", icon: CalendarDays },
-  { id: "crops", title: "Mis cultivos", icon: Leaf },
   { id: "reports", title: "Reportes", icon: ClipboardList },
-  { id: "history", title: "Historial", icon: FileText },
   { id: "progress", title: "Progreso", icon: ChartNoAxesCombined },
   { id: "learning", title: "Aprender", icon: GraduationCap },
 ];
 export const farmerDestinations = [
   { id: "home", title: "Inicio", icon: House, views: ["home", "reports", "notifications"] },
   { id: "tasks", title: "Aplicar", icon: CalendarDays, views: ["tasks"] },
-  { id: "progress", title: "Progreso", icon: ChartNoAxesCombined, views: ["progress", "history"] },
-  { id: "profile", title: "Perfil", icon: UserRound, views: ["profile", "crops", "learning"] },
+  { id: "progress", title: "Progreso", icon: ChartNoAxesCombined, views: ["progress"] },
+  { id: "profile", title: "Perfil", icon: UserRound, views: ["profile", "learning"] },
 ];
 export function resolveFieldSection(section?:string) {
+  if (section === "history") return "tasks";
   return section && farmerDestinations.some(item=>item.views.includes(section)) ? section : "home";
 }
 type TaskResult = "completed" | "partial" | "skipped";
@@ -110,7 +109,7 @@ export default function Workspace(props: WorkspaceProps) {
 }
 function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,onSectionChange }: WorkspaceProps) {
   const client = useApi();
-  const { api, post, patch, upload, exportCsv } = client;
+  const { api, post, patch, upload } = client;
   const auth = useAuth(),
     router = useRouter();
   const activeParcelKey=`agrocic.active_crop.${auth.scope.userId}`;
@@ -204,7 +203,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
   const [loadingOlder,setLoadingOlder]=useState(false);
   useEffect(()=>{
     if(!activeCropId||accountPage)return;
-    const task=setTimeout(()=>warm([`/crops/${activeCropId}/reports`,`/crops/${activeCropId}/activities`]),600);
+    const task=setTimeout(()=>warm([`/crops/${activeCropId}/reports`]),600);
     return ()=>clearTimeout(task);
   },[accountPage,activeCropId,warm]);
   const management = useResource<Row[]>(accountPage && modal?.type==="professional-access" && auth.profile && auth.profile.role !== "farmer"
@@ -223,15 +222,9 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
     fullReports = useResource<Row[]>(
       selected && view === "reports" ? `/crops/${selected.id}/reports` : null,
       revision,
-    ),
-    fullActivities = useResource<Row[]>(
-      selected && view === "history"
-        ? `/crops/${selected.id}/activities`
-        : null,
-      revision,
     );
   const plans = useResource<Row[]>(
-    selected ? `/crops/${selected.id}/plans` : null,
+    selected && view === "tasks" ? `/crops/${selected.id}/plans` : null,
     revision,
   );
   const progress = useResource<Row>(
@@ -366,19 +359,17 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
     ) as Row[],
     reports = (
       view === "reports" ? [...new Map([...(olderReports?.cropId === activeCropId ? olderReports?.rows ?? [] : []),...(fullReports.data || [])].map(row=>[row.id,row])).values()].sort((a,b)=>String(b.observed_at).localeCompare(String(a.observed_at)) || String(b.id).localeCompare(String(a.id))) : summary.data?.reports || []
-    ) as Row[],
-    activities = (
-      view === "history"
-        ? fullActivities.data || []
-        : summary.data?.activities || []
     ) as Row[];
   const pending = tasks.filter(t=>!["completed","skipped"].includes(t.status) &&
     !pendingRecords.some(record=>record.collection==="activities" && record.body.task_id===t.id));
-  const latestPlan = plans.data?.slice().sort((a,b)=>String(b.updated_at).localeCompare(String(a.updated_at)))[0];
+  const latestPlan = plans.data
+    ? plans.data.slice().sort((a,b)=>String(b.updated_at).localeCompare(String(a.updated_at)) || String(b.id).localeCompare(String(a.id)))[0]
+    : selected?.latest_plan;
+  const planReady = selected?.latest_plan !== undefined || plans.data !== null;
+  const taskResults = tasks.filter(task=>task.status === "completed" || task.status === "skipped");
   const editablePlan = latestPlan && ["draft","changes_requested"].includes(latestPlan.status) ? latestPlan : undefined;
-  const lastActivity = summary.data?.activities?.[0];
   const lastReport = summary.data?.reports?.[0];
-  const lastRecord = [lastActivity?.performed_at,lastReport?.observed_at].filter(Boolean).sort().at(-1);
+  const lastRecord = lastReport?.observed_at;
   const daysSinceRecord = lastRecord ? Math.max(0,Math.floor((Date.now()-new Date(lastRecord).getTime())/86400000)) : null;
   async function loadOlderReports() {
     const before=reports.at(-1)?.id;
@@ -568,7 +559,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
   const fieldExperience = !accountPage || useFarmerBar;
   const firstName = auth.profile.full_name?.trim().split(/\s+/)[0];
   const sectionTitle = accountPage ? "Mi cuenta" : view === "home" && firstName ? `Hola, ${firstName}` :
-    ({profile:"Perfil", reports:"Historial de reportes", history:"Historial de labores"} as Record<string,string>)[view] ??
+    ({profile:"Perfil", reports:"Historial de reportes"} as Record<string,string>)[view] ??
     fieldSections.find((item) => item.id === view)?.title ?? "Notificaciones";
   function goToFarmerView(section: string) {
     if(accountPage && section !== "profile") { router.push(`/app?section=${section}`); return; }
@@ -583,7 +574,6 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
     if(!activeCropId)return;
     const path=`/crops/${activeCropId}`;
     if(section==="reports")warm([`${path}/reports`]);
-    if(section==="history")warm([`${path}/activities`]);
     if(section==="tasks")warm([`${path}/plans`]);
   }
   const content = (
@@ -642,14 +632,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
             <span>{pendingRecords.length===1?"Un registro pendiente de sincronizar":`${pendingRecords.length} registros pendientes de sincronizar`}</span>
             <button type="button" className="button button-outline" disabled={syncing} onClick={()=>void syncField()}>{syncing?"Sincronizando…":"Sincronizar"}</button>
           </div>}
-          {(fullTasks.error || fullReports.error || fullActivities.error) && (
-            <ErrorNotice
-              message={
-                fullTasks.error || fullReports.error || fullActivities.error
-              }
-              onRetry={reload}
-            />
-          )}
+          {fullReports.error && <ErrorNotice message={fullReports.error} onRetry={reload} />}
           {view === "home" && (
             <>
               {crops.loading ? (
@@ -716,7 +699,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
                       </button>
                       {pending.length>0 && <button type="button" className="card field-history-link field-tasks-link field-mobile-only" onClick={()=>goToFarmerView("tasks")}>
                         <span className="list-icon"><CalendarDays size={19} aria-hidden="true"/></span>
-                        <span><strong>Próximas tareas</strong><small>Ver labores pendientes</small></span>
+                        <span><strong>Próximas tareas</strong><small>Ver tareas pendientes</small></span>
                         <ChevronRight size={18} aria-hidden="true"/>
                       </button>}
                       {pending.length>0 && <section className="card field-home-tasks">
@@ -751,85 +734,8 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
               )}
             </>
           )}
-          {view === "crops" && (
-            <>
-              {!!crops.data?.length && <div className="workspace-module-actions">
-                  <button
-                    className="button button-green"
-                    onClick={addParcel}
-                  >
-                    <Plus size={16} />
-                    Agregar cultivo
-                  </button>
-              </div>}
-              {crops.loading ? (
-                <Loading />
-              ) : crops.error&&!crops.data ? null : crops.data?.length ? (
-                <div className="data-grid">
-                  {crops.data.map((c) => (
-                    <article className="data-crop-card" key={c.id}>
-                      <div className="data-crop-image">
-                        <img
-                          src={cropImage(c)}
-                          alt={c.crop_type?.name || "Cultivo"}
-                        />
-                        <span className="badge badge-white">
-                          {c.crop_type?.name || "Cultivo"}
-                        </span>
-                      </div>
-                      <div className="data-crop-content">
-                        <h3>{c.name}</h3>
-                        <p>
-                          <MapPin size={13} />
-                          {c.location_label || "Ubicación por completar"}
-                        </p>
-                        <p style={{ marginTop: 7 }}>
-                          {label(c.stage)}{" "}
-                          {c.area_ha ? `· ${c.area_ha} ha` : ""}
-                        </p>
-                        <div>
-                          <button
-                            className="button button-green"
-                            onClick={() => selectCrop(c)}
-                          >
-                            Ver cultivo <ArrowUpRight size={15} />
-                          </button>
-                          <button
-                            className="icon-button"
-                            aria-label={`Editar ${c.name}`}
-                            onClick={() => open("crop", c)}
-                          >
-                            <Pencil size={16} />
-                          </button>
-                          <button type="button" className="icon-button" title="Ubicar parcela" aria-label={`Ubicar ${c.name}`} onClick={()=>open("crop",c,"location")}>
-                            <MapPin size={16}/>
-                          </button>
-                          <button type="button" className="button button-danger" aria-label={`Eliminar ${c.name}`} onClick={()=>open("delete-parcel",c)}>
-                            <Trash2 size={16} aria-hidden="true"/> Eliminar
-                          </button>
-                        </div>
-                      </div>
-                    </article>
-                  ))}
-                </div>
-              ) : (
-                <EmptyParcel onAdd={addParcel} />
-              )}
-            </>
-          )}
           {view === "reports" && (
             <>
-              {selected && <div className="workspace-module-actions">
-                  {selected && <span>{cropLabel}</span>}
-                  <button
-                    className="button button-green"
-                    disabled={!selected}
-                    onClick={() => open("report")}
-                  >
-                    <Camera size={16} />
-                    Nuevo reporte
-                  </button>
-              </div>}
               {crops.loading ? <Loading /> : crops.data && !selected && <EmptyParcel onAdd={addParcel} />}
               {selected && (
                 <>
@@ -914,16 +820,16 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
                         <div><dt>Modalidad</dt><dd>{({chemical:"Química",organic:"Orgánica"} as Row)[latestPlan?.details?.fertilization_mode] || "Por completar"}</dd></div>
                         <div><dt>Última prefloración</dt><dd>{latestPlan?.details?.last_preflowering_on ? date(latestPlan.details.last_preflowering_on) : "Por completar"}</dd></div>
                       </dl>
-                      <button type="button" className="button parcel-hero-button" onClick={()=>open("plan",editablePlan)}>
+                      <button type="button" className="button parcel-hero-button" disabled={!planReady} onClick={()=>open("plan",editablePlan)}>
                         <Pencil size={17} aria-hidden="true"/> Editar datos y fechas
                       </button>
                     </div>
                   </ParcelHero>
-                  <div className={`field-apply-grid${pending.length ? " has-agenda" : ""}`}>
+                  <div className={`field-apply-grid${pending.length || taskResults.length ? " has-agenda" : ""}`}>
                     <section className="card field-apply-plan">
                       <div className="field-card-title"><Leaf size={23} aria-hidden="true"/><h2>Plan de fertilización</h2></div>
                       {plans.error && <ErrorNotice message={plans.error} onRetry={reload} />}
-                      {plans.loading ? <Loading /> : plans.data && <>
+                      {!planReady && plans.loading ? <Loading /> : planReady && <>
                         {latestPlan ? <div className="field-plan-current">
                           <Badge value={latestPlan.status}/>
                           <button className="button button-outline" type="button" onClick={()=>open("plan-detail",latestPlan)}>Ver mi plan</button>
@@ -931,10 +837,10 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
                         <button type="button" className="button button-green" onClick={()=>open("plan",editablePlan)}>
                           <Sprout size={17} aria-hidden="true"/> {latestPlan ? "Personalizar mi plan" : "Crear mi plan de fertilización"}
                         </button>
-                        {plans.data.length > 1 && <details>
+                        {(plans.data?.length ?? 0) > 1 && <details>
                           <summary>Planes anteriores</summary>
                           <div className="list-stack">
-                            {plans.data.filter(plan=>plan.id!==latestPlan?.id).map(plan=><button type="button" className="list-row" key={plan.id} onClick={()=>open("plan-detail",plan)}>
+                            {(plans.data ?? []).filter(plan=>plan.id!==latestPlan?.id).map(plan=><button type="button" className="list-row" key={plan.id} onClick={()=>open("plan-detail",plan)}>
                               <span className="list-copy"><strong>{plan.details?.goal || plan.details?.objective || "Plan de fertilización"}</strong><small>{date(plan.created_at)}</small></span>
                               <Badge value={plan.status}/><ChevronRight size={16} aria-hidden="true"/>
                             </button>)}
@@ -942,14 +848,14 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
                         </details>}
                       </>}
                       {fullTasks.error && <ErrorNotice message="No se pudo consultar la recomendación." onRetry={reload} />}
-                      {fullTasks.data?.calculation && <RegionalRecommendation calculation={fullTasks.data.calculation}
-                        onLocate={()=>open("crop",selected)} />}
+                      {fullTasks.data?.calculation ? <RegionalRecommendation calculation={fullTasks.data.calculation}
+                        onLocate={()=>open("crop",selected)} /> : planReady && !latestPlan?.details?.fertilization_mode && <div className="fertilization-status">
+                          <h3>Recomendación para tu parcela</h3>
+                          <p>Elige cómo vas a fertilizar en la configuración del plan.</p>
+                        </div>}
                     </section>
-                    {pending.length>0 && <section className="card field-apply-agenda">
+                    {(pending.length > 0 || taskResults.length > 0) && <section className="card field-apply-agenda">
                       <div className="field-card-title"><CalendarDays size={23} aria-hidden="true"/><h2>Agenda de la parcela</h2></div>
-                      <div className="field-apply-actions">
-                        <button type="button" className="button button-outline" onClick={()=>goToFarmerView("history")}><History size={16} aria-hidden="true"/> Ver resultados</button>
-                      </div>
                       <ul className="list-stack field-apply-tasks">
                         {pending.map(task=><li key={task.id} className="list-row">
                           <span className="list-icon"><CalendarDays size={19} aria-hidden="true"/></span>
@@ -963,69 +869,20 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
                           <button type="button" className="button button-outline" onClick={()=>open("task-guide",task)}>{task.blocked_reason ? "Ver detalle" : "Comenzar"}</button>
                         </li>)}
                       </ul>
+                      {taskResults.length > 0 && <details>
+                        <summary>Resultados de tareas</summary>
+                        <ul className="list-stack">{taskResults.map(task=><li key={task.id} className="list-row">
+                          <span className="list-copy"><strong>{task.title}</strong><small>{date(task.due_at)}</small></span>
+                          <Badge value={task.status}/>
+                        </li>)}</ul>
+                      </details>}
                       {((fullTasks.data?.missing?.length ?? 0) > 0 || (fullTasks.data?.review_count ?? 0) > 0) && <ul className="field-agenda-notes">
                         {fullTasks.data?.missing?.map((message:string)=><li key={message}>{message}</li>)}
-                        {(fullTasks.data?.review_count ?? 0) > 0 && <li>Hay labores que requieren revisión del agrónomo.</li>}
+                        {(fullTasks.data?.review_count ?? 0) > 0 && <li>Hay tareas que requieren revisión del agrónomo.</li>}
                       </ul>}
                     </section>}
                   </div>
                 </>
-              )}
-            </>
-          )}
-          {view === "history" && (
-            <>
-              {selected && <div className="workspace-module-actions">
-                  {selected && <span>{cropLabel}</span>}
-                  <button
-                    className="button button-outline"
-                    disabled={!selected || busy}
-                    onClick={() =>
-                      selected &&
-                      action(
-                        () => exportCsv(selected.id),
-                        "Historial exportado.",
-                        false,
-                      )
-                    }
-                  >
-                    <Download size={15} />
-                    Exportar CSV
-                  </button>
-              </div>}
-              {crops.loading ? <Loading /> : crops.data && !selected && <EmptyParcel onAdd={addParcel} />}
-              {selected && (
-                <section className="card">
-                  <div className="card-header">
-                    <h2>Labores registradas</h2>
-                  </div>
-                  {fullActivities.loading ? (
-                    <Loading />
-                  ) : activities.length ? (
-                    <div className="list-stack">
-                      {activities.map((a) => (
-                        <div className="list-row" key={a.id}>
-                          <span className="list-icon">
-                            <Check size={20} />
-                          </span>
-                          <div className="list-copy">
-                            <strong>{a.title}</strong>
-                            <small>
-                              {date(a.performed_at)} · {label(a.category)}
-                            </small>
-                            {a.notes && <small>{a.notes}</small>}
-                          </div>
-                          <Badge value={a.status} />
-                        </div>
-                      ))}
-                    </div>
-                  ) : fullActivities.data&&(
-                    <Empty
-                      title="Tu historial empieza con la primera labor."
-                      description="Los resultados aparecen aquí cuando los marcas en una tarea de Aplicar."
-                    />
-                  )}
-                </section>
               )}
             </>
           )}
@@ -1035,7 +892,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
             {progress.loading && <Loading/>}
             {progress.data && <LearningProgress data={progress.data} courses={courses.data??[]}
               onRedeem={course=>open("redeem-course",course)} onOpen={course=>open("course",course)}
-              onCatalog={()=>goToFarmerView("learning")} onReports={selected ? ()=>goToFarmerView("reports") : undefined}/>}
+              onCatalog={()=>goToFarmerView("learning")}/>}
           </>}
           {view === "learning" && (
             <>
@@ -1071,12 +928,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
               {embedded && accountPage && <div className="workspace-module-actions"><button type="button" className="button button-outline" onClick={()=>open("professional-access")}><ShieldCheck size={17}/> Acceso profesional</button></div>}
               {!embedded && auth.profile.role==="admin" && <div className="workspace-module-actions"><Link href="/panel" className="button button-outline"><ShieldCheck size={17}/> Volver a Gestionar</Link></div>}
               {fieldExperience && <div className="farmer-profile-links" aria-label="Accesos de perfil">
-                {[
-                  {id:"crops",label:"Mis parcelas",icon:Sprout},
-                  {id:"learning",label:"Capacitaciones",icon:GraduationCap},
-                  {id:"history",label:"Historial de labores",icon:History},
-                  {id:"reports",label:"Historial de reportes",icon:ClipboardList},
-                ].map(item=><button type="button" className="card" key={item.id} onClick={()=>goToFarmerView(item.id)}><item.icon size={20}/>{item.label}<ChevronRight size={17}/></button>)}
+                <button type="button" className="card" onClick={()=>goToFarmerView("learning")}><GraduationCap size={20}/> Capacitaciones <ChevronRight size={17}/></button>
               </div>}
               <div className="account-form-grid field-profile-grid">
                 <section className="card account-personal">
@@ -1128,14 +980,11 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
                 </section>
                 {selected && <section className="card field-profile-parcel">
                   <div className="field-card-title"><Sprout size={21} aria-hidden="true"/><h2>Mi parcela</h2></div>
-                  <label className="field">Parcela activa<select value={selected.id} onChange={event=>rememberCrop(event.target.value)}>
-                    {crops.data?.map(crop=><option key={crop.id} value={crop.id}>{crop.name}</option>)}
-                  </select></label>
+                  <h3>{selected.name}</h3>
                   <dl>
                     <div><dt>Cultivo</dt><dd>{selected.crop_type?.name || "Por confirmar"}</dd></div>
                     <div><dt>Etapa</dt><dd>{label(selected.stage)}</dd></div>
-                    <div><dt>Última labor</dt><dd>{lastActivity ? date(lastActivity.performed_at) : "Sin labores registradas"}</dd></div>
-                    <div><dt>Último registro</dt><dd>{daysSinceRecord === null ? "Sin registros" : daysSinceRecord === 0 ? "Hoy" : daysSinceRecord === 1 ? "Hace 1 día" : `Hace ${daysSinceRecord} días`}</dd></div>
+                    <div><dt>Último reporte</dt><dd>{daysSinceRecord === null ? "Sin reportes" : daysSinceRecord === 0 ? "Hoy" : daysSinceRecord === 1 ? "Hace 1 día" : `Hace ${daysSinceRecord} días`}</dd></div>
                   </dl>
                   {fieldExperience && <div className="form-actions field-profile-actions">
                     <button type="button" className="button button-outline" onClick={()=>{goToFarmerView("home");requestAnimationFrame(()=>document.getElementById("biblioteca")?.scrollIntoView());}}>Biblioteca</button>
@@ -1144,7 +993,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
                 </section>}
                 {fieldExperience && <section className="card farmer-offline-settings">
                   <div className="field-card-title"><Download size={21} aria-hidden="true"/><h2>Sin conexión</h2></div>
-                  <p>Guarda los datos de tu parcela en este dispositivo. Las observaciones y labores se envían cuando recuperas la conexión.</p>
+                  <p>Guarda los datos de tu parcela en este dispositivo. Los reportes y las respuestas a tus tareas se envían cuando recuperas la conexión.</p>
                   <div className="form-actions field-profile-actions">
                     <button type="button" className="button button-outline" disabled={busy||!selected} onClick={()=>void downloadFieldData()}><Download size={17}/> Guardar datos de la parcela</button>
                     {pendingRecords.length>0&&<button type="button" className="button button-outline" disabled={syncing} onClick={()=>void syncField()}><RefreshCw size={17}/> Sincronizar pendientes</button>}
@@ -1377,7 +1226,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
             <FarmerReportForm key={modal.recordId} kind={modal.kind} entryTitle={modal.row?.title} fromGuide={!!modal.row?.library_entry_id} cameraPhoto={modal.cameraPhoto} followup={!!modal.row?.parent_report_id} busy={busy} onClose={closeModal} onSubmit={submitReport} />
           )}
           {modal.type === "plan" && selected && (
-            <FertilizationForm key={modal.recordId} crop={selected} previous={modal.row ?? latestPlan} busy={busy} onClose={closeModal} onSubmit={submitPlan} />
+            <FertilizationForm key={modal.recordId} crop={selected} previous={modal.row ?? latestPlan ?? undefined} busy={busy} onClose={closeModal} onSubmit={submitPlan} />
           )}
           {modal.type === "task-guide" && modal.row && <TaskGuide key={modal.row.id} task={modal.row} busy={busy} onRecord={(status,steps)=>recordTaskResult(modal.row!,status,steps)} />}
           {modal.type === "report-detail" && modal.row && (
@@ -1513,7 +1362,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
           )}
           {modal.type === "delete-parcel" && modal.row && (
             <>
-              <p>Eliminarás <strong>{modal.row.name}</strong> junto con sus reportes, tareas, labores y planes. Esta acción es definitiva.</p>
+              <p>Eliminarás <strong>{modal.row.name}</strong> junto con sus reportes, tareas, resultados y planes. Esta acción es definitiva.</p>
               <div className="modal-actions">
                 <button type="button" className="button button-outline" disabled={busy} onClick={closeModal}>Cancelar</button>
                 <button type="button" className="button button-danger" disabled={busy} onClick={()=>void deleteParcel(modal.row!.id)}>

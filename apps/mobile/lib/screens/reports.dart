@@ -993,12 +993,6 @@ class _ReportsPageState extends State<ReportsPage> {
     final cropId = state.selectedCropId!;
     return AgroPage(
       title: 'Historial de reportes',
-      bottom: PrimaryButton(
-        'Nueva observación',
-        icon: Icons.add,
-        onPressed:
-            () => pushPage(context, const ReportFormPage(kind: 'incident')),
-      ),
       child: RemoteBody(
         key: ValueKey((cropId, context.watch<AppState>().recordsRevision)),
         load: () => state.downloaded('/crops/$cropId/reports'),

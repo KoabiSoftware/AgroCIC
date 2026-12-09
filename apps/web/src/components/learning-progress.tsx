@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { BookOpen, Check, CircleHelp, ClipboardList, Coins, Lock, Sprout } from "lucide-react";
+import { BookOpen, Check, CircleHelp, Coins, Lock, Sprout } from "lucide-react";
 import type { Row } from "@/lib/types";
 import { Modal } from "./workspace-ui";
 import "./learning-progress.css";
@@ -17,8 +17,8 @@ export function CourseRewardAction({course,onRedeem,onOpen}:{course:Row;onRedeem
   </button>;
 }
 
-export function LearningProgress({data,courses,onRedeem,onOpen,onCatalog,onReports}:{
-  data:Row;courses:Row[];onRedeem:(course:Row)=>void;onOpen:(course:Row)=>void;onCatalog:()=>void;onReports?:()=>void;
+export function LearningProgress({data,courses,onRedeem,onOpen,onCatalog}:{
+  data:Row;courses:Row[];onRedeem:(course:Row)=>void;onOpen:(course:Row)=>void;onCatalog:()=>void;
 }) {
   const [help,setHelp]=useState(false);
   const [bonus,setBonus]=useState<Row>();
@@ -76,7 +76,6 @@ export function LearningProgress({data,courses,onRedeem,onOpen,onCatalog,onRepor
           : <span className="reward-locked"><Lock size={15} aria-hidden="true"/> Nivel {item.tier}</span>}
       </li>)}</ul>
     </section>
-    {onReports && <button type="button" className="button button-outline reward-report-link" onClick={onReports}><ClipboardList size={17} aria-hidden="true"/> Historial de reportes</button>}
     {help && <Modal title="¿Cómo funciona Progreso?" onClose={()=>setHelp(false)}>
       <ol className="reward-help">
         <li><strong>Gana puntos y monedas.</strong> Completa actividades como registrar observaciones en días distintos, responder tareas recomendadas y ver capacitaciones.</li>

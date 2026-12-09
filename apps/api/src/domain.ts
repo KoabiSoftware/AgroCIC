@@ -67,10 +67,14 @@ export class DomainService {
   return {deleted:true};
  }
  async crops(ctx:AuthRequest,ownOnly=false) {
-  const query=ctx.db.from('crops').select('*,crop_type:crop_types(*)').is('archived_at',null);
-  if(ownOnly) query.eq('owner_id',ctx.user.id);
-  const crops=unwrap(await query.order('created_at',{ascending:false}).limit(500));
-  return ownOnly ? crops.map(crop=>({...crop,information:cropInformation(crop)})) : crops;
+  const table=ctx.db.from('crops');
+  if(!ownOnly)return unwrap(await table.select('*,crop_type:crop_types(*)')
+    .is('archived_at',null).order('created_at',{ascending:false}).limit(500));
+  const crops=unwrap(await table.select('*,crop_type:crop_types(*),plan_preview:plans(*)')
+    .eq('owner_id',ctx.user.id).is('archived_at',null).order('created_at',{ascending:false}).limit(500)
+    .order('updated_at',{referencedTable:'plan_preview',ascending:false})
+    .order('id',{referencedTable:'plan_preview',ascending:false}).limit(1,{referencedTable:'plan_preview'}));
+  return crops.map(({plan_preview,...crop})=>({...crop,information:cropInformation(crop),latest_plan:plan_preview?.[0]??null}));
  }
   async createCrop(ctx:AuthRequest,dto:CreateCropDto) {
    if((dto.latitude==null)!==(dto.longitude==null)) throw new BadRequestException('Latitud y longitud deben guardarse juntas.');

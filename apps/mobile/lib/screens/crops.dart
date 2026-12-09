@@ -7,7 +7,6 @@ import '../core/models.dart';
 import '../core/theme.dart';
 import '../widgets/ui.dart';
 import '../widgets/parcel_location_picker.dart';
-import 'work.dart' show ActivityHistoryPage;
 import 'parcel_services.dart' show ModalityPage;
 
 final _parcelChecks = <AppState>{};
@@ -113,7 +112,7 @@ Future<void> confirmDeleteParcel(BuildContext context, Json crop) async {
     context,
     title: 'Eliminar parcela',
     message:
-        '${stringOf(crop['name'])} y sus reportes, tareas, labores y planes se eliminarán definitivamente.',
+        '${stringOf(crop['name'])} y sus reportes, tareas y planes se eliminarán definitivamente.',
     confirm: 'Eliminar parcela',
   );
   if (!approved || !context.mounted) return;
@@ -176,120 +175,6 @@ class FirstParcel extends StatelessWidget {
       ),
     ),
   );
-}
-
-class CropListPage extends StatelessWidget {
-  const CropListPage({super.key});
-  @override
-  Widget build(BuildContext context) {
-    final state = context.watch<AppState>();
-    return AgroPage(
-      title: 'Mis parcelas',
-      subtitle: '${state.crops.length} parcela(s) activa(s)',
-      bottom:
-          state.crops.isEmpty
-              ? null
-              : PrimaryButton(
-                'Agregar cultivo',
-                icon: Icons.add,
-                orange: true,
-                onPressed: () => openCropWizard(context),
-              ),
-      child: RefreshIndicator(
-        onRefresh: state.refresh,
-        child: ListView(
-          padding: const EdgeInsets.all(20),
-          children: [
-            for (final crop in state.crops) ...[
-              Surface(
-                onTap: () async {
-                  await state.selectCrop(crop['id'] as String);
-                  if (context.mounted) Navigator.pop(context);
-                },
-                padding: const EdgeInsets.all(14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(15),
-                      child: CropTypeImage(crop: crop, height: 130),
-                    ),
-                    smallGap,
-                    SizedBox(
-                      width: double.infinity,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 4),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    cropTitle(crop),
-                                    style:
-                                        Theme.of(context).textTheme.titleLarge,
-                                  ),
-                                  smallGap,
-                                  Text(
-                                    crop['area_ha'] == null
-                                        ? 'Superficie por completar'
-                                        : '${crop['area_ha']} ha',
-                                    style: TextStyle(
-                                      color: context.agroColors.muted,
-                                      fontSize: 12,
-                                    ),
-                                  ),
-                                  Text(
-                                    stageLabels[crop['stage']] ??
-                                        'Etapa por confirmar',
-                                  ),
-                                  smallGap,
-                                  StatusPill(
-                                    state.selectedCropId == crop['id']
-                                        ? 'Activo'
-                                        : 'Cultivo independiente',
-                                  ),
-                                  smallGap,
-                                  Text(
-                                    stringOf(
-                                      crop['location_label'],
-                                      'Sin ubicación',
-                                    ),
-                                    style: TextStyle(
-                                      color: context.agroColors.muted,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            Icon(
-                              Icons.arrow_forward,
-                              color: context.agroColors.orange,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    TextButton.icon(
-                      style: TextButton.styleFrom(
-                        foregroundColor: context.agroColors.error,
-                      ),
-                      onPressed: () => confirmDeleteParcel(context, crop),
-                      icon: const Icon(Icons.delete_outline),
-                      label: const Text('Eliminar parcela'),
-                    ),
-                  ],
-                ),
-              ),
-              gap,
-            ],
-            if (state.crops.isEmpty) const FirstParcel(),
-          ],
-        ),
-      ),
-    );
-  }
 }
 
 class CropWizardPage extends StatefulWidget {
@@ -766,11 +651,6 @@ class CropOverviewPage extends StatelessWidget {
             ),
           ),
           gap,
-          ActionRow(
-            icon: Icons.history,
-            title: 'Historial de la parcela',
-            onTap: () => pushPage(context, const ActivityHistoryPage()),
-          ),
         ],
       ),
     );

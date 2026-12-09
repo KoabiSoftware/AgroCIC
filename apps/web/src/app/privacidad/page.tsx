@@ -11,7 +11,7 @@ export default function Privacy() {
       <h1>Privacidad y datos.</h1>
       <p>
         AgroCIC organiza la información que proporcionas sobre tu cuenta y tus
-        cultivos para que puedas consultarla, registrar labores y solicitar
+        cultivos para que puedas consultarla, registrar observaciones y solicitar
         orientación agronómica.
       </p>
       <div className="legal-note">

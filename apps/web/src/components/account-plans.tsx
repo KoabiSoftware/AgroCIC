@@ -106,7 +106,7 @@ function PlanCards({ current, limits, landing = false, onSelectFree, offers = []
           <h3>Gratuito</h3>
           <strong>{parcelLimitLabel(limits.free)}</strong>
           <ul>
-            <li><Check size={16} /> Registro de labores y observaciones</li>
+            <li><Check size={16} /> Reportes y tareas recomendadas</li>
             <li><Check size={16} /> Historial y capacitaciones</li>
           </ul>
           <Link href="/auth/registro" className="button button-green" aria-label="Obtener prueba gratuita del plan Gratuito">Obtener prueba gratuita</Link>

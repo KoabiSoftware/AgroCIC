@@ -16,7 +16,7 @@ import 'crops.dart';
 import 'learning.dart';
 import 'parcel_services.dart';
 import 'reports.dart';
-import 'work.dart';
+import 'work.dart' show TaskReminderSettingsPage;
 
 class ProfileAvatar extends StatelessWidget {
   const ProfileAvatar({super.key, required this.size});
@@ -60,15 +60,8 @@ class ProfileTab extends StatelessWidget {
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
     final name = stringOf(state.profile['full_name'], 'Mi cuenta');
-    final lastActivity = asList(state.summary['activities']).firstOrNull;
     final lastReport = asList(state.summary['reports']).firstOrNull;
-    final recordDates =
-        [lastActivity?['performed_at'], lastReport?['observed_at']]
-            .map((value) => DateTime.tryParse(stringOf(value)))
-            .whereType<DateTime>()
-            .toList()
-          ..sort((a, b) => b.compareTo(a));
-    final lastRecord = recordDates.firstOrNull;
+    final lastRecord = DateTime.tryParse(stringOf(lastReport?['observed_at']));
     final days =
         lastRecord == null
             ? null
@@ -114,35 +107,12 @@ class ProfileTab extends StatelessWidget {
             ),
           ),
           gap,
-          ResponsiveSections(
-            first: [
-              ActionRow(
-                icon: Icons.grass_outlined,
-                title: 'Mis parcelas',
-                onTap: () => pushPage(context, const CropListPage()),
-              ),
-              smallGap,
-              ActionRow(
-                icon: Icons.school_outlined,
-                title: 'Capacitaciones',
-                onTap: () => pushPage(context, const CoursesPage()),
-              ),
-            ],
-            second: [
-              smallGap,
-              ActionRow(
-                icon: Icons.history,
-                title: 'Historial de labores',
-                onTap: () => pushPage(context, const ActivityHistoryPage()),
-              ),
-              smallGap,
-              ActionRow(
-                icon: Icons.assignment_outlined,
-                title: 'Historial de reportes',
-                onTap: () => pushPage(context, const ReportsPage()),
-              ),
-            ],
+          ActionRow(
+            icon: Icons.school_outlined,
+            title: 'Capacitaciones',
+            onTap: () => pushPage(context, const CoursesPage()),
           ),
+          gap,
           ResponsiveSections(
             first: [
               if (state.crop case final crop?) ...[
@@ -151,30 +121,10 @@ class ProfileTab extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      if (state.crops.length > 1)
-                        DropdownButtonFormField<String>(
-                          key: ValueKey(state.selectedCropId),
-                          initialValue: state.selectedCropId,
-                          isExpanded: true,
-                          decoration: const InputDecoration(
-                            labelText: 'Parcela activa',
-                          ),
-                          items: [
-                            for (final item in state.crops)
-                              DropdownMenuItem(
-                                value: stringOf(item['id']),
-                                child: Text(stringOf(item['name'])),
-                              ),
-                          ],
-                          onChanged: (id) {
-                            if (id != null) state.selectCrop(id);
-                          },
-                        )
-                      else
-                        Text(
-                          stringOf(crop['name']),
-                          style: Theme.of(context).textTheme.titleMedium,
-                        ),
+                      Text(
+                        stringOf(crop['name']),
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
                       gap,
                       for (final fact in [
                         (
@@ -189,15 +139,9 @@ class ProfileTab extends StatelessWidget {
                           stageLabels[crop['stage']] ?? 'Por confirmar',
                         ),
                         (
-                          'Última labor',
-                          lastActivity == null
-                              ? 'Sin labores registradas'
-                              : dateLabel(lastActivity['performed_at']),
-                        ),
-                        (
-                          'Último registro',
+                          'Último reporte',
                           switch (days) {
-                            null => 'Sin registros',
+                            null => 'Sin reportes',
                             0 => 'Hoy',
                             1 => 'Hace 1 día',
                             _ => 'Hace $days días',
@@ -249,7 +193,7 @@ class ProfileTab extends StatelessWidget {
               const SectionTitle('Preferencias y seguridad'),
               ActionRow(
                 icon: Icons.notifications_outlined,
-                title: 'Avisos de labores',
+                title: 'Recordatorios de tareas',
                 onTap:
                     () => pushPage(context, const TaskReminderSettingsPage()),
               ),
@@ -929,8 +873,9 @@ class HelpPage extends StatelessWidget {
         gap,
         ActionRow(
           icon: Icons.calendar_today_outlined,
-          title: '3. Organiza tus labores',
-          subtitle: 'Anota las tareas y confirma lo que realmente realizaste.',
+          title: '3. Consulta tus tareas recomendadas',
+          subtitle:
+              'Abre Aplicar y confirma si realizaste cada tarea recomendada.',
           trailing: SizedBox.shrink(),
         ),
         gap,

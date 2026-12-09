@@ -216,7 +216,6 @@ void main() {
         for (final scale in [1.0, 1.4]) {
           for (final screen in <Widget>[
             const AppShell(),
-            const CropListPage(),
             const CropWizardPage(),
             const CropOverviewPage(),
             const CropDetailsPage(),
@@ -231,7 +230,6 @@ void main() {
                 'status': 'pending',
               },
             ),
-            const ActivityHistoryPage(),
             const ReportFormPage(kind: 'incident'),
             const ReportsPage(),
             const CoursesPage(),

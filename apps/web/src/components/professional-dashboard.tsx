@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { ArrowUpRight, ClipboardList, FlaskConical, Leaf, Users, Inbox, CalendarDays, ListChecks } from "lucide-react";
+import { ArrowUpRight, ClipboardList, FlaskConical, Leaf, Users, Inbox, CalendarDays } from "lucide-react";
 import { useSoilRevision } from "./soil-live";
 import { ErrorNotice, Loading, useResource } from "./workspace-ui";
 
@@ -8,7 +8,7 @@ type MetricData={
   role:"admin"|"agronomist";plots:number;reports:number;open_reviews:number;users:number|null;
   soil:{validated:number;pending:number;draft:number};
   months:{month:string;reports:number;samples:number}[];
-  field:{plots:number;reports:number;activities:number;pending_tasks:number};
+  field:{plots:number;reports:number;pending_tasks:number};
 };
 const number=new Intl.NumberFormat("es-PE");
 const monthName=new Intl.DateTimeFormat("es-PE",{month:"short",timeZone:"UTC"});
@@ -31,9 +31,8 @@ export function ProfessionalDashboard({navigate,openField}:{navigate:(view:strin
   const total=soil.reduce((sum,row)=>sum+row[1],0);
   const maximum=Math.max(1,...data.months.flatMap(row=>[row.reports,row.samples]));
   const field=data.field&&[
-    {title:"Mis parcelas activas",value:data.field.plots,icon:Leaf,to:"crops"},
-    {title:"Mis reportes",value:data.field.reports,icon:ClipboardList,to:"reports"},
-    {title:"Labores registradas",value:data.field.activities,icon:ListChecks,to:"history"},
+    {title:"Mis parcelas activas",value:data.field.plots,icon:Leaf,to:"home"},
+    {title:"Mis reportes",value:data.field.reports,icon:ClipboardList,to:"home"},
     {title:"Tareas pendientes",value:data.field.pending_tasks,icon:CalendarDays,to:"tasks"},
   ];
   return <div className="professional-metrics">
