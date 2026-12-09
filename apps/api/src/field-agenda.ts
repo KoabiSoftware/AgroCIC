@@ -45,10 +45,15 @@ export class FieldAgendaController {
 
   @Get('crops/:id/agenda') async agenda(@Context() ctx:AuthRequest,@Param('id',uuid) id:string) {
     const crop=await this.domain.crop(ctx,id);
-    const evaluation=crop.owner_id===ctx.user.id && !crop.archived_at
+    const ownsActiveCrop=crop.owner_id===ctx.user.id && !crop.archived_at;
+    let calculation=await this.soil.runs(ctx,id);
+    if(ownsActiveCrop && calculation.status==='ready_to_calculate') {
+      await this.soil.calculate(ctx,id);
+      calculation=await this.soil.runs(ctx,id);
+    }
+    const evaluation=ownsActiveCrop
       ? unwrap<any>(await ctx.db.rpc('evaluate_field_agenda',{p_crop_id:id})) : {missing:[],review_count:0,routine_evaluated:false};
     const tasks=unwrap<any[]>(await ctx.db.from('tasks').select('*,rule:field_rules(*)').eq('crop_id',id).eq('field_obsolete',false).order('due_at',{nullsFirst:false}).limit(500));
-    const calculation=await this.soil.runs(ctx,id);
     const today=limaDate();
     const result=tasks.map(task=>{
       if(!task.rule || !['pending','partial'].includes(task.status)) return task;

@@ -795,5 +795,32 @@ test('PostgreSQL migrations, tenant isolation, permissions and atomic workflows'
   const marked=await asUser(F1,()=>db.query<{result:{marked:boolean}}>('select mark_course_seen($1) as result',[course]));
   assert.equal(marked.rows[0].result.marked,true);
  });
+ await runSql('202612080009_regional_soil_workflow.sql');
+ await t.test('Only an authorized regional sample can power the current field plan',async()=>{
+  const parcel=(await db.query<{id:string}>(`select id from crops where id=$1 and archived_at is null`,[fieldCrop])).rows[0];
+  await db.query('update crops set latitude=-6.421,longitude=-76.522,soil_altitude_m=750 where id=$1',[parcel.id]);
+  await db.query("update agronomic_formula_versions set superseded_at=now() where crop_type_id=$1 and modality='organic' and status='approved' and superseded_at is null",[coffee]);
+  const method=await scalar(`insert into agronomic_formula_versions(version,crop_type_id,modality,status,managed_definition)
+    values('Regional QA',$1,'organic','approved','{"stages":[],"references":{"max_age_days":30}}') returning id`,[coffee]);
+  const sample=await scalar(`insert into soil_analyses(sample_code,created_by,origin,sample_type,review_status,sampled_on,
+      latitude,longitude,altitude_m,reference_authorized_at)
+    values('REGIONAL-QA',$1,'manual','reference','validated',(now() at time zone 'America/Lima')::date,
+      -6.422,-76.523,755,now()) returning id,revision`,[ADMIN]);
+  const plan=await scalar(`insert into plans(owner_id,crop_id,details) values($1,$2,'{"fertilization_mode":"organic"}') returning id`,[fieldOwner,parcel.id]);
+  const revision=(await scalar('select max(revision) n from plan_versions where plan_id=$1',[plan.id])).n;
+  const snapshot={parcel:{latitude:-6.421,longitude:-76.522,altitude_m:750,stage:'nursery'},
+    source:{id:sample.id,revision:Number(sample.revision),type:'own'}};
+  const run=await scalar(`insert into agronomic_calculations(crop_id,formula_version_id,plan_revision,status,input_snapshot,result)
+    values($1,$2,$3,'calculated',$4,'{"fixture":1}') returning id`,[parcel.id,method.id,revision,snapshot]);
+  const current=()=>scalar('select (private.current_own_field_plan($1,$2)).id',[parcel.id,method.id]);
+  assert.equal((await current()).id,null);
+  snapshot.source.type='reference';
+  await db.query('update agronomic_calculations set input_snapshot=$1 where id=$2',[snapshot,run.id]);
+  assert.equal((await current()).id,run.id);
+  await db.query('update soil_analyses set retired_at=now() where id=$1',[sample.id]);
+  assert.equal((await current()).id,null);
+  await rejectsAs(fieldOwner,'select request_agronomic_calculation($1,$2,null)',[parcel.id,sample.id],'22023');
+  assert.equal((await scalar("select has_function_privilege('authenticated','public.link_soil_analysis(uuid,text,text,date)','execute') allowed")).allowed,false);
+ });
  }finally{await db.close();}
 });

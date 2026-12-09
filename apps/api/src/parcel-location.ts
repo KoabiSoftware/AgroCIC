@@ -32,9 +32,9 @@ function coordinate(value:unknown,maximum:number):number {
   throw new BadRequestException('Indica una latitud y una longitud válidas.');
 }
 
-export async function parcelLocality(lat:unknown,lon:unknown) {
+export async function parcelDistrict(lat:unknown,lon:unknown) {
   const latitude=coordinate(lat,90),longitude=coordinate(lon,180);
-  if(latitude<-18.36||latitude>0||longitude<-81.34||longitude>-68.64)return {locality:null};
+  if(latitude<-18.36||latitude>0||longitude<-81.34||longitude>-68.64)return null;
   districts??=readFile(join(__dirname,'../data/peru-districts-2024.json.gz')).then(data=>
     (JSON.parse(gunzipSync(data).toString('utf8')) as District[]).map(indexDistrict)
   ).catch(()=>{districts=undefined;throw new ServiceUnavailableException('El catálogo geográfico no está disponible.');});
@@ -43,8 +43,13 @@ export async function parcelLocality(lat:unknown,lon:unknown) {
     if(longitude<west||longitude>east||latitude<south||latitude>north)continue;
     const [name,province,department,polygons]=district;
     if(polygons.some(polygon=>polygon.length&&insideRing(point,polygon[0])&&!polygon.slice(1).some(ring=>insideRing(point,ring)))) {
-      return {locality:[...new Set([name,province,department])].filter(Boolean).join(', ')};
+      return {district:name,province,department};
     }
   }
-  return {locality:null};
+  return null;
+}
+
+export async function parcelLocality(lat:unknown,lon:unknown) {
+  const place=await parcelDistrict(lat,lon);
+  return {locality:place?[...new Set([place.district,place.province,place.department])].filter(Boolean).join(', '):null};
 }

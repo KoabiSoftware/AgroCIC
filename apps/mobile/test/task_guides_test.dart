@@ -7,7 +7,6 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:agrocic_mobile/core/api.dart';
 import 'package:agrocic_mobile/core/app_state.dart';
 import 'package:agrocic_mobile/screens/work.dart';
-import 'package:agrocic_mobile/screens/parcel_services.dart';
 
 const _webp =
     'UklGRjQAAABXRUJQVlA4ICgAAACQAQCdASoDAAIAAUAmJZACdLoAA5gA/u1N3/gLp7oxb/G83mtWIAAA';
@@ -25,8 +24,6 @@ class _GuideApi extends Api {
 
   bool online = true;
   Map<String, dynamic> agenda = {};
-  Map<String, dynamic> soilCalculation = {};
-  List<Map<String, dynamic>> analyses = [];
   Map<String, dynamic>? illustration = {
     'webp_base64': _webp,
     'alt_text': 'Ilustración de prueba',
@@ -48,8 +45,6 @@ class _GuideApi extends Api {
         'illustration': illustration,
       },
       '/crops/plot/agenda' => agenda,
-      '/crops/plot/soil-analyses' => analyses,
-      '/crops/plot/calculations' => soilCalculation,
       '/crops/plot/plans' => [
         {'status': 'draft'},
       ],
@@ -156,66 +151,6 @@ void main() {
     expect(find.text('Registrar resultado'), findsOneWidget);
   });
 
-  testWidgets(
-    'Soil page recovers its downloaded review and reloads after reconnecting',
-    (tester) async {
-      api.analyses = [
-        {
-          'id': 'soil-qa',
-          'sample_code': 'SOIL-QA',
-          'source': 'Informe QA',
-          'review_status': 'pending',
-          'original_path': 'qa/report.pdf',
-          'issues': [
-            {
-              'title': 'Revisión de resultados pendiente',
-              'message': 'Cotejar resultados.',
-              'responsible': 'Agrónomo autorizado',
-            },
-          ],
-        },
-      ];
-      await tester.pumpWidget(
-        screen(const ParcelServicePage(ParcelService.soil)),
-      );
-      await tester.pumpAndSettle();
-      final download = find.text('Guardar para consultar sin internet');
-      await tester.scrollUntilVisible(download, 200);
-      await tester.tap(download);
-      await tester.pumpAndSettle();
-      api.online = false;
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-      await tester.pumpAndSettle();
-      expect(find.textContaining('Datos descargados'), findsOneWidget);
-      expect(find.textContaining('Revisión pendiente'), findsOneWidget);
-      api.analyses = [
-        {
-          ...api.analyses.single,
-          'review_status': 'validated',
-          'validated_parameters': [
-            {
-              'label': 'Fósforo',
-              'value': 5,
-              'unit': 'ppm',
-              'table': 'Informe QA, p. 1',
-            },
-          ],
-        },
-      ];
-      api.online = true;
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-      await tester.pumpAndSettle();
-      expect(find.textContaining('Datos descargados'), findsNothing);
-      expect(find.textContaining('Datos validados'), findsOneWidget);
-      await tester.tap(find.text('SOIL-QA · Informe QA'));
-      await tester.pumpAndSettle();
-      expect(find.text('Fósforo · 5 ppm'), findsOneWidget);
-      expect(find.text('Abrir original'), findsOneWidget);
-    },
-  );
-
   testWidgets('Shows an evaluated empty day even while formulas are pending', (
     tester,
   ) async {
@@ -230,26 +165,29 @@ void main() {
   testWidgets(
     'Fertilization shows the saved calculation, soil source and units from the API',
     (tester) async {
-      api.soilCalculation = {
-        'status': 'calculated',
-        'message': 'Resultado del método publicado',
-        'source_message': 'Plan basado en el análisis de tu parcela',
-        'source': {'sample_code': 'PILOT-QA', 'sampled_on': '2026-10-01'},
-        'result': {
-          'calcio_fuente_g_planta': {'value': 0, 'unit': 'g/planta'},
+      api.agenda = {
+        'calculation': {
+          'status': 'calculated',
+          'farmer_message': 'Tu recomendación está disponible.',
+          'source': {
+            'locality': 'Lamas, San Martín',
+            'sampled_on': '2026-10-01',
+          },
+          'result': {
+            'calcio_fuente_g_planta': {'value': 0, 'unit': 'g/planta'},
+          },
+          'saved_plan': {'id': 'regional-qa'},
         },
-        'saved_plan': {'id': 'saved-pilot'},
       };
-      await tester.pumpWidget(
-        screen(const ParcelServicePage(ParcelService.calculation)),
-      );
+      await tester.pumpWidget(screen(const Scaffold(body: WorkTab())));
       await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.text('0 g/planta'), 150);
       expect(
-        find.text('Plan basado en el análisis de tu parcela'),
+        find.text('Referencia de suelo de Lamas, San Martín'),
         findsOneWidget,
       );
-      expect(find.text('PILOT-QA'), findsOneWidget);
       expect(find.text('calcio fuente g planta'), findsOneWidget);
+      expect(find.text('Adjuntar informe'), findsNothing);
       expect(find.text('0 g/planta'), findsOneWidget);
     },
   );

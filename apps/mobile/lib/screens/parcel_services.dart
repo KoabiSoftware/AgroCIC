@@ -2,14 +2,10 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:qr_flutter/qr_flutter.dart';
 import 'package:share_plus/share_plus.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
-import 'package:uuid/uuid.dart';
 
 import '../core/api.dart';
 import '../core/app_state.dart';
@@ -18,12 +14,9 @@ import '../core/theme.dart';
 import '../widgets/realtime_body.dart';
 import '../widgets/ui.dart';
 import 'reports.dart' show ReportFormPage;
-import 'work.dart' show ActivityFormPage, openDocumentUrl, validAmount;
+import 'work.dart' show ActivityFormPage, validAmount;
 
 enum ParcelService {
-  soil('Análisis de suelo', 'soil-analyses'),
-  calculation('Plan de abonamiento', 'calculations'),
-  support('Soporte de la parcela', 'case/messages'),
   progress('Producción y gastos', 'production'),
   library('Biblioteca y aprendizaje', '');
 
@@ -111,29 +104,6 @@ class _GuideGalleryState extends State<GuideGallery> {
   }
 }
 
-bool _needsFertilizationMode(Json result) => asList(
-  result['diagnostics'],
-).any((issue) => issue['code'] == 'modality_missing');
-
-String soilCalculationHint(Json result) {
-  if (result['status'] == 'calculated') {
-    return stringOf(
-      result['source_message'],
-      'Consulta el resultado disponible.',
-    );
-  }
-  if (result['status'] == 'ready_to_calculate') {
-    return 'Ya puedes generar el plan con los datos revisados.';
-  }
-  if (_needsFertilizationMode(result)) {
-    return 'Abre Aplicar y elige fertilización orgánica o química.';
-  }
-  if (result['requires_recalculation'] == true) {
-    return 'El equipo técnico debe revisar las aplicaciones que registraste.';
-  }
-  return 'Tu plan estará listo cuando el equipo técnico termine la revisión o configuración.';
-}
-
 class ParcelServicePage extends StatefulWidget {
   const ParcelServicePage(this.service, {super.key, this.category});
   final ParcelService service;
@@ -143,8 +113,7 @@ class ParcelServicePage extends StatefulWidget {
   State<ParcelServicePage> createState() => _ParcelServicePageState();
 }
 
-class _ParcelServicePageState extends State<ParcelServicePage>
-    with WidgetsBindingObserver {
+class _ParcelServicePageState extends State<ParcelServicePage> {
   late final AppState app;
   late final String? actor;
   late final int sessionEpoch;
@@ -158,18 +127,13 @@ class _ParcelServicePageState extends State<ParcelServicePage>
   late String? libraryCategory = widget.category;
   final guideEngagement = <String, Json>{};
   final pendingGuides = <String>{};
-  String? sampleRequest;
   String? failure;
-  RealtimeChannel? soilChannel;
 
   ParcelService get service => widget.service;
   String get base => '/crops/$crop';
   String get cacheKey =>
       'agrocic.download.$actor.${service.name}.${service == ParcelService.library ? 'all' : crop}';
-  bool get downloadable =>
-      service == ParcelService.library ||
-      service == ParcelService.calculation ||
-      service == ParcelService.soil;
+  bool get downloadable => service == ParcelService.library;
   bool get activeSession =>
       app.userId == actor && app.api.sessionEpoch == sessionEpoch;
 
@@ -183,28 +147,6 @@ class _ParcelServicePageState extends State<ParcelServicePage>
     endpoint =
         service == ParcelService.library ? '/library' : '$base/${service.path}';
     data = load();
-    if (actor != null &&
-        (service == ParcelService.calculation ||
-            service == ParcelService.soil)) {
-      WidgetsBinding.instance.addObserver(this);
-      if (app.client.auth.currentSession == null) return;
-      soilChannel = app.client
-          .channel('parcel-soil-${identityHashCode(this)}')
-          .onPostgresChanges(
-            event: PostgresChangeEvent.all,
-            schema: 'public',
-            table: 'soil_workspace_revision',
-            filter: PostgresChangeFilter(
-              type: PostgresChangeFilterType.eq,
-              column: 'user_id',
-              value: actor,
-            ),
-            callback: (_) => reload(),
-          )
-          .subscribe((status, _) {
-            if (status == RealtimeSubscribeStatus.subscribed) reload();
-          });
-    }
   }
 
   void reload() {
@@ -216,16 +158,7 @@ class _ParcelServicePageState extends State<ParcelServicePage>
   }
 
   @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) reload();
-  }
-
-  @override
   void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    if (soilChannel case final channel?) {
-      unawaited(app.client.removeChannel(channel));
-    }
     search.dispose();
     super.dispose();
   }
@@ -242,21 +175,6 @@ class _ParcelServicePageState extends State<ParcelServicePage>
     try {
       final response = await read(endpoint);
       final result = <String, dynamic>{'response': response};
-      if (service == ParcelService.calculation) {
-        result['plans'] = await read('$base/plans');
-        result['plan_versions'] = await read('$base/plan-versions');
-        result['analyses'] = await read('$base/soil-analyses');
-        result['catalog'] = await read('/commercial/catalog');
-      }
-      if (service == ParcelService.soil) {
-        result['proposals'] = await read('$base/case/proposals');
-        result['lab_drafts'] = await read('$base/laboratory-followups');
-        result['samples'] = await read('$base/lab-samples');
-      }
-      if (service == ParcelService.support) {
-        result['proposals'] = await read('$base/case/proposals');
-        result['corrections'] = await read('$base/activity-corrections');
-      }
       if (service == ParcelService.progress) {
         result['totals'] = await read('$base/record-totals');
         result['expenses'] = await read('$base/expenses');
@@ -364,31 +282,6 @@ class _ParcelServicePageState extends State<ParcelServicePage>
     );
   }
 
-  Future<void> upload() async {
-    final metadata = await fields(
-      'Datos del análisis',
-      {'source': 'Fuente del análisis', 'sampled_on': 'Fecha (AAAA-MM-DD)'},
-      optional: {'source', 'sampled_on'},
-    );
-    if (metadata == null || !mounted || !activeSession) return;
-    final file =
-        (await FilePicker.platform.pickFiles(
-          type: FileType.custom,
-          allowedExtensions: ['pdf', 'jpeg', 'jpg', 'png', 'webp'],
-          withData: true,
-        ))?.files.single;
-    if (file == null || !activeSession) return;
-    if (file.bytes == null || file.size > 10 * 1024 * 1024) {
-      throw StateError('Selecciona un archivo de hasta 10 MB.');
-    }
-    await app.api.upload(
-      file.bytes!,
-      file.name,
-      path: endpoint,
-      metadata: metadata,
-    );
-  }
-
   Future<void> download(Json snapshot) async {
     final copy =
         Map<String, dynamic>.from(snapshot)
@@ -462,570 +355,6 @@ class _ParcelServicePageState extends State<ParcelServicePage>
     if (mounted && activeSession) {
       showMessage(context, 'Guardado en el teléfono.');
     }
-  }
-
-  List<Widget> calculation(Json snapshot) {
-    final result = asJson(snapshot['response']);
-    final analyses = asList(snapshot['analyses']);
-    final runs = asList(result['runs']);
-    return [
-      ActionRow(
-        icon: Icons.pending_actions_outlined,
-        title: switch (result['status']) {
-          'calculated' => 'Plan disponible',
-          'ready_to_calculate' => 'Tu plan está listo para generar',
-          _ when _needsFertilizationMode(result) =>
-            'Elige cómo vas a fertilizar',
-          _ => 'Tu plan está pendiente',
-        },
-        subtitle: soilCalculationHint(result),
-        orange: result['status'] != 'calculated',
-      ),
-      if (result['source'] case final Map source)
-        ListTile(
-          title: Text(stringOf(source['sample_code'], 'Análisis utilizado')),
-          subtitle: Text(
-            [
-              if (source['sampled_on'] != null)
-                'Muestreo ${dateLabel(source['sampled_on'])}',
-              if (source['distance_km'] case final num km)
-                '${km.toStringAsFixed(2)} km',
-              if (source['difference_m'] case final num difference)
-                '${difference.toStringAsFixed(0)} m de diferencia de altitud',
-            ].join(' · '),
-          ),
-        ),
-      if (result['own_reviewed_analysis'] != null)
-        TextButton.icon(
-          onPressed:
-              () => pushPage(
-                context,
-                const ParcelServicePage(ParcelService.soil),
-              ),
-          icon: const Icon(Icons.description_outlined),
-          label: const Text('Consultar análisis de la parcela'),
-        ),
-      if (result['needs_plan_review'] == true)
-        const Text(
-          'Cambió el método o el análisis utilizado. Guarda una solicitud para crear una revisión. El resultado anterior sigue en el historial.',
-        ),
-      ...soilCalculationResults(result['result']),
-      const SectionTitle('Información disponible'),
-      if (asList(snapshot['catalog']).isNotEmpty)
-        ExpansionTile(
-          title: const Text('Información comercial'),
-          children: [
-            for (final item in asList(snapshot['catalog']))
-              ListTile(
-                title: Text(
-                  stringOf(
-                    item['sponsored'] == true
-                        ? item['name']
-                        : item['composition'],
-                  ),
-                ),
-                subtitle:
-                    item['sponsored'] == true
-                        ? Text('Patrocinado · ${item['composition']}')
-                        : null,
-                onTap:
-                    item['sponsored'] == true && item['contact_url'] is String
-                        ? () => openDocumentUrl(item['contact_url'] as String)
-                        : null,
-              ),
-          ],
-        ),
-      if (app.crop case final crop?)
-        Surface(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Parcela · ${stringOf(crop['name'])}'),
-              Text('Etapa · ${stageLabels[crop['stage']] ?? 'Por confirmar'}'),
-              Text('Variedad · ${stringOf(crop['variety'], 'Sin registrar')}'),
-              Text('Análisis disponibles · ${analyses.length}'),
-            ],
-          ),
-        ),
-      smallGap,
-      if (snapshot['downloaded_at'] == null && !_needsFertilizationMode(result))
-        OutlinedButton(
-          onPressed:
-              busy
-                  ? null
-                  : () => perform(() async {
-                    final selection = await showDialog<(String?, String?)>(
-                      context: context,
-                      builder: (dialog) {
-                        String? analysisId;
-                        String? parentId;
-                        return StatefulBuilder(
-                          builder:
-                              (context, update) => AlertDialog(
-                                title: const Text(
-                                  'Guardar solicitud de cálculo',
-                                ),
-                                content: SingleChildScrollView(
-                                  child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      DropdownButtonFormField<String>(
-                                        isExpanded: true,
-                                        decoration: const InputDecoration(
-                                          labelText: 'Análisis de la parcela',
-                                        ),
-                                        items: [
-                                          for (final item in analyses.where(
-                                            (item) =>
-                                                item['review_status'] ==
-                                                'validated',
-                                          ))
-                                            DropdownMenuItem(
-                                              value: item['id'] as String,
-                                              child: Text(
-                                                stringOf(
-                                                  item['source'],
-                                                  dateLabel(item['created_at']),
-                                                ),
-                                                overflow: TextOverflow.ellipsis,
-                                              ),
-                                            ),
-                                        ],
-                                        onChanged:
-                                            (id) =>
-                                                update(() => analysisId = id),
-                                      ),
-                                      DropdownButtonFormField<String>(
-                                        isExpanded: true,
-                                        decoration: const InputDecoration(
-                                          labelText: 'Solicitud anterior',
-                                        ),
-                                        items: [
-                                          for (final item in runs)
-                                            DropdownMenuItem(
-                                              value: item['id'] as String,
-                                              child: Text(
-                                                dateLabel(item['created_at']),
-                                              ),
-                                            ),
-                                        ],
-                                        onChanged:
-                                            (id) => update(() => parentId = id),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                actions: [
-                                  TextButton(
-                                    onPressed: () => Navigator.pop(dialog),
-                                    child: const Text('Cancelar'),
-                                  ),
-                                  TextButton(
-                                    onPressed:
-                                        () => Navigator.pop(dialog, (
-                                          analysisId,
-                                          parentId,
-                                        )),
-                                    child: const Text('Guardar'),
-                                  ),
-                                ],
-                              ),
-                        );
-                      },
-                    );
-                    if (selection == null || !activeSession) return;
-                    await app.api.post(endpoint, {
-                      if (selection.$1 != null) 'analysis_id': selection.$1,
-                      if (selection.$2 != null) 'parent_id': selection.$2,
-                    });
-                  }),
-          child: Text(
-            result['status'] == 'ready_to_calculate'
-                ? 'Generar plan de fertilización'
-                : 'Nueva solicitud de cálculo',
-          ),
-        ),
-      for (final run in runs)
-        ExpansionTile(
-          title: Text(
-            run['status'] == 'calculated'
-                ? 'Cálculo guardado'
-                : 'Solicitud pendiente',
-          ),
-          subtitle: Text(dateLabel(run['created_at'])),
-          children: [
-            if (asJson(asJson(run['input_snapshot'])['method'])['version']
-                case final String version)
-              Text('Método · $version'),
-            if (asJson(asJson(run['input_snapshot'])['source'])['sample_code']
-                case final String sample)
-              Text('Análisis · $sample'),
-            ...soilCalculationResults(run['result']),
-          ],
-        ),
-      const SectionTitle('Planes históricos'),
-      if (asList(snapshot['plans']).isEmpty)
-        const Text('Todavía no hay planes guardados.'),
-      for (final plan in asList(snapshot['plans']))
-        ExpansionTile(
-          title: Text(
-            stringOf(asJson(plan['details'])['goal'], 'Plan histórico'),
-          ),
-          subtitle: Text(dateLabel(plan['created_at'])),
-          children: [
-            Text(stringOf(plan['notes'])),
-            Text(stringOf(plan['review_notes'])),
-            for (final version in asList(
-              snapshot['plan_versions'],
-            ).where((item) => item['plan_id'] == plan['id']))
-              ExpansionTile(
-                title: Text('Versión · ${dateLabel(version['recorded_at'])}'),
-                children: [
-                  Text(stringOf(asJson(version['snapshot'])['notes'])),
-                  Text(stringOf(asJson(version['snapshot'])['review_notes'])),
-                ],
-              ),
-            if (plan['details'] != null)
-              SelectableText(
-                const JsonEncoder.withIndent('  ').convert(plan['details']),
-              ),
-          ],
-        ),
-    ];
-  }
-
-  List<Widget> soil(Json snapshot) {
-    final analyses = asList(snapshot['response']);
-    final proposals = asList(snapshot['proposals']);
-    final premium = app.profile['modality'] == 'premium';
-    return [
-      Surface(
-        color: context.agroColors.softGreen,
-        child: const Text(
-          'Consulta el original, la revisión y los datos disponibles de cada muestra.',
-        ),
-      ),
-      smallGap,
-      if (!premium)
-        const Text(
-          'Los análisis propios requieren Premium. La referencia territorial estará disponible cuando se aprueben los criterios.',
-        ),
-      if (premium)
-        OutlinedButton(
-          onPressed: busy ? null : () => perform(upload),
-          child: const Text('Subir análisis en PDF o imagen'),
-        ),
-      if (premium)
-        OutlinedButton(
-          onPressed:
-              busy
-                  ? null
-                  : () => perform(() async {
-                    sampleRequest ??= const Uuid().v4();
-                    await app.api.post('$base/lab-samples', {
-                      'id': sampleRequest,
-                    });
-                    sampleRequest = null;
-                  }),
-          child: const Text('Generar QR de muestra'),
-        ),
-      for (final sample in asList(snapshot['samples']))
-        ExpansionTile(
-          leading: const Icon(Icons.qr_code),
-          title: Text(
-            'Muestra · ${sample['analysis_id'] == null ? 'Esperando resultado' : 'Resultado recibido'}',
-          ),
-          subtitle: SelectableText(stringOf(sample['id'])),
-          children: [
-            QrImageView(
-              data: 'agrocic:sample:${sample['id']}',
-              size: 180,
-              backgroundColor: Colors.white,
-            ),
-            if (sample['analysis_id'] != null)
-              const Text(
-                'Consulta el resultado en los análisis de esta parcela.',
-              ),
-          ],
-        ),
-      OutlinedButton(
-        onPressed:
-            busy
-                ? null
-                : () => perform(() async {
-                  await app.api.post('$base/laboratory-followups', {});
-                }),
-        child: const Text('Guardar borrador de laboratorio'),
-      ),
-      for (final row in asList(snapshot['lab_drafts']))
-        ListTile(
-          title: const Text('Seguimiento de laboratorio · Borrador'),
-          subtitle: Text(dateLabel(row['created_at'])),
-        ),
-      if (analyses.isEmpty)
-        const Text('Todavía no hay análisis de esta parcela.'),
-      for (final row in analyses)
-        ExpansionTile(
-          leading: Icon(
-            Icons.description_outlined,
-            color: context.agroColors.accent,
-          ),
-          title: Text(
-            [
-              if (row['sample_code'] != null) row['sample_code'],
-              stringOf(row['source'], 'Fuente sin registrar'),
-            ].join(' · '),
-          ),
-          subtitle: Text(
-            '${row['sampled_on'] ?? 'Fecha sin registrar'} · ${switch (row['review_status']) {
-              'validated' => 'Datos validados',
-              'draft' => 'Borrador',
-              _ => 'Revisión pendiente',
-            }}',
-          ),
-          children: [
-            ...soilIssueRows(row['issues']),
-            if (row['review_status'] == 'validated') ...[
-              const SectionTitle('Datos validados'),
-              for (final field in asList(row['validated_parameters']))
-                ListTile(
-                  title: Text(
-                    "${field['label']} · ${field['value'] ?? 'No informado'} ${field['unit']}",
-                  ),
-                  subtitle: Text(stringOf(field['table'])),
-                ),
-              OutlinedButton(
-                onPressed:
-                    busy
-                        ? null
-                        : () => perform(() async {
-                          final granting = row['reference_consent_at'] == null;
-                          if (granting &&
-                              !await confirmAction(
-                                context,
-                                title: 'Autorizar uso como referencia',
-                                message:
-                                    'Se podrán usar los datos validados como referencia. El archivo original seguirá siendo privado.',
-                                confirm: 'Autorizar',
-                              )) {
-                            return;
-                          }
-                          await app.api.post(
-                            '$base/soil-analyses/${row['id']}/consent',
-                            {'consent': granting},
-                          );
-                        }),
-                child: Text(
-                  row['reference_consent_at'] == null
-                      ? 'Autorizar datos como referencia'
-                      : 'Retirar autorización',
-                ),
-              ),
-            ],
-            if (row['original_path'] != null)
-              ListTile(
-                dense: true,
-                leading: Icon(
-                  Icons.check_circle_outline,
-                  color: context.agroColors.accent,
-                ),
-                title: Text('Archivo original guardado'),
-              ),
-            Text(switch (row['extraction_status']) {
-              'extracted' => 'Texto recuperado. Requiere revisión.',
-              'unreadable' =>
-                'No se obtuvo texto legible. Puedes revisar el original.',
-              'unavailable' => 'Extractor no disponible.',
-              _ => 'Extracción pendiente.',
-            }),
-            for (final parameter in asList(row['extracted_parameters']))
-              Text(
-                '${parameter['label']} · ${parameter['value']} ${parameter['unit'] ?? ''}',
-              ),
-            if (row['extracted_text'] != null)
-              SelectableText(stringOf(row['extracted_text'])),
-            if (row['original_path'] != null &&
-                snapshot['downloaded_at'] == null)
-              OutlinedButton(
-                onPressed:
-                    busy
-                        ? null
-                        : () => perform(() async {
-                          final url =
-                              asJson(
-                                    await app.api.get(
-                                      '$endpoint/${row['id']}/url',
-                                    ),
-                                  )['signed_url']
-                                  as String;
-                          if (activeSession) await openDocumentUrl(url);
-                        }, refresh: false),
-                child: const Text('Abrir original'),
-              ),
-            OutlinedButton(
-              onPressed:
-                  busy
-                      ? null
-                      : () => perform(() async {
-                        final correction = await fields(
-                          'Propuesta de revisión',
-                          {
-                            'parameter': 'Parámetro',
-                            'value': 'Valor original o corregido',
-                            'unit': 'Unidad original',
-                            'justification': 'Justificación',
-                          },
-                          optional: {'unit'},
-                        );
-                        if (correction == null || !activeSession) return;
-                        final justification = correction.remove(
-                          'justification',
-                        );
-                        await app.api.post('$base/case/proposals', {
-                          'analysis_id': row['id'],
-                          'kind': 'correction',
-                          'justification': justification,
-                          'proposed_values': correction,
-                        });
-                      }),
-              child: const Text('Proponer corrección'),
-            ),
-            for (final proposal in proposals.where(
-              (item) => item['analysis_id'] == row['id'],
-            ))
-              ListTile(
-                title: Text(stringOf(proposal['justification'])),
-                subtitle: const Text('Corrección pendiente'),
-              ),
-          ],
-        ),
-    ];
-  }
-
-  List<Widget> soilCalculationResults(dynamic value) => [
-    for (final output in asJson(value).entries)
-      ListTile(
-        title: Text(output.key.replaceAll('_', ' ')),
-        subtitle: Text(
-          '${asJson(output.value)['value']} ${asJson(output.value)['unit']}',
-        ),
-      ),
-  ];
-
-  List<Widget> soilIssueRows(dynamic value) => [
-    for (final issue in asList(value))
-      ListTile(
-        title: Text(stringOf(issue['title'])),
-        subtitle: Text(
-          '${issue['message']}\nResponsable · ${issue['responsible']}',
-        ),
-      ),
-  ];
-
-  List<Widget> support(Json snapshot) {
-    final messages = asList(snapshot['response']);
-    final unread =
-        messages
-            .where(
-              (row) =>
-                  row['author_id'] != actor &&
-                  !asList(
-                    row['receipts'],
-                  ).any((receipt) => receipt['reader_id'] == actor),
-            )
-            .map((row) => row['id'])
-            .toList();
-    return [
-      if (messages.isEmpty) const Text('Todavía no hay mensajes.'),
-      for (final row in messages)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 8),
-          child: Align(
-            alignment:
-                row['author_id'] == actor
-                    ? Alignment.centerRight
-                    : Alignment.centerLeft,
-            child: FractionallySizedBox(
-              widthFactor: .9,
-              child: Surface(
-                color:
-                    row['author_id'] == actor
-                        ? context.agroColors.softGreen
-                        : context.agroColors.surface,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(stringOf(row['body'])),
-                    smallGap,
-                    Text(
-                      '${row['author_id'] == actor ? 'Tú' : switch (row['author_role']) {
-                            'farmer' => 'Agricultor',
-                            'agronomist' => 'Agrónomo',
-                            'admin' => 'Administrador',
-                            _ => 'Participante del caso',
-                          }} · ${dateLabel(row['created_at'])} · ${asList(row['receipts']).any((item) => item['reader_id'] != row['author_id']) ? 'Leído' : 'Enviado'}',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: context.agroColors.muted,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      if (unread.isNotEmpty)
-        OutlinedButton(
-          onPressed:
-              busy
-                  ? null
-                  : () => perform(() async {
-                    await app.api.post('$base/case/read', {'ids': unread});
-                  }),
-          child: const Text('Marcar como leídos'),
-        ),
-      if (app.profile['modality'] == 'premium')
-        OutlinedButton(
-          onPressed:
-              busy
-                  ? null
-                  : () => perform(() async {
-                    final message = await fields('Nuevo mensaje', {
-                      'body': 'Mensaje',
-                    });
-                    if (message == null || !activeSession) return;
-                    await app.api.post(endpoint, message);
-                  }),
-          child: const Text('Escribir mensaje'),
-        ),
-      if (app.profile['modality'] != 'premium')
-        const Text(
-          'Enviar mensajes de soporte requiere Premium. Tu historial se conserva.',
-        ),
-      const SectionTitle('Seguimiento del caso'),
-      for (final item in asList(snapshot['corrections']))
-        ExpansionTile(
-          title: const Text('Corrección propuesta · Pendiente'),
-          subtitle: Text(stringOf(item['justification'])),
-          children: [
-            Text(stringOf(item['technical_basis'])),
-            SelectableText(
-              const JsonEncoder.withIndent('  ').convert({
-                'anterior': item['before_values'],
-                'propuesta': item['proposed_values'],
-              }),
-            ),
-          ],
-        ),
-      for (final proposal in asList(snapshot['proposals']))
-        ListTile(
-          title: Text(stringOf(proposal['justification'])),
-          subtitle: Text(
-            'Revisión pendiente · ${dateLabel(proposal['created_at'])}',
-          ),
-        ),
-    ];
   }
 
   List<Widget> progress(Json snapshot) {
@@ -1562,9 +891,6 @@ class _ParcelServicePageState extends State<ParcelServicePage>
             if (failure != null) ErrorPanel(failure!),
             if (busy) const LinearProgressIndicator(),
             ...switch (service) {
-              ParcelService.soil => soil(snapshot),
-              ParcelService.calculation => calculation(snapshot),
-              ParcelService.support => support(snapshot),
               ParcelService.progress => progress(snapshot),
               ParcelService.library => library(snapshot),
             },

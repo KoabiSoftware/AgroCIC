@@ -6,7 +6,7 @@ import sharp from 'sharp';
 import { z } from 'zod';
 import { AuthRequest, Context, Roles, SupabaseFactory } from './security';
 import { DomainService, unwrap } from './domain';
-import { AgreementDraft, CalculationRequest, CaseMessage, CaseProposal, ExpenseRecord, FormulaDraft, LabDraft, LibraryEntry, ModalityConfiguration, ProductDraft, ProductionRecord, QuestionnaireDraft, ReadMessages, SoilMetadata, SoilReferenceImport, SupplierDraft } from './coffee-dto';
+import { AgreementDraft, CalculationRequest, CaseMessage, CaseProposal, ExpenseRecord, FormulaDraft, LabDraft, LibraryEntry, ModalityConfiguration, ProductDraft, ProductionRecord, QuestionnaireDraft, ReadMessages, SoilReferenceImport, SupplierDraft } from './coffee-dto';
 import { extractSoilText } from './soil-extraction';
 import { SoilParcelService } from './soil-parcel';
 import { sampleReview } from './soil-review';
@@ -129,18 +129,8 @@ export class CoffeeController {
     return analyses.map((analysis:Record<string,any>)=>({...analysis,issues:sampleReview(analysis).issues}));
   }
 
-  @Post('crops/:id/soil-analyses')
-  @UseInterceptors(FileInterceptor('file',{limits:{fileSize:10*1024*1024,files:1,fields:2,fieldSize:1000}}))
-  async uploadAnalysis(@Context() ctx: AuthRequest, @Param('id',uuid) id: string,
-    @UploadedFile() file: Express.Multer.File, @Body() body: SoilMetadata) {
-    await this.domain.ownCrop(ctx,id);
-    return this.storeAnalysis(ctx,file,ctx.user.id,path => ctx.db.rpc('link_soil_analysis',{
-      p_crop_id:id,p_path:path,p_source:body.source?.trim() || null,p_sampled_on:body.sampled_on ?? null,
-    }),true);
-  }
-
   private async storeAnalysis(ctx:AuthRequest,file:Express.Multer.File,prefix:string,
-    link:(path:string)=>PromiseLike<{data:any;error:any}>, premium=false) {
+    link:(path:string)=>PromiseLike<{data:any;error:any}>) {
     if (!file?.size) throw new BadRequestException('Adjunta un análisis en PDF o imagen.');
     const formats: Record<string,string> = {jpeg:'image/jpeg',png:'image/png',webp:'image/webp'};
     let mime = 'application/pdf';
@@ -151,7 +141,6 @@ export class CoffeeController {
       mime = formats[extension];
       if (!mime || (metadata?.pages ?? 1) > 1) throw new BadRequestException('Usa PDF, JPEG, PNG o WebP.');
     }
-    if (premium) await requirePremium(ctx);
     const path = `${prefix}/${randomUUID()}.${extension}`;
     const bucket = ctx.db.storage.from(soilBucket);
     const uploaded = await bucket.upload(path,file.buffer,{contentType:mime,upsert:false});

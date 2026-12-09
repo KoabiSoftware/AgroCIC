@@ -221,16 +221,6 @@ class ProfileTab extends StatelessWidget {
                                 () => pushPage(
                                   context,
                                   const ParcelServicePage(
-                                    ParcelService.support,
-                                  ),
-                                ),
-                            child: const Text('Soporte de la parcela'),
-                          ),
-                          OutlinedButton(
-                            onPressed:
-                                () => pushPage(
-                                  context,
-                                  const ParcelServicePage(
                                     ParcelService.library,
                                   ),
                                 ),

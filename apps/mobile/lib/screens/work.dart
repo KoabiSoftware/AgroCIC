@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
@@ -16,7 +15,6 @@ import '../core/task_reminders.dart';
 import '../widgets/ui.dart';
 import '../widgets/realtime_body.dart';
 import 'reports.dart';
-import 'parcel_services.dart';
 
 String _limaDay(dynamic value) =>
     DateTime.tryParse(stringOf(value))
@@ -25,6 +23,66 @@ String _limaDay(dynamic value) =>
         .toIso8601String()
         .substring(0, 10) ??
     '';
+
+class RegionalRecommendation extends StatelessWidget {
+  const RegionalRecommendation({super.key, required this.calculation});
+  final Json calculation;
+
+  List<Widget> amounts(dynamic result) => [
+    for (final output in asJson(result).entries)
+      ListTile(
+        contentPadding: EdgeInsets.zero,
+        title: Text(output.key.replaceAll('_', ' ')),
+        subtitle: Text(
+          '${asJson(output.value)['value']} ${asJson(output.value)['unit']}',
+        ),
+      ),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final source = asJson(calculation['source']);
+    final saved = asJson(calculation['saved_plan']);
+    final previous = asList(
+      calculation['runs'],
+    ).where((run) => run['status'] == 'calculated' && run['id'] != saved['id']);
+    return Surface(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const SectionTitle('Recomendación para tu parcela'),
+          Text(
+            stringOf(
+              calculation['farmer_message'],
+              'Consulta la configuración de tu plan.',
+            ),
+          ),
+          if (saved.isNotEmpty && source.isNotEmpty) ...[
+            smallGap,
+            Text('Referencia de suelo de ${source['locality']}'),
+            if (source['sampled_on'] != null)
+              Text('Muestreo del ${dateLabel(source['sampled_on'])}'),
+            if (source['type'] == 'weak_reference')
+              Text(stringOf(source['message'])),
+            ...amounts(calculation['result']),
+          ],
+          if (previous.isNotEmpty)
+            ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              title: const Text('Recomendaciones anteriores'),
+              children: [
+                for (final run in previous)
+                  ExpansionTile(
+                    title: Text(dateLabel(run['created_at'])),
+                    children: amounts(run['result']),
+                  ),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
+}
 
 class FieldAssistantPage extends StatefulWidget {
   const FieldAssistantPage({super.key});
@@ -312,18 +370,8 @@ class WorkTab extends StatelessWidget {
                   onPressed: editPlan,
                 ),
                 gap,
-                ActionRow(
-                  icon: Icons.eco_outlined,
-                  title: 'Plan de abonamiento',
-                  subtitle: soilCalculationHint(calculation),
-                  onTap: () async {
-                    await pushPage(
-                      context,
-                      const ParcelServicePage(ParcelService.calculation),
-                    );
-                    if (context.mounted) reload();
-                  },
-                ),
+                if (calculation.isNotEmpty)
+                  RegionalRecommendation(calculation: calculation),
                 smallGap,
                 PrimaryButton(
                   'Registrar aplicación',
@@ -939,8 +987,6 @@ class _PlanFormPageState extends State<PlanFormPage> {
   String? experience;
   late Future<dynamic> applications;
   late final Json crop;
-  String? soilPath;
-  String? filename;
   String? error;
   bool busy = false;
   @override
@@ -961,7 +1007,6 @@ class _PlanFormPageState extends State<PlanFormPage> {
     final base = widget.plan ?? widget.template;
     if (base != null) {
       notes.text = stringOf(base['notes']);
-      soilPath = base['soil_analysis_path'] as String?;
       final details = asJson(base['details']);
       final previousDate = DateTime.tryParse(
         stringOf(details['last_application']),
@@ -1005,40 +1050,6 @@ class _PlanFormPageState extends State<PlanFormPage> {
       field.dispose();
     }
     super.dispose();
-  }
-
-  Future<void> pickAnalysis() async {
-    final state = context.read<AppState>();
-    try {
-      final result = await FilePicker.platform.pickFiles(
-        type: FileType.custom,
-        allowedExtensions: ['pdf', 'jpg', 'jpeg', 'png', 'webp'],
-        withData: true,
-      );
-      if (result == null || result.files.isEmpty) return;
-      final file = result.files.first;
-      if (file.size > 10 * 1024 * 1024) {
-        throw Exception('El archivo no puede superar 10 MB.');
-      }
-      if (file.bytes == null) throw Exception('No se pudo leer este archivo.');
-      if (mounted) setState(() => busy = true);
-      final upload = await state.api.upload(
-        file.bytes!,
-        file.name,
-        cropId: crop['id'] as String,
-      );
-      if (mounted) {
-        setState(() {
-          soilPath = upload['path'] as String;
-          filename = file.name;
-          error = null;
-        });
-      }
-    } catch (failure) {
-      if (mounted) setState(() => error = errorMessage(failure));
-    } finally {
-      if (mounted) setState(() => busy = false);
-    }
   }
 
   Future<void> save() async {
@@ -1085,7 +1096,6 @@ class _PlanFormPageState extends State<PlanFormPage> {
     final cropId = crop['id'] as String;
     final body = <String, dynamic>{
       'notes': notes.text.trim(),
-      if (soilPath != null) 'soil_analysis_path': soilPath,
       'details': {
         ...asJson((widget.plan ?? widget.template)?['details']),
         'last_application':
@@ -1120,21 +1130,16 @@ class _PlanFormPageState extends State<PlanFormPage> {
           },
         }),
       );
-      final plan = asJson(result['plan']);
       await state.refresh();
       if (mounted) {
-        Navigator.of(context).pushReplacement(
-          MaterialPageRoute<void>(
-            builder:
-                (_) =>
-                    result['calculation_status'] == 'calculated'
-                        ? const ParcelServicePage(ParcelService.calculation)
-                        : PlanDetailPage(
-                          id: plan['id'] as String,
-                          cropId: cropId,
-                        ),
-          ),
+        final calculated = result['calculation_status'] == 'calculated';
+        showMessage(
+          context,
+          calculated
+              ? 'Tu recomendación está disponible en Aplicar.'
+              : 'Configuración guardada.',
         );
+        Navigator.pop(context);
       }
     } catch (failure) {
       if (mounted) setState(() => error = errorMessage(failure));
@@ -1395,22 +1400,10 @@ class _PlanFormPageState extends State<PlanFormPage> {
             '${stageLabels[stage]} · ${area.text.isEmpty ? 'Extensión por completar' : '${area.text} ha'}',
           ),
           formField('¿Qué deseas revisar?', objective, maxLines: 3),
-          const SectionTitle('Adjunto para la revisión del borrador'),
-          ActionRow(
-            icon: Icons.upload_file_outlined,
-            title: soilPath == null ? 'Adjuntar informe' : 'Archivo adjunto',
-            subtitle:
-                filename ??
-                (soilPath == null
-                    ? 'PDF o imagen · máximo 10 MB'
-                    : 'Guardado con acceso restringido'),
-            onTap: busy ? null : pickAnalysis,
-          ),
-          gap,
           formField('Notas adicionales', notes, maxLines: 4),
           const Surface(
             child: Text(
-              'Los resultados que se usan para calcular el plan se validan en Análisis de suelo. Puedes consultar el estado en Plan de abonamiento.',
+              'AgroCIC busca referencias de suelo aprobadas cerca de tu parcela cuando guardas el plan.',
             ),
           ),
         ],

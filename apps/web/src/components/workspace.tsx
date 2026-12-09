@@ -35,7 +35,8 @@ import {
 } from "lucide-react";
 import { Brand } from "./brand";
 import { AppearanceButton } from "./appearance";
-import { FarmerLibrary, ParcelServices } from "./parcel-services";
+import { CalculationAmounts, FarmerLibrary, ParcelServices } from "./parcel-services";
+import { useSoilRevision } from "./soil-live";
 import { useAuth, useApi } from "./auth-provider";
 import { SetupNotice } from "./auth-form";
 import { ExpandableDescription, LearningCover, useLearningRevision } from "./learning-media";
@@ -174,9 +175,10 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
     selected ? `/crops/${selected.id}/summary` : null,
     revision,
   );
+  const soilRevision = useSoilRevision(view === "tasks" && !!selected);
   const fullTasks = useResource<Row>(
       selected && view === "tasks" ? `/crops/${selected.id}/agenda` : null,
-      revision,
+      revision + soilRevision,
     ),
     fullReports = useResource<Row[]>(
       selected && view === "reports" ? `/crops/${selected.id}/reports` : null,
@@ -488,14 +490,10 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
     if (!selected || !modal?.recordId) return;
     const d = new FormData(e.currentTarget);
     const registerPrevious = (e.nativeEvent as SubmitEvent).submitter?.getAttribute("value") === "previous";
-    let message = "Configuración guardada. Consulta el estado en Plan de abonamiento.";
+    let message = "Configuración guardada. Consulta el estado en Aplicar.";
     const saved = await action(async () => {
-      let path = modal?.row?.soil_analysis_path;
-      const file = d.get("analysis") as File;
-      if (file?.size) path = (await upload(file, selected.id)).path;
       const body = {
         notes: String(d.get("notes") || ""),
-        ...(path ? { soil_analysis_path: path } : {}),
         details: {
           ...(modal?.row?.details || {}),
           goal: d.get("goal"),
@@ -762,13 +760,6 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
                           <div><dt>Etapa</dt><dd>{label(selected.stage)}</dd></div>
                           <div><dt>Superficie</dt><dd>{selected.area_ha ? `${selected.area_ha} ha` : "Por completar"}</dd></div>
                         </dl>
-                        <button className="button button-outline field-ficha-plan" onClick={()=>{
-                          setView("tasks");
-                          window.scrollTo(0,0);
-                          if (plans.data && !plans.data.length) open("plan");
-                        }}>
-                          {latestPlan ? <CalendarDays size={18}/> : <Plus size={18}/>} {latestPlan ? "Ver mi plan de fertilización" : "Crear mi plan de fertilización"}
-                        </button>
                       </section>
                       <button className="card field-history-link" onClick={()=>{setView("reports");window.scrollTo(0,0);}}>
                         <span className="list-icon"><History size={21}/></span>
@@ -791,7 +782,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
                               <button
                                 className="list-row"
                                 key={t.id}
-                                onClick={() => open("activity", t)}
+                                onClick={() => useFarmerBar ? goToFarmerView("tasks") : open("activity", t)}
                               >
                                 <span className="list-icon">
                                   <CalendarDays size={19} />
@@ -807,28 +798,20 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
                         ) : summary.data&&(
                           <Empty
                             title="Tu agenda está despejada."
-                            description="Añade una tarea para recordar la próxima visita o labor."
+                            description={useFarmerBar ? "Las próximas labores aparecerán en Aplicar." : "Añade una tarea para recordar la próxima visita o labor."}
                           >
-                            <button
+                            {!useFarmerBar && <button
                               className="button button-outline"
                               onClick={() => open("task")}
                             >
                               Crear una tarea
-                            </button>
+                            </button>}
                           </Empty>
                         )}
                       </section>
                     </div>
                   </div>
-                  {useFarmerBar ? <details className="card field-plan-summary">
-                    <summary>Servicios de la parcela</summary>
-                    <div className="farmer-profile-links">
-                      <button type="button" className="card" onClick={()=>open("parcel-service",undefined,"calculations")}><Leaf size={20}/> Plan de abonamiento</button>
-                      <button type="button" className="card" onClick={()=>open("parcel-service",undefined,"soil")}><Sprout size={20}/> Análisis de suelo</button>
-                      <button type="button" className="card" onClick={()=>open("parcel-service",undefined,"messages")}><FileText size={20}/> Soporte de la parcela</button>
-                      <button type="button" className="card" onClick={()=>open("activity")}><Plus size={20}/> Registrar labor</button>
-                    </div>
-                  </details> : <ParcelServices key={`services:${selected.id}`} cropId={selected.id} professional={embedded != null} onOpenPlan={() => setView("tasks")} />}
+                  {!useFarmerBar && <ParcelServices key={`services:${selected.id}`} cropId={selected.id} professional={embedded != null} onOpenPlan={() => setView("tasks")} />}
                   <button type="button" className="button field-camera" aria-label="Reportar con foto" title="Reportar con foto" onClick={()=>cameraInput.current?.click()}><Camera size={24} aria-hidden="true"/></button>
                   <input hidden ref={cameraInput} type="file" accept="image/*" capture="environment" onChange={event=>{
                     const photo=event.currentTarget.files?.[0];
@@ -1048,10 +1031,9 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
                           </div>
                         </details>}
                       </>}
-                      <details>
-                        <summary>Plan de abonamiento</summary>
-                        <ParcelServices key={`${selected.id}:${revision}`} cropId={selected.id} professional={false} initialTab="calculations" onOpenPlan={()=>open("plan",editablePlan)} />
-                      </details>
+                      {fullTasks.error && <ErrorNotice message="No se pudo consultar la recomendación." onRetry={reload} />}
+                      {fullTasks.data?.calculation && <RegionalRecommendation calculation={fullTasks.data.calculation}
+                        onLocate={()=>open("crop",selected)} />}
                     </section>
                     <section className="card field-apply-agenda">
                       <div className="field-card-title"><CalendarDays size={23} aria-hidden="true"/><h2>Agenda de la parcela</h2></div>
@@ -1358,7 +1340,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection }: WorkspaceProp
                     <div><dt>Última labor</dt><dd>{lastActivity ? date(lastActivity.performed_at) : "Sin labores registradas"}</dd></div>
                     <div><dt>Último registro</dt><dd>{daysSinceRecord === null ? "Sin registros" : daysSinceRecord === 0 ? "Hoy" : daysSinceRecord === 1 ? "Hace 1 día" : `Hace ${daysSinceRecord} días`}</dd></div>
                   </dl>
-                  {useFarmerBar?<div className="form-actions field-profile-actions"><button type="button" className="button button-outline" onClick={()=>open("parcel-service",undefined,"messages")}>Soporte de la parcela</button><button type="button" className="button button-outline" onClick={()=>{goToFarmerView("home");requestAnimationFrame(()=>document.getElementById("biblioteca")?.scrollIntoView());}}>Biblioteca</button></div>:<div className="form-actions field-profile-actions"><a href="/app?section=tasks">Aplicar</a><a href="/app?section=learning">Capacitaciones</a></div>}
+                  {useFarmerBar?<div className="form-actions field-profile-actions"><button type="button" className="button button-outline" onClick={()=>{goToFarmerView("home");requestAnimationFrame(()=>document.getElementById("biblioteca")?.scrollIntoView());}}>Biblioteca</button></div>:<div className="form-actions field-profile-actions"><a href="/app?section=tasks">Aplicar</a><a href="/app?section=learning">Capacitaciones</a></div>}
                 </section>}
                 {useFarmerBar && <section className="card farmer-offline-settings">
                   <div className="field-card-title"><Download size={21} aria-hidden="true"/><h2>Sin conexión</h2></div>
@@ -2141,7 +2123,7 @@ function FertilizationForm({crop,previous,busy,onClose,onSubmit}:{
     <div className="form-stack" hidden={step!==2}>
       <Input name="goal" label="Nombre del plan" value={initial.goal || initial.objective || "Plan de fertilización"}/>
       <Textarea name="notes" label="Observaciones" value={previous?.notes} hint="Agrega detalles que ayuden a entender tu parcela."/>
-      <label className="field">Adjunto para revisar el borrador (opcional)<input type="file" name="analysis" accept="application/pdf,image/jpeg,image/png,image/webp"/><small>Para incorporar resultados al cálculo, usa la pestaña Suelo de los servicios de tu parcela.</small></label>
+      <p>AgroCIC busca referencias de suelo aprobadas cerca de tu parcela cuando guardas el plan.</p>
     </div>
     <div className="modal-actions">
       <button type="button" className="button button-outline" onClick={step===0?onClose:()=>setStep(step-1)}>{step===0 ? "Cancelar" : "Atrás"}</button>
@@ -2154,6 +2136,27 @@ function FertilizationForm({crop,previous,busy,onClose,onSubmit}:{
       </>}
     </div>
   </form>;
+}
+
+function RegionalRecommendation({calculation,onLocate}:{calculation:Row;onLocate:()=>void}) {
+  const source=calculation.source;
+  const history:Row[]=(calculation.runs??[]).filter((run:Row)=>run.status==="calculated" && run.id!==calculation.saved_plan?.id);
+  return <div className="fertilization-status">
+    <h3>Recomendación para tu parcela</h3>
+    <p role="status">{calculation.farmer_message}</p>
+    {calculation.diagnostics?.some((issue:Row)=>issue.code==="reference_location_pending") &&
+      <button className="button button-outline" type="button" onClick={onLocate}>Ubicar mi parcela</button>}
+    {calculation.saved_plan && source && <>
+      <p>Referencia de suelo de {source.locality}{source.sampled_on ? ` · Muestreo del ${date(source.sampled_on)}` : ""}</p>
+      {source.type==="weak_reference" && <p>{source.message}</p>}
+      <CalculationAmounts result={calculation.result}/>
+    </>}
+    {history.length>0 && <details><summary>Recomendaciones anteriores</summary>
+      {history.map(run=><details key={run.id}><summary>{date(run.created_at)}</summary>
+        {run.result && <CalculationAmounts result={run.result}/>}
+      </details>)}
+    </details>}
+  </div>;
 }
 
 function TaskGuide({task,onRecord}:{task:Row;onRecord:(steps:number[])=>void}) {

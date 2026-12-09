@@ -185,7 +185,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     final showSidebar = state.profile['role'] == 'farmer' && width >= 1024;
     final points = state.progress['points'] ?? 0;
     final tabs = [
-      const HomeTab(),
+      HomeTab(onOpenApply: () => selectTab(1)),
       WorkTab(refreshRevision: applyVisits),
       const ProgressTab(),
       const ProfileTab(),
@@ -432,7 +432,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
 }
 
 class HomeTab extends StatefulWidget {
-  const HomeTab({super.key});
+  const HomeTab({super.key, this.onOpenApply});
+  final VoidCallback? onOpenApply;
   @override
   State<HomeTab> createState() => _HomeTabState();
 }
@@ -529,7 +530,6 @@ class _HomeTabState extends State<HomeTab> {
             )
             .take(2)
             .toList();
-    final currentPlan = asJson(state.summary['latest_plan']);
     final lastReport = asList(state.summary['reports']).firstOrNull;
     final photo = crop['photo_path'];
     final primary = Column(
@@ -635,24 +635,6 @@ class _HomeTabState extends State<HomeTab> {
                     ? 'Por completar'
                     : '${crop['area_ha']} ha',
               ),
-              gap,
-              OutlinedButton.icon(
-                onPressed:
-                    () => pushPage(
-                      context,
-                      currentPlan.isEmpty
-                          ? const PlanFormPage()
-                          : const ParcelServicePage(ParcelService.calculation),
-                    ),
-                icon: Icon(
-                  currentPlan.isEmpty ? Icons.add : Icons.assignment_outlined,
-                ),
-                label: Text(
-                  currentPlan.isEmpty
-                      ? 'Crear mi plan de fertilización'
-                      : 'Ver mi plan de fertilización',
-                ),
-              ),
             ],
           ),
         ),
@@ -673,7 +655,7 @@ class _HomeTabState extends State<HomeTab> {
               icon: Icons.event_note,
               title: stringOf(task['title']),
               subtitle: dateLabel(task['due_at']),
-              onTap: () => pushPage(context, TaskDetailPage(task: task)),
+              onTap: widget.onOpenApply,
             ),
             smallGap,
           ],
@@ -772,52 +754,6 @@ class _HomeTabState extends State<HomeTab> {
                 primary,
                 parcelDetails,
               ],
-              gap,
-              Surface(
-                padding: EdgeInsets.zero,
-                child: ExpansionTile(
-                  leading: const Icon(Icons.tune_outlined),
-                  title: const Text('Servicios de la parcela'),
-                  childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-                  children: [
-                    ActionRow(
-                      icon: Icons.assignment_outlined,
-                      title: 'Plan de abonamiento',
-                      onTap:
-                          () => pushPage(
-                            context,
-                            const ParcelServicePage(ParcelService.calculation),
-                          ),
-                    ),
-                    smallGap,
-                    ActionRow(
-                      icon: Icons.science_outlined,
-                      title: 'Análisis de suelo',
-                      onTap:
-                          () => pushPage(
-                            context,
-                            const ParcelServicePage(ParcelService.soil),
-                          ),
-                    ),
-                    smallGap,
-                    ActionRow(
-                      icon: Icons.chat_outlined,
-                      title: 'Soporte de la parcela',
-                      onTap:
-                          () => pushPage(
-                            context,
-                            const ParcelServicePage(ParcelService.support),
-                          ),
-                    ),
-                    smallGap,
-                    ActionRow(
-                      icon: Icons.build_outlined,
-                      title: 'Registrar labor',
-                      onTap: () => pushPage(context, const ActivityFormPage()),
-                    ),
-                  ],
-                ),
-              ),
             ],
           ),
         );
@@ -1129,9 +1065,12 @@ class _ParcelWeatherCardState extends State<ParcelWeatherCard> {
               final fetched = DateTime.tryParse(stringOf(data['fetched_at']));
               final age =
                   fetched == null ? null : DateTime.now().difference(fetched);
-              final readTime = fetched == null
-                  ? null
-                  : TimeOfDay.fromDateTime(fetched.toLocal()).format(context);
+              final readTime =
+                  fetched == null
+                      ? null
+                      : TimeOfDay.fromDateTime(
+                        fetched.toLocal(),
+                      ).format(context);
               if (current['temperature_2m'] is! num ||
                   (age != null && age >= const Duration(hours: 24))) {
                 return Column(

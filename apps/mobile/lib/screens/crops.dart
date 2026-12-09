@@ -8,8 +8,8 @@ import '../core/models.dart';
 import '../core/theme.dart';
 import '../widgets/ui.dart';
 import '../widgets/parcel_location_picker.dart';
-import 'parcel_services.dart';
 import 'work.dart' show ActivityHistoryPage;
+import 'parcel_services.dart' show ModalityPage;
 
 class CropListPage extends StatelessWidget {
   const CropListPage({super.key});
@@ -645,16 +645,6 @@ class CropOverviewPage extends StatelessWidget {
             ),
           ),
           gap,
-          ActionRow(
-            icon: Icons.science_outlined,
-            title: 'Análisis de suelo',
-            onTap:
-                () => pushPage(
-                  context,
-                  const ParcelServicePage(ParcelService.soil),
-                ),
-          ),
-          smallGap,
           ActionRow(
             icon: Icons.history,
             title: 'Historial de la parcela',
