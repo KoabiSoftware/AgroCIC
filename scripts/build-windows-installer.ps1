@@ -6,8 +6,8 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'windows-release-payload.ps1')
 $release = (Resolve-Path -LiteralPath $ReleaseDirectory).Path
-$runtime = (Resolve-Path -LiteralPath $RuntimeDirectory).Path
 $compiler = (Resolve-Path -LiteralPath $CompilerPath).Path
 $app = Get-Item -LiteralPath (Join-Path $release 'AgroCIC.exe')
 $fileVersion = $app.VersionInfo.ProductVersion
@@ -19,20 +19,7 @@ $productVersion = "$appVersion.$($Matches[2])"
 $output = (New-Item -ItemType Directory -Path $OutputDirectory -Force).FullName
 $stage = Join-Path $output ('.build-' + [Guid]::NewGuid().ToString('N'))
 $payload = Join-Path $stage 'payload'
-New-Item -ItemType Directory -Path $payload | Out-Null
-
-Copy-Item -LiteralPath $app.FullName -Destination $payload
-Copy-Item -LiteralPath (Join-Path $release 'data') -Destination $payload -Recurse
-foreach ($directory in @($release, $runtime)) {
-    Get-ChildItem -LiteralPath $directory -File -Filter '*.dll' | ForEach-Object {
-        Copy-Item -LiteralPath $_.FullName -Destination $payload
-    }
-}
-foreach ($required in @('data/app.so', 'data/icudtl.dat', 'flutter_windows.dll', 'msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll')) {
-    if (!(Test-Path -LiteralPath (Join-Path $payload $required) -PathType Leaf)) {
-        throw "Falta un componente del instalador: $required"
-    }
-}
+Copy-WindowsReleasePayload -ReleaseDirectory $release -RuntimeDirectory $RuntimeDirectory -Destination $payload
 
 function InstalledPath($entry) {
     $relative = $entry.FullName.Substring($payload.Length + 1)

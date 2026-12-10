@@ -4,7 +4,7 @@ import { usePathname } from "next/navigation";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { configured, supabase } from "@/lib/supabase";
 import { useAuth } from "./auth-provider";
-import { Loading } from "./workspace-ui";
+import { Loading, Modal } from "./workspace-ui";
 import { isRemoteCourseImage } from "@/lib/course-image";
 import { PremiumNotice } from "./premium-notice";
 
@@ -38,6 +38,27 @@ export type LandingSettings={
 export const defaultMaintenanceMessage="AgroCIC está en mantenimiento. Por favor, vuelve más tarde.";
 const Status=createContext<{settings:LandingSettings|null;ready:boolean}>({settings:null,ready:false});
 export const useLandingStatus=()=>useContext(Status);
+
+declare global {
+  interface Window {
+    agrocicWindows?: Readonly<{build:number;store:boolean}>;
+  }
+}
+
+function WindowsUpdateNotice({settings}:{settings:LandingSettings|null}) {
+  const [dismissed,setDismissed]=useState<number>();
+  const desktop=typeof window==="undefined"?undefined:window.agrocicWindows;
+  const available=settings?.windows_version_code;
+  if(!desktop||desktop.store||!available||available<=desktop.build||available===dismissed)return null;
+  const dismiss=()=>setDismissed(available);
+  return <Modal title="Actualización disponible" onClose={dismiss}>
+    <p>AgroCIC {settings?.windows_version_name} ya está disponible para Windows.</p>
+    <div className="modal-actions">
+      <button type="button" className="button button-outline" onClick={dismiss}>Más tarde</button>
+      <a className="button button-green" href={`/?actualizacion=${available}&plataforma=windows#contenido`} target="_blank" rel="noopener" onClick={dismiss}>Ver actualización</a>
+    </div>
+  </Modal>;
+}
 
 export function landingImage(slot:ImageSlot,settings:LandingSettings|null) {
   const value=settings?.images?.[slot];
@@ -85,5 +106,7 @@ export function PlatformStatusProvider({children}:{children:ReactNode}) {
       {!auth.session&&<Link href="/auth/ingresar?next=/panel">Acceso de administración</Link>}
     </main>;
   }
-  return <Status.Provider value={{settings,ready}}>{children}{privatePage&&auth.profile&&<PremiumNotice key={auth.scope.epoch}/>}</Status.Provider>;
+  return <Status.Provider value={{settings,ready}}>{children}{privatePage&&auth.profile&&<>
+    <PremiumNotice key={auth.scope.epoch}/><WindowsUpdateNotice settings={settings}/>
+  </>}</Status.Provider>;
 }

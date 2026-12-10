@@ -41,6 +41,34 @@ Salida: `apps/mobile/build/app/outputs/flutter-apk/app-release.apk`. Para instal
 
 El **APK ya probado** se conserva aparte de esa carpeta de compilación. Contiene `http://127.0.0.1:4001/v1` como URL de API y usa `adb reverse tcp:4001 tcp:4002` para llegar a la API de Windows. El túnel puede requerir restablecerse tras una desconexión o al cambiar el puerto de depuración inalámbrica. Consulta la [guía de demostración](../../docs/DEMO.md) para la ubicación del APK y los comandos de la ronda cerrada.
 
+### Paquete de Windows para Microsoft Store
+
+Reserva el nombre AgroCIC en Partner Center y copia los valores de **Identidad del producto**. Desde la raíz del repositorio, indica la versión y el número de compilación de Windows, el ejecutable MakeAppx del Windows SDK y las DLL redistribuibles de Visual C++ x64.
+
+```powershell
+Push-Location apps/mobile
+try {
+    flutter build windows --release --build-name=$windowsVersion --build-number=$windowsBuild
+    if ($LASTEXITCODE -ne 0) { throw 'Fallo la compilacion de Windows' }
+} finally {
+    Pop-Location
+}
+$package = @{
+    MakeAppxPath = $makeAppxExe
+    RuntimeDirectory = $vcRuntimeX64
+    ReleaseDirectory = 'apps/mobile/build/windows/x64/runner/Release'
+    OutputDirectory = '.local/windows-store'
+    PackageName = $packageIdentityName
+    Publisher = $packageIdentityPublisher
+    PublisherDisplayName = $publisherDisplayName
+}
+.\scripts\build-windows-store.ps1 @package
+```
+
+Microsoft firma el MSIX tras la certificación y gestiona las actualizaciones de esa edición. Tras publicar, enlaza la ficha de Microsoft Store desde la portada para las nuevas instalaciones de Windows.
+
+AgroCIC en Windows abre la interfaz publicada en un control Microsoft Edge WebView2. El acceso, los datos y los formularios se sirven desde la web. El perfil de WebView2 conserva la sesión entre aperturas.
+
 ## Variables públicas
 
 | Variable | Uso |

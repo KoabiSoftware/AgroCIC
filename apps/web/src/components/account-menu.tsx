@@ -1,5 +1,5 @@
 "use client";
-import { ChevronDown, LogOut, PanelLeftClose, PanelLeftOpen, ShieldCheck, UserRound } from "lucide-react";
+import { ChevronDown, ChevronsLeft, ChevronsRight, LogOut, ShieldCheck, UserRound } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { label } from "@/lib/types";
@@ -53,7 +53,7 @@ export function AccountMenu({logout,from="field",onProfile}:{logout:()=>void;fro
 export function SidebarToggle({open,toggle}:{open:boolean;toggle:()=>void}) {
   return <button type="button" className="icon-button sidebar-toggle" onClick={toggle} aria-expanded={open}
     title={open?"Colapsar barra lateral":"Expandir barra lateral"} aria-label={open?"Colapsar barra lateral":"Expandir barra lateral"}>
-    {open?<PanelLeftClose size={18}/>:<PanelLeftOpen size={18}/>}
+    {open?<ChevronsLeft size={18}/>:<ChevronsRight size={18}/>}
   </button>;
 }
 
