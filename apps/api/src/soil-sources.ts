@@ -6,7 +6,7 @@ import {fieldCatalog,hashOriginal,readSoilWorkbook,xlsxMime} from './soil-workbo
 import {checked,SoilField} from './soil-methods';
 import {unwrap} from './domain';
 
-const columns:Record<string,string>={
+export const columns:Record<string,string>={
  sand:'arena',clay:'arcilla',silt:'limo',texture:'clase_textural',ph:'ph',conductivity:'ce_us_cm',organic_matter:'mo',nitrogen:'n',
  phosphorus:'p_ppm',potassium_available:'k_ppm',cec:'cic_meq_100g',calcium_exchangeable:'ca_meq_100g',magnesium_exchangeable:'mg_meq_100g',
  potassium_exchangeable:'k_cambiable_meq_100g',sodium_exchangeable:'na_meq_100g',aluminium_exchangeable:'al_meq_100g',

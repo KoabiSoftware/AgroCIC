@@ -6,7 +6,7 @@ import { useResource } from "./workspace-ui";
 import { FieldEditor, normalizeFields, soilBase, type SoilField } from "./soil-workspace";
 import type { Row } from "@/lib/types";
 
-type Preview = { fingerprint:string; sheets:string[]; sheet:string; form:Row|null; columns:{letter:string;label:string}[];
+type Preview = { aliases?:Record<string,string>; fingerprint:string; sheets:string[]; sheet:string; form:Row|null; columns:{letter:string;label:string}[];
   duplicates:{id:string;sample_code:string;source_row:string}[];
   fields:[string,string,string|null][]; rows:{row:number;values:Record<string,string|number|null>}[]; truncated:boolean };
 const numberKeys = ["depth_cm","latitude","longitude","altitude_m"];
@@ -41,12 +41,21 @@ export function SoilImports({revision,refresh,open}:{revision:number;refresh:()=
     const result=await api<Preview>(`${soilBase}/excel/preview`,{method:"POST",body});
     setPreview(result);setRecognized(!!result.form);setEdits({});setCurrent(undefined);setReport(undefined);
     setSelected(result.form?[14]:result.rows.map(row=>row.row));
-    setMapping(Object.fromEntries(result.fields.map(([key])=>[key,result.columns.find(col=>col.label.trim().toLowerCase()===key)?.letter??""])));
+    const normalize=(s:string)=>s.trim().toLowerCase().normalize("NFD").replace(/\p{Diacritic}/gu,"").replace(/\s+/g,"_");
+    setMapping(Object.fromEntries(result.fields.map(([key,label])=>{
+      const namesForKey=[key,result.aliases?.[key],label,names[key]?.split(" (")[0]].filter((name):name is string=>!!name).map(normalize);
+      const candidates=result.columns.filter(col=>namesForKey.includes(normalize(col.label)));
+      return [key,candidates.length===1?candidates[0].letter:""];
+    })));
   }
   const visibleRows=recognized && preview?.form?[{row:14,values:{}}]:preview?.rows??[];
   function draft(row:number) {
-    const original=recognized ? preview?.form : Object.fromEntries((preview?.fields??[]).filter(([, ,unit])=>!unit).map(([key])=>[key,
+    const original:Row=recognized ? {...preview?.form} : Object.fromEntries((preview?.fields??[]).filter(([, ,unit])=>!unit).map(([key])=>[key,
       visibleRows.find(item=>item.row===row)?.values[mapping[key]]??null]));
+    for(const k of ["sampled_on","report_date"]){
+      const date=String(original?.[k]??"");
+      if(original&&/^\d{1,2}\/\d{1,2}\/\d{4}$/.test(date))original[k]=date.split("/").reverse().map(part=>part.padStart(2,"0")).join("-");
+    }
     return {...original,sample_type:"reference",...edits[row]} as Row;
   }
   function fieldsFor(row:number):SoilField[] {
@@ -54,7 +63,7 @@ export function SoilImports({revision,refresh,open}:{revision:number;refresh:()=
     if(recognized) return preview?.form?.fields??[];
     return (preview?.fields??[]).flatMap(([code,label,unit])=>unit&&mapping[code]?[{
       code,label,unit,value:visibleRows.find(item=>item.row===row)?.values[mapping[code]]??null,
-      table:`${preview?.sheet}!${mapping[code]}${row}`,kind:"reported",
+      table:`${preview?.sheet}!${mapping[code]}${row}`,kind:code==="sample_crop"?"interpretation":"reported",
     }]:[]);
   }
   const errors=selected.flatMap(row=>{

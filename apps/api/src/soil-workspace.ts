@@ -13,7 +13,7 @@ import { checkCoffeePilotPublication, coffeePilotDefinition, coffeePilotProposal
 import { coffeeForm, fieldCatalog, hashOriginal, mappedWorkbookRow, metadataColumns, readSoilWorkbook, soilWorkbookTemplate, workbookMethodPreview, workbookRows, xlsxMime } from './soil-workbook';
 
 import {compareSheet} from './soil-comparison';
-import { archiveSource, describeFile } from './soil-sources';
+import { archiveSource, describeFile, columns } from './soil-sources';
 const bucket='agrocic-soil';
 const uuid=new ParseUUIDPipe();
 const upload=FileInterceptor('file',{limits:{files:1,fileSize:10*1024*1024,fields:3,fieldSize:1024*1024}});
@@ -238,7 +238,10 @@ export class SoilWorkspaceController {
     const fingerprint=hashOriginal(file.buffer);
     const duplicates=options.mode==='samples' ? unwrap<Row[]>(await ctx.db.from('soil_analyses').select('id,sample_code,source_row')
       .eq('source_sha256',fingerprint).like('source_row',`${sheet.id}:%`).limit(250)) : [];
-    return {fingerprint,duplicates,sheets:book.worksheets.map(entry=>entry.name),sheet:sheet.name,
+    const aliases={...columns,sample_crop:'cultivo',sample_code:'id',department:'departamento',province:'provincia',district:'distrito',
+      locality:'lugar',altitude_m:'Altitud_msnm',latitude:'lat',longitude:'lon',sampled_on:'fecha_muestreo',report_date:'fecha_reporte',
+      source:'imagen_origen',observations:'observaciones'};
+    return {fingerprint,duplicates,aliases,sheets:book.worksheets.map(entry=>entry.name),sheet:sheet.name,
       fields:[...metadataColumns.map(code=>[code,code,null]),...fieldCatalog],
       ...(options.mode==='method' ? workbookMethodPreview(sheet) : {...workbookRows(sheet,options.header),form:coffeeForm(sheet)})};
   }
@@ -265,12 +268,17 @@ export class SoilWorkspaceController {
         return {...input,origin:'excel',source_sha256:fingerprint,source_row:`${sheet.id}:${row}`};
       } catch(error) { throw new BadRequestException(`Fila ${row}: ${(error as Error).message}`); }
     });
+    const stored=unwrap<Row[]>(await ctx.db.from('soil_analyses').select('id,sample_code,source_row')
+      .eq('source_sha256',fingerprint).like('source_row',sheet.id+':%').limit(1500));
+    const previous=stored.filter(r=>rows.some(row=>row.source_row===r.source_row));
+    const pending=rows.filter(row=>!previous.some(r=>r.source_row===row.source_row));
+    if(!pending.length)return {added:0,reused:previous.length,rows:previous};
     const path=await keepOriginal(ctx,file,xlsxMime,'xlsx');
     try {
-      const saved=dbChange<Row[]>(await ctx.db.rpc('save_soil_samples',{p_samples:rows.map(row=>({...row,evidence_path:path}))}));
+      const saved=dbChange<Row[]>(await ctx.db.rpc('save_soil_samples',{p_samples:pending.map(row=>({...row,evidence_path:path}))}));
       const added=saved.filter(row=>row.evidence_path===path).length;
       if(!added) await ctx.db.storage.from(bucket).remove([path]);
-      return {added,reused:saved.length-added,rows:saved};
+      return {added,reused:previous.length+saved.length-added,rows:[...previous,...saved]};
     } catch(error) { await ctx.db.storage.from(bucket).remove([path]); throw error; }
   }
 

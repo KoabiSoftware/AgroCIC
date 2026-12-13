@@ -50,7 +50,7 @@ export const fieldCatalog=[
   ['calcium_exchangeable','Calcio intercambiable','meq/100 g'],['magnesium_exchangeable','Magnesio intercambiable','meq/100 g'],
   ['potassium_exchangeable','Potasio intercambiable','meq/100 g'],['sodium_exchangeable','Sodio intercambiable','meq/100 g'],
   ['aluminium_exchangeable','Aluminio intercambiable','meq/100 g'],['acidity_exchangeable','Aluminio + hidrógeno','meq/100 g'],
-  ['base_saturation','Saturación de bases','%'],['acidity_saturation','Acidez intercambiable','%'],['bulk_density','Densidad aparente','t/m³'],
+  ['base_saturation','Saturación de bases','%'],['acidity_saturation','Acidez intercambiable','%'],['bulk_density','Densidad aparente','t/m³'],['sample_crop','Cultivo de la muestra','texto'],
 ] as const;
 export const metadataColumns=['sample_code','report_code','department','province','district','locality','source','sampled_on','report_date','depth_cm','latitude','longitude','altitude_m','observations'] as const;
 
@@ -103,8 +103,10 @@ export function mappedWorkbookRow(sheet:Worksheet,row:number,mapping:Record<stri
   const fields=fieldCatalog.flatMap(([code,label,unit])=>{
     if (!mapping[code]) return [];
     const address=`${mapping[code]}${row}`;
-    const value=get(code);
-    return [{code,label,unit,value,table:`${sheet.name}!${address}`,kind:sheet.getCell(address).formula?'calculated':'reported'}];
+    const original=get(code);
+    const value=typeof original==='string' && !['texture','sample_crop'].includes(code)&&/^[-+]?\d+(?:[.,]\d+)?$/.test(original)
+     ?Number(original.replace(',','.')):original;
+    return [{code,label,unit,value,table:`${sheet.name}!${address}`,kind:code==='sample_crop'?'interpretation':sheet.getCell(address).formula?'calculated':'reported'}];
   });
   return {...Object.fromEntries(metadataColumns.map(key=>[key,get(key)])),fields};
 }

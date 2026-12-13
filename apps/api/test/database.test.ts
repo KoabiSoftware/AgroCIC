@@ -950,6 +950,16 @@ test('PostgreSQL migrations, tenant isolation, permissions and atomic workflows'
   };
   assert.equal(await observe('dry'),1);
   assert.equal(await observe('moist'),0);
+  assert.equal(await observe('dry'),1);
+  const job=await scalar("select t.id,t.title from tasks t join field_rules r on t.field_rule_id=r.id where t.crop_id=$1 and r.rule_key='seguimiento-humedad-productive' and not t.field_obsolete",[fieldCrop]);
+  await asUser(fieldOwner,()=>db.query('select record_activity($1,$2)',[fieldCrop,{task_id:job.id,title:job.title,category:'observation',status:'completed',performed_at:new Date().toISOString()}]));
+  const follow="insert into field_followups(task_id,outcome) values($1,'worse')";
+  await rejectsAs(F2,follow,[job.id],'42501');
+  await asUser(fieldOwner,()=>db.query(follow,[job.id]));
+  assert.equal((await scalar("select count(*)::int n from field_review_cases where event_key=$1",['followup:'+job.id])).n,1);
+  await rejectsAs(fieldOwner,follow,[job.id],'23505');
+  await asUser(fieldOwner,()=>db.query('select evaluate_field_agenda($1)',[fieldCrop]));
+  assert.equal((await scalar("select status from tasks where id=$1",[job.id])).status,'completed');
  });
  }finally{await db.close();}
 });
