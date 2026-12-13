@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {signals,rankApproved} from '../src/parcel-guidance';
+import {signals,rankApproved,retryRanking} from '../src/parcel-guidance';
 import {geoSamples} from '../src/soil-sources';
 import {compareSheet} from '../src/soil-comparison';
 
@@ -13,6 +13,15 @@ test('Only recent reports contribute and a later update resolves the old signal'
  assert.equal(result.dryCount,1);
  assert(!JSON.stringify(result).includes('private'));
  assert.equal(signals([...reports,{observed_at:'2026-12-12',details:{soil_condition:'moist'}}],now).priority,false);
+});
+test('Rule fallback can recover after an hour without new farmer reports',()=>{
+ const cached={created_at:'2026-12-13T10:00:00Z',recommendation:{source:'rules'}};
+ const now=Date.parse('2026-12-13T11:00:00Z');
+ assert.equal(retryRanking(cached,true,now-1),false);
+ assert.equal(retryRanking(cached,true,now),true);
+ assert.equal(retryRanking(cached,false,now),false);
+ assert.equal(retryRanking({...cached,recommendation:{source:'openai'}},true,now),false);
+ assert.equal(retryRanking({...cached,recommendation:{source:'rules',ranking_attempt_at:new Date(now).toISOString()}},true,now+1),false);
 });
 test('AI can only select an allowed index and gracefully handles quota limits',async()=>{
  const {OPENAI_API_KEY:key,OPENAI_MODEL:model}=process.env;

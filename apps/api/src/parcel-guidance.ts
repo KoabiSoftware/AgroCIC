@@ -38,6 +38,11 @@ export async function rankApproved(evidence:Row,titles:string[],request=fetch){
  }catch{return null;}
 }
 
+export function retryRanking(cached:Row,eligible:boolean,now=Date.now()){
+ const lastAttempt=Date.parse(cached.recommendation.ranking_attempt_at??cached.created_at);
+ return eligible && cached.recommendation.source==='rules' && now-lastAttempt>=60*60*1000;
+}
+
 export async function parcelGuidance(ctx:AuthRequest,factory:SupabaseFactory,crop:Row,tasks:Row[],calculation:Row){
  const db=ctx.db;
  const admin=process.env.SUPABASE_SERVICE_ROLE_KEY?factory.admin():null;
@@ -63,16 +68,19 @@ export async function parcelGuidance(ctx:AuthRequest,factory:SupabaseFactory,cro
   soil:calculation.source?.measurements??null,method:calculation.method?.version??null,
   tasks:candidates.map(t=>({title:t.title,version:t.rule.version,conditions:t.rule.observation_conditions}))};
  const fingerprint=createHash('sha256').update(JSON.stringify([evidence,calculation.source?.revision,calculation.source?.id,candidates.map(t=>t.id)])).digest('hex');
- const cached=await db.from('parcel_guidance').select('recommendation').eq('crop_id',crop.id).eq('fingerprint',fingerprint).maybeSingle();
+ const cached=await db.from('parcel_guidance').select('id,created_at,recommendation').eq('crop_id',crop.id).eq('fingerprint',fingerprint).maybeSingle();
  const pack={history,offline,weather:evidence.weather,soil:evidence.soil,downloaded_at:new Date().toISOString()};
- if(cached.data)return {...cached.data.recommendation,...pack};
+ const eligible=!!(admin&&history.length&&candidates.length&&process.env.OPENAI_API_KEY?.trim()&&process.env.OPENAI_MODEL?.trim());
+ if(cached.data&&!retryRanking(cached.data,eligible))return {...cached.data.recommendation,...pack};
  const choice=history.length?await rankApproved(evidence,candidates.map(t=>t.title)):null;
  const picked=candidates[choice??0];
  const recommendation={note,priority,dry_count:dryCount,reports:history.length,source:choice==null?'rules':'openai',
   title:picked?.title??null,task_id:picked?.id??null,rule:picked?.rule.rule_key??null,version:picked?.rule.version??null,
-  reference:calculation.source?.id??null};
+  reference:calculation.source?.id??null,ranking_attempt_at:eligible?new Date().toISOString():null};
  if(admin&&history.length){
-   const entry=await admin.from('parcel_guidance').upsert({crop_id:crop.id,fingerprint,evidence,recommendation},{onConflict:'crop_id,fingerprint',ignoreDuplicates:true});
+   const entry=cached.data
+    ?await admin.from('parcel_guidance').update({recommendation}).eq('id',cached.data.id).eq('recommendation->>source','rules')
+    :await admin.from('parcel_guidance').upsert({crop_id:crop.id,fingerprint,evidence,recommendation},{onConflict:'crop_id,fingerprint',ignoreDuplicates:true});
    if(entry.error)console.warn('No se pudo guardar la revisión de parcela',entry.error.code);
  }
  return {...pack,...recommendation};

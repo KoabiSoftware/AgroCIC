@@ -108,8 +108,8 @@ export function SoilWorkspace() {
         </tr></thead><tbody>{list.data?.rows.map(row=><tr key={row.id}>
           <td><button type="button" onClick={()=>open(row.id)}>{row.sample_code??row.id.slice(0,8)}</button></td>
           <td>{localityLabel(row.location)||"Pendiente"}</td><td>{row.crop?.name??"—"}</td><td>{row.sampled_on??"—"}</td><td>{row.source??"—"}</td>
-          <td>{row.sample_type==="own"?"Propio":row.retired_at?"Referencia retirada":"Referencia"}</td><td>{statuses[row.review_status]}</td>
-          <td>{row.latitude==null?"Punto pendiente":row.review_status==="validated"?"Registrada":"Por verificar"}</td><td>{new Date(row.updated_at).toLocaleString("es-PE")}</td>
+          <td>{row.sample_type==="own"?"Propio":row.retired_at?"Referencia retirada":row.reference_authorized_at?"Referencia habilitada":row.review_status==="validated"?"Solo consulta":"Referencia"}</td><td>{statuses[row.review_status]}</td>
+          <td>{row.latitude==null?"Sin punto":row.review_status==="validated"?"Registrada":"Por verificar"}</td><td>{new Date(row.updated_at).toLocaleString("es-PE")}</td>
         </tr>)}</tbody></table></div>}
         <div className="soil-inline"><button type="button" disabled={page<=1} onClick={()=>setPage(value=>value-1)}>Anterior</button>
           <span>Página {page}</span><button type="button" disabled={page*(list.data?.size??20)>=(list.data?.total??0)} onClick={()=>setPage(value=>value+1)}>Siguiente</button></div>
@@ -248,10 +248,12 @@ function SampleDetail({row,localities,refresh}:{row:Row;localities:Row[];refresh
   }
   return <>
     <div className="soil-info"><h3>Muestra {row.sample_code??row.id}</h3><p>{statuses[row.review_status]} · Revisión {row.revision} · {localityLabel(row.location)||"Localidad pendiente"}</p>
-      <p>{row.source??"Institución pendiente"} · Informe {row.report_code??"sin código"} · Muestreo {row.sampled_on??"pendiente"} · Informe {row.report_date??"sin fecha"}</p>
-      <p>{row.crop?.name??"Sin parcela vinculada"} · {row.latitude==null?"Ubicación exacta pendiente":`${row.latitude}, ${row.longitude}`} · {row.altitude_m==null?"Altitud pendiente":`${row.altitude_m} m s. n. m.`}</p>
+      <p>{row.source??"Institución sin registrar"} · Informe {row.report_code??"sin código"} · Muestreo {row.sampled_on??"sin fecha"} · Informe {row.report_date??"sin fecha"}</p>
+      <p>{row.crop?.name??"Sin parcela vinculada"} · {row.latitude==null?"Sin punto geográfico verificado":`${row.latitude}, ${row.longitude}`} · {row.altitude_m==null?"Sin altitud registrada":`${row.altitude_m} m s. n. m.`}</p>
       {row.source_identity && <p>Solicitante del documento · {row.source_identity.applicant} <small>({row.source_identity.citation})</small></p>}
-      <p>Cuenta propietaria en AgroCIC · {row.owner_id??"Pendiente de confirmar"}</p>
+      {row.documentary ? <p><strong>Referencia institucional para consulta.</strong> Esta muestra no se utiliza para recomendar dosis.</p> :
+        <p>Cuenta propietaria en AgroCIC · {row.owner_id??"Sin asignar"}</p>}
+      {row.review_notes && <p><strong>Notas de revisión</strong> · {row.review_notes}</p>}
       {row.coordinates_origin?.system==="UTM" && <p>UTM {row.coordinates_origin.raw} · {row.coordinates_origin.zone??"Zona pendiente"} · {row.coordinates_origin.hemisphere??"Hemisferio pendiente"} · {row.coordinates_origin.datum??"Datum pendiente"}</p>}
       <SoilIssues issues={row.issues??[]} />
       {row.comparison?.length>0&&<details><summary>Comparar con el Excel de interpretación de café</summary>

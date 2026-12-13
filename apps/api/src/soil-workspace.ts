@@ -145,7 +145,7 @@ export class SoilWorkspaceController {
 
   private query(ctx:AuthRequest,filters:Filters,details=false) {
     let query=ctx.db.from('soil_analyses').select(details ? '*,location:soil_localities(*),crop:crops(id,name)' :
-      'id,sample_code,report_code,source,owner_id,crop_id,created_at,updated_at,validated_at,sampled_on,origin,sample_type,review_status,latitude,longitude,altitude_m,retired_at,location:soil_localities(*),crop:crops(id,name)',{count:'exact'});
+      'id,sample_code,report_code,source,owner_id,crop_id,created_at,updated_at,validated_at,sampled_on,origin,sample_type,review_status,reference_authorized_at,latitude,longitude,altitude_m,retired_at,location:soil_localities(*),crop:crops(id,name)',{count:'exact'});
     if(filters.location) query=query.eq('location_id',filters.location);
     if(filters.status) query=query.eq('review_status',filters.status);
     if(filters.type) query=query.eq('sample_type',filters.type);

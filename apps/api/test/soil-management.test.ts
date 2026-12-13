@@ -91,4 +91,11 @@ test('Sample review separates provenance, incomplete data and geographic eligibi
   assert.equal(pending.source_identity?.citation,'FORMATO CAFE.xlsx, A7');
   const own=sampleReview({...draft,review_status:'validated',sample_type:'own',crop_id:'qa',validated_parameters:[{label:'pH',value:5,unit:'pH'}]});
   assert.deepEqual(own.issues.map(item=>item.code),['location_pending']);
+  const reviewed={...draft,review_status:'validated',validated_parameters:[{label:'pH',value:5,unit:'pH'}]};
+  const reference=sampleReview(reviewed);
+  assert.equal(reference.documentary,true);
+  assert.deepEqual(reference.issues.map(item=>item.code),['location_pending','reference_not_evaluable']);
+  assert.equal(sampleReview({...reviewed,reference_authorized_at:'2026-12-13'}).documentary,false);
+  assert.equal(sampleReview({...reviewed,owner_id:'owner'}).documentary,false);
+  assert.equal(sampleReview({...reviewed,retired_at:'2026-12-13'}).documentary,false);
 });

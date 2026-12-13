@@ -14,6 +14,8 @@ export function sampleReview(sample:Record<string,any>) {
   const issues:SoilIssue[]=[];
   const add=(code:string,title:string,message:string,responsible=reviewer)=>issues.push({code,title,message,responsible});
   const validated=sample.review_status==='validated';
+  const documentary=validated && sample.sample_type==='reference' && !sample.retired_at &&
+    !sample.owner_id && !sample.crop_id && !sample.reference_authorized_at;
   const parameters=validated ? sample.validated_parameters : sample.proposed_parameters;
   const fields=Array.isArray(parameters) ? parameters : [];
   if(!validated) add(sample.review_status==='draft'?'draft':'review_pending',sample.review_status==='draft'?'Análisis en borrador':'Revisión de resultados pendiente',
@@ -24,18 +26,19 @@ export function sampleReview(sample:Record<string,any>) {
   else if(missingUnits.length) add('incomplete_data','Datos incompletos',`Confirmar la unidad de ${missingUnits.map((field:Record<string,any>)=>field.label).join(', ')}.`);
 
   const hasPoint=sample.latitude!=null && sample.longitude!=null;
-  if(!hasPoint) add('location_pending','Ubicación exacta pendiente',sample.coordinates_origin?.system==='UTM'
+  if(!hasPoint) add('location_pending',documentary?'Sin punto geográfico verificado':'Ubicación exacta pendiente',sample.coordinates_origin?.system==='UTM'
     ? 'Confirmar el punto, la zona, el hemisferio y el datum antes de registrar WGS84. El original y los resultados se pueden consultar y revisar.'
     : 'Registrar latitud y longitud verificadas para ubicar el punto. El original y los resultados se pueden consultar y revisar.');
   if(sample.sample_type==='reference' && !sample.retired_at) {
     const pending=[!validated?'revisión de resultados':null,!sample.sampled_on?'fecha de muestreo':null,!hasPoint?'coordenadas verificadas':null,
       sample.altitude_m==null?'altitud':null,sample.owner_id && !sample.reference_consent_at?'consentimiento del propietario':null,
       !sample.reference_authorized_at?'habilitación de la muestra':null].filter(Boolean);
-    if(pending.length) add('reference_not_evaluable','Referencia no evaluable',`Pendiente: ${pending.join(', ')}.`,
+    if(pending.length) add('reference_not_evaluable',documentary?'Uso limitado a consulta':'Referencia no evaluable',
+      documentary?`Para usarla en un cálculo se requiere ${pending.join(', ')}.`:`Pendiente: ${pending.join(', ')}.`,
       sample.owner_id && !sample.reference_consent_at ? 'Propietario para el consentimiento y equipo técnico para la revisión' : reviewer);
   }
   const source=Object.hasOwn(sources,sample.source_sha256??'') ? sources[sample.source_sha256] : null;
-  if(source && !sample.crop_id) add('unverified_link','Vinculación pendiente','Confirmar por separado la cuenta propietaria y la parcela antes de asociar el informe.',
+  if(source && !sample.crop_id && !documentary) add('unverified_link','Vinculación pendiente','Confirmar por separado la cuenta propietaria y la parcela antes de asociar el informe.',
     'Administración, con confirmación del titular de la parcela');
-  return {issues,source_identity:source};
+  return {issues,source_identity:source,documentary};
 }
