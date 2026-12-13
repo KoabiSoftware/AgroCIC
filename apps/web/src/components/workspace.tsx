@@ -1,5 +1,6 @@
 "use client";
 import "./farmer-workspace.css";
+import {FieldGuidance} from "./field-guidance";
 import { landingImage, useLandingStatus } from "./platform-status";
 import { useState, useEffect, useCallback, useId, useRef, FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
@@ -825,6 +826,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
                       </button>
                     </div>
                   </ParcelHero>
+                  <FieldGuidance key={selected.id} selected={selected.id} data={fullTasks.data??undefined} queue={pendingRecords} results={taskResults} refresh={reload} open={task=>open("task-guide",task)}/>
                   <div className={`field-apply-grid${pending.length || taskResults.length ? " has-agenda" : ""}`}>
                     <section className="card field-apply-plan">
                       <div className="field-card-title"><Leaf size={23} aria-hidden="true"/><h2>Plan de fertilización</h2></div>

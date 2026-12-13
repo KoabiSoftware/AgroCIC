@@ -935,5 +935,21 @@ test('PostgreSQL migrations, tenant isolation, permissions and atomic workflows'
    auth:'auth-coffee-sunrise.webp',empty_parcel:'first-parcel.webp'
   });
  });
+ await runSql('202612090006_apply_empty_artwork.sql');
+ await runSql('202612130001_coffee_monitoring.sql');
+ await t.test('Institutional sources stay private and observation reminders respect the newest report',async()=>{
+  await rejectsAs(F1,"insert into soil_sources(sha256,filename,object_path) values(repeat('a',64),'test',repeat('a',64))");
+  await asUser(ADMIN,()=>db.query("insert into soil_sources(sha256,filename,object_path) values(repeat('a',64),'test',repeat('a',64))"));
+  assert.equal((await asUser(F1,()=>db.query('select * from soil_sources'))).rows.length,0);
+  await asUser(fieldOwner,()=>db.query("update crops set stage='productive' where id=$1",[fieldCrop]));
+  await db.query("insert into crops(id,owner_id,crop_type_id,name,stage) values($1,$2,$3,'Prueba','productive')",[fieldCrop,fieldOwner,coffee]);
+  const observe=async(value:string)=>{
+   await asUser(fieldOwner,()=>db.query('select create_report($1,$2)',[fieldCrop,{kind:'plot',title:'Suelo',details:{soil_condition:value,rain:'no'}}]));
+   await asUser(fieldOwner,()=>db.query('select evaluate_field_agenda($1)',[fieldCrop]));
+   return (await scalar("select count(*)::int n from tasks t join field_rules r on r.id=t.field_rule_id where t.crop_id=$1 and not t.field_obsolete and r.rule_key='seguimiento-humedad-productive'",[fieldCrop])).n;
+  };
+  assert.equal(await observe('dry'),1);
+  assert.equal(await observe('moist'),0);
+ });
  }finally{await db.close();}
 });

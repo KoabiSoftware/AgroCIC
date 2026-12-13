@@ -5,6 +5,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useApi } from "./auth-provider";
 import { Loading, useResource } from "./workspace-ui";
 import { useSoilRevision } from "./soil-live";
+import { SoilLibrary, GuidanceHistory } from "./soil-library";
 import { SoilMethods } from "./soil-methods";
 import { SoilImports } from "./soil-imports";
 import { SoilIssues } from "./soil-issues";
@@ -60,8 +61,10 @@ export function SoilWorkspace() {
   function open(id:string) { setSelected(id); setMode("detail"); setTab("analyses"); }
   function showList(status?:string) { if(status) filter("status",status); setMode("list"); setTab("analyses"); }
   return <section className="card coffee-services soil-workspace">
-    <nav className="soil-tabs" aria-label="Suelo y fertilización">{[["summary","Resumen"],["analyses","Análisis de suelo"],["methods","Métodos y reglas"]].map(([id,label])=>
+    <nav className="soil-tabs" aria-label="Suelo y fertilización">{[["summary","Resumen"],["analyses","Análisis de suelo"],["methods","Métodos y reglas"],["sources","Fuentes y muestreos"],["tracking","Seguimiento"]].map(([id,label])=>
       <button type="button" key={id} aria-pressed={tab===id} onClick={()=>{setTab(id);setMode("list");}}>{label}</button>)}</nav>
+    {tab==="sources"&&<SoilLibrary revision={version} refresh={refresh} />}
+    {tab==="tracking"&&<GuidanceHistory revision={version} />}
     {tab==="summary"&&<div className="soil-intro"><div><h2>Estado del suelo</h2><p>Consulta las muestras, su revisión y la disponibilidad de análisis por parcela.</p></div>
       <button type="button" className="button button-green" onClick={()=>{setTab("analyses");setMode("new");}}>Registrar análisis</button></div>}
     {tab==="methods"&&<p className="soil-view-note">Consulta las versiones de cálculo, su respaldo y su estado de publicación.</p>}
@@ -106,7 +109,7 @@ export function SoilWorkspace() {
           <td><button type="button" onClick={()=>open(row.id)}>{row.sample_code??row.id.slice(0,8)}</button></td>
           <td>{localityLabel(row.location)||"Pendiente"}</td><td>{row.crop?.name??"—"}</td><td>{row.sampled_on??"—"}</td><td>{row.source??"—"}</td>
           <td>{row.sample_type==="own"?"Propio":row.retired_at?"Referencia retirada":"Referencia"}</td><td>{statuses[row.review_status]}</td>
-          <td>{row.latitude==null?"Punto pendiente":"Confirmada"}</td><td>{new Date(row.updated_at).toLocaleString("es-PE")}</td>
+          <td>{row.latitude==null?"Punto pendiente":row.review_status==="validated"?"Registrada":"Por verificar"}</td><td>{new Date(row.updated_at).toLocaleString("es-PE")}</td>
         </tr>)}</tbody></table></div>}
         <div className="soil-inline"><button type="button" disabled={page<=1} onClick={()=>setPage(value=>value-1)}>Anterior</button>
           <span>Página {page}</span><button type="button" disabled={page*(list.data?.size??20)>=(list.data?.total??0)} onClick={()=>setPage(value=>value+1)}>Siguiente</button></div>
@@ -251,6 +254,11 @@ function SampleDetail({row,localities,refresh}:{row:Row;localities:Row[];refresh
       <p>Cuenta propietaria en AgroCIC · {row.owner_id??"Pendiente de confirmar"}</p>
       {row.coordinates_origin?.system==="UTM" && <p>UTM {row.coordinates_origin.raw} · {row.coordinates_origin.zone??"Zona pendiente"} · {row.coordinates_origin.hemisphere??"Hemisferio pendiente"} · {row.coordinates_origin.datum??"Datum pendiente"}</p>}
       <SoilIssues issues={row.issues??[]} />
+      {row.comparison?.length>0&&<details><summary>Comparar con el Excel de interpretación de café</summary>
+       <p>Lectura de referencia para revisión técnica. Se conservan los resultados de origen y los intervalos sin definir.</p>
+       <div className="soil-table"><table><thead><tr><th>Indicador</th><th>Valor</th><th>Origen</th><th>Excel</th><th>Celda</th></tr></thead>
+       <tbody>{row.comparison.map((r:Row)=><tr key={r.cell}><td>{r.label}</td><td>{r.value??"—"} {r.unit}</td><td>{r.original??"—"}</td><td>{r.reading}</td><td>{r.cell}</td></tr>)}</tbody></table></div>
+      </details>}
       {row.retired_at && <p>Retirada del uso referencial futuro.</p>}{row.observations && <p>{row.observations}</p>}
       <button type="button" onClick={()=>setEditing(value=>!value)}>{editing?"Cerrar formulario":"Editar identificación, ubicación o resultados"}</button>
     </div>

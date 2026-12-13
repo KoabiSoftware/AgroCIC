@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect,useState, type FormEvent } from "react";
 import { useApi } from "./auth-provider";
 import { useResource } from "./workspace-ui";
 import type { Row } from "@/lib/types";
@@ -15,6 +15,22 @@ export function CoffeeStaff() {
   const permissions = useResource<string[]>("/me/mvp-permissions");
   const can = (capability:string) => permissions.data?.includes(capability) ?? false;
   const fieldRules = useResource<Row[]>(can("principal_agronomist") ? "/field-rules" : null, revision);
+  const [editing,setEditing]=useState<Row>();
+  useEffect(()=>{
+    if(!editing)return;
+    const form=document.getElementById("field-rule-editor") as HTMLFormElement;
+    if(!form)return;
+    const r=editing;
+    const values={...r,...r.observation_conditions,key:r.rule_key,version:1+Math.max(...(fieldRules.data??[]).filter(item=>item.rule_key===r.rule_key).map(item=>item.version),r.version),
+      reason:r.explanation,offset:r.offset_days,time:r.work_time?.slice(0,5),required:r.requires_rule_key,review:r.review_only};
+    for(const [name,value] of Object.entries(values)){
+      const input=form.elements.namedItem(name) as HTMLInputElement|null;
+      if(!input||value==null||name==="event")continue;
+      if(input.type==="checkbox")input.checked=Boolean(value);
+      else input.value=Array.isArray(value)?value.join(name==="result_keys"?",":"\n"):String(value);
+    }
+    form.scrollIntoView({block:"start"});
+  },[editing,fieldRules.data]);
   const questionnaires = useResource<Row[]>(can("principal_agronomist") ? "/agronomic-rules/questionnaires" : null, revision);
   const soilMethods=useResource<Row[]>(can("principal_agronomist") ? "/soil-workspace/methods" : null,revision);
   const observationGuides=useResource<Row[]>(can("principal_agronomist") && ruleEvent==="observation" ? "/admin/library" : null,revision);
@@ -42,7 +58,8 @@ export function CoffeeStaff() {
   return <section className="card coffee-services" aria-label="Funciones autorizadas">
     {(error || fieldRules.error || products.error) && <p role="alert">{error || fieldRules.error || products.error}</p>}
     {can("principal_agronomist") && <details><summary>Reglas de labores por etapa</summary>
-      <form onSubmit={event=>submit(event,fields=>post('/field-rules',{
+      {editing&&<p>Se creará otra versión. La anterior se conserva hasta aprobar los cambios. <button type="button" onClick={()=>{setEditing(undefined);setRuleEvent("transplant");}}>Cancelar edición</button></p>}
+      <form key={editing?.id??"new"} id="field-rule-editor" onSubmit={event=>submit(event,fields=>post('/field-rules',{
         rule_key:fields.get('key'),version:Number(fields.get('version')),stage:fields.get('stage'),event:fields.get('event'),
         offset_days:Number(fields.get('offset')),work_time:fields.get('time')||null,title:fields.get('title'),category:fields.get('category'),
         explanation:fields.get('reason'),steps:String(fields.get('steps')).split('\n').map(line=>line.trim()).filter(Boolean),
@@ -55,7 +72,7 @@ export function CoffeeStaff() {
           observation_days:Number(fields.get('observation_days')||1),observation_window_days:Number(fields.get('observation_window_days')||1),} : {}),
         ...(fields.get('event')==='plan_calculated' ? {method_version_id:fields.get('method_version_id'),
           result_keys:String(fields.get('result_keys')||'').split(',').map(key=>key.trim()).filter(Boolean)} : {}),
-      }))}>
+      }).then(()=>{setEditing(undefined);setRuleEvent('transplant');}))}>
         <label>Clave de regla<input name="key" pattern="[a-z0-9-]{2,80}" required /></label>
         <label>Versión<input name="version" type="number" min="1" step="1" required /></label>
         <label>Etapa<select name="stage"><option value="nursery">Vivero</option><option value="growing">Crecimiento</option><option value="productive">Producción</option><option value="harvest">Cosecha</option></select></label>
@@ -95,6 +112,8 @@ export function CoffeeStaff() {
       {fieldRules.data?.map(rule=><article key={rule.id}>
         <strong>{rule.title} · Versión {rule.version}</strong>
         <p>{rule.stage} · {rule.explanation}</p>
+        <button type="button" disabled={busy} onClick={()=>{setRuleEvent(rule.event);setEditing({...rule});}}>Editar como nueva versión</button>
+        {!rule.superseded_at&&<form onSubmit={event=>{event.preventDefault();if(window.confirm("¿Retirar esta regla de la agenda? Los resultados anteriores se conservarán."))void submit(event,()=>post("/field-rules/"+rule.id+"/archive",{}));}}><button disabled={busy}>{rule.approved_at?"Retirar regla":"Eliminar borrador"}</button></form>}
         {rule.illustration?.alt_text && <>
           <button type="button" onClick={()=>setPreviewRule(previewRule===rule.id ? null : rule.id)}>{previewRule===rule.id ? 'Ocultar ilustración' : 'Ver ilustración'}</button>
           {previewRule===rule.id && guidePreview.error && <p role="alert">{guidePreview.error}</p>}

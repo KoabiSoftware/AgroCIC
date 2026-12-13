@@ -12,6 +12,8 @@ import { lamasWorkbookHash, sampleReview } from './soil-review';
 import { checkCoffeePilotPublication, coffeePilotDefinition, coffeePilotProposal, coffeePilotVersion, compareCoffeePilotInputs } from './coffee-pilot';
 import { coffeeForm, fieldCatalog, hashOriginal, mappedWorkbookRow, metadataColumns, readSoilWorkbook, soilWorkbookTemplate, workbookMethodPreview, workbookRows, xlsxMime } from './soil-workbook';
 
+import {compareSheet} from './soil-comparison';
+import { archiveSource, describeFile } from './soil-sources';
 const bucket='agrocic-soil';
 const uuid=new ParseUUIDPipe();
 const upload=FileInterceptor('file',{limits:{files:1,fileSize:10*1024*1024,fields:3,fieldSize:1024*1024}});
@@ -78,6 +80,58 @@ export async function soilSignedUrl(ctx:AuthRequest,path:string) {
 export class SoilWorkspaceController {
   constructor(@Inject(SupabaseFactory) private readonly factory:SupabaseFactory) {}
 
+  @Get('sources') async sources(@Context() ctx:AuthRequest){
+    return unwrap(await ctx.db.from('soil_sources').select('sha256,filename,summary,created_at').order('created_at',{ascending:false}));
+  }
+
+  @Get('sources/:hash') async downloadSource(@Context() ctx:AuthRequest,@Param('hash') hash:string){
+    const key=checked(z.string().regex(/^[a-f0-9]{64}$/),hash);
+    const row=unwrap<Row>(await ctx.db.from('soil_sources').select('filename').eq('sha256',key).single());
+    return unwrap(await ctx.db.storage.from('agrocic-sources').createSignedUrl(key,180,{download:row.filename}));
+  }
+
+  @Post('sources') @UseInterceptors(upload)
+  async sourceUpload(@Context() ctx:AuthRequest,@UploadedFile() file:Express.Multer.File,@Body() body:Record<string,string>){
+    if(!file?.size)throw new BadRequestException('Selecciona un archivo.');
+    const {prefix,confirm}=checked(z.object({prefix:z.string().default('GEO26'),confirm:z.string().optional()}),body);
+    const {samples=[],summary,mime}=await describeFile(file.originalname,file.buffer,prefix);
+    const hash=hashOriginal(file.buffer);
+    const keys=samples.map(s=>s.sample_code);
+    const existing=new Set<string>();
+    for(let i=0;i<keys.length;i+=40){
+      const rows=unwrap(await ctx.db.from('soil_analyses').select('sample_code').in('sample_code',keys.slice(i,i+40)));
+      for(const r of rows)existing.add(r.sample_code);
+    }
+    const archived=unwrap<Row|null>(await ctx.db.from('soil_sources').select('summary').eq('sha256',hash).maybeSingle());
+    if(archived?.summary?.prefix && archived.summary.prefix!==prefix)
+      throw new ConflictException('El archivo ya está registrado con el prefijo '+archived.summary.prefix);
+    if(samples.length){
+      const matches=unwrap(await ctx.db.from('soil_analyses').select('source_row').eq('source_sha256',hash));
+      for(const r of matches)if(r.source_row?.startsWith('geo:'))existing.add(prefix+'-'+r.source_row.slice(4));
+      // A source ID may have been reconciled to a laboratory report with its own code.
+      const linked=unwrap(await ctx.db.from('soil_analyses').select('observations').like('observations','%'+prefix+'-% · %'));
+      for(const row of linked)for(const key of keys)if(row.observations?.includes(key+' · '))existing.add(key);
+    }
+    const pending=samples.filter(s=>!existing.has(s.sample_code)).map(s=>({
+      ...checked(draftSchema,s),origin:'manual',source_sha256:hash,source_row:'geo:'+s.externalId
+    }));
+    const preview={hash,summary,known:!!archived,rows:samples.map(s=>({code:s.sample_code,crop:s.crop,place:s.district,warnings:s.warnings,exists:existing.has(s.sample_code)}))};
+    if(!confirm)return preview;
+    if(confirm!==hash)throw new ConflictException('Revisa nuevamente el archivo.');
+    await archiveSource(ctx.db,file.originalname,file.buffer,mime,summary);
+    const added=pending.length?dbChange<Row[]>(await ctx.db.rpc('save_soil_samples',{p_samples:pending})).length:0;
+    return {...preview,added};
+  }
+
+  @Get('map-values') async mapValues(@Context() ctx:AuthRequest){
+    const samples=await this.all((from,to)=>ctx.db.from('soil_analyses').select('id,review_status,proposed_parameters,validated_parameters,altitude_m,retired_at')
+      .not('latitude','is',null).order('id').range(from,to));
+    return samples.map((s:Row)=>({id:s.id,status:s.retired_at?'Retirada':s.review_status==='validated'?'Validada':'Por verificar',
+      values:Object.fromEntries([['altitude_m',s.altitude_m],...(s.review_status==='validated'?s.validated_parameters:s.proposed_parameters)
+        .filter((f:Row)=>f.code && f.value!=null && (typeof f.value==='number'||['risk','riesgo_aluminio','texture','sample_crop'].includes(f.code)))
+        .map((f:Row)=>[f.code,f.value])])}));
+  }
+
   @Get('localities')
   async localities(@Context() ctx:AuthRequest) {
     return this.all((from,to)=>ctx.db.from('soil_localities').select('id,department,province,district,locality').order('department').order('id').range(from,to));
@@ -121,7 +175,9 @@ export class SoilWorkspaceController {
     const sample=unwrap<Row|null>(result);
     if(!sample) throw new NotFoundException('Análisis no encontrado.');
     const history=unwrap(await ctx.db.from('soil_analysis_revisions').select('*').eq('analysis_id',id).order('revision',{ascending:false}).limit(100));
-    return {...sample,...sampleReview(sample),history};
+    const source=unwrap<Row|null>(await ctx.db.from('soil_sources').select('summary').eq('sha256','962fbeeedf7a55bc65d2cea53dccf6180677683a39f0dac212bccb130de367da').maybeSingle());
+    const comparison=compareSheet(sample.review_status==='validated'?sample.validated_parameters:sample.proposed_parameters,source?.summary?.sheets?.[0]?.rules??[]);
+    return {...sample,...sampleReview(sample),history,comparison};
   }
 
   @Get('samples/:id/original')
@@ -220,12 +276,13 @@ export class SoilWorkspaceController {
 
   @Post('geojson')
   async geojson(@Context() ctx:AuthRequest,@Body() body:unknown) {
-    const feature=z.object({id:z.union([z.string().trim().min(1).max(100),z.number()]),geometry:z.object({type:z.literal('Point'),
+    const feature=z.object({id:z.union([z.string().trim().min(1).max(100),z.number()]).optional(),properties:z.object({id:z.union([z.string(),z.number()]).optional()}).optional(),geometry:z.object({type:z.literal('Point'),
       coordinates:z.union([z.tuple([longitude,latitude]),z.tuple([longitude,latitude,altitude])])})});
     const data=checked(z.object({confirm:z.boolean().default(false),collection:z.object({type:z.literal('FeatureCollection'),features:z.array(feature).min(1).max(150)})}),body);
     const matches:Row[]=[], unlinked:Row[]=[];
     for(const item of data.collection.features) {
-      const id=String(item.id);
+      const id=String(item.id ?? item.properties?.id);
+      if(item.id==null&&item.properties?.id==null)throw new BadRequestException('Falta el identificador de la muestra.');
       const parsedId=z.uuid().safeParse(id);
       const query=ctx.db.from('soil_analyses').select('*,location:soil_localities(*)').limit(2);
       const rows=unwrap<Row[]>(await (parsedId.success ? query.eq('id',id) : query.eq('sample_code',id)));

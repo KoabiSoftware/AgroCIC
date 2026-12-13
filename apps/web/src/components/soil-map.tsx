@@ -3,11 +3,12 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { LatLngTuple, LayerGroup, Map as LeafletMap } from "leaflet";
 import "leaflet/dist/leaflet.css";
+import {useResource} from "./workspace-ui";
 import type { Row } from "@/lib/types";
 
 const tileUrl=process.env.NEXT_PUBLIC_SOIL_MAP_TILES||"https://tile.openstreetmap.org/{z}/{x}/{y}.png";
 const attribution='© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>';
-type Point={id:string;label:string;latitude:number;longitude:number;plot:boolean};
+type Point={color?:string;id:string;label:string;latitude:number;longitude:number;plot:boolean};
 type SoilLayer="samples"|"plots";
 type LayerVisibility=Record<SoilLayer,boolean>;
 type MapLayers={map:LeafletMap;groups:Record<SoilLayer,LayerGroup>};
@@ -21,12 +22,28 @@ function updateLayers({map,groups}:MapLayers,visibility:LayerVisibility) {
 }
 
 export function SoilMap({samples,plots,open}:{samples:Row[];plots:Row[];open?:(id:string)=>void}) {
-  const data=[...samples.map(row=>({id:String(row.id),label:String(row.label),latitude:row.latitude,longitude:row.longitude,plot:false})),
+  const [field,setField]=useState("");
+  const metrics:Record<string,string>={ph:"pH",cec:"CIC (meq/100 g)",organic_matter:"Materia orgánica (%)",nitrogen:"N (%)",phosphorus:"P (ppm)",potassium_available:"K (ppm)",altitude_m:"Altitud (m)",riesgo_aluminio:"Riesgo de aluminio",texture:"Textura",sample_crop:"Cultivo"};
+  const result=useResource<Row[]>(field?"/soil-workspace/map-values":null,0,true);
+  const byId=new Map(result.data?.map(r=>[r.id,r]));
+  const values=samples.map(s=>byId.get(s.id)?.values[field]).filter(v=>v!=null);
+  const numbers=values.filter(v=>typeof v==="number");
+  const categories=[...new Set(values)].sort();
+  const lo=Math.min(...numbers),hi=Math.max(...numbers);
+  const color=(v:unknown)=>v==null?"#727982":typeof v==="number"?"hsl("+Math.round(210-175*(v-lo)/Math.max(hi-lo,0.0001))+",70%,40%)":"hsl("+((categories.indexOf(v)*137+170)%360)+",60%,35%)";
+  const data=[...samples.map(row=>{
+    const meta=byId.get(row.id),v=meta?.values[field];
+    return {id:String(row.id),label:String(row.label)+(field?" · "+metrics[field]+" · "+(v??"Sin dato")+" · "+(meta?.status??""):""),color:field?color(v):undefined,latitude:row.latitude,longitude:row.longitude,plot:false};
+  }),
     ...plots.map(row=>({id:String(row.id),label:String(row.name),latitude:row.latitude,longitude:row.longitude,plot:true}))]
     .filter(row=>Number.isFinite(row.latitude)&&Math.abs(row.latitude)<=90&&Number.isFinite(row.longitude)&&Math.abs(row.longitude)<=180);
   if(!data.length)return <p>No hay puntos confirmados para estos filtros.</p>;
   const plotCount=data.filter(point=>point.plot).length;
-  return <SoilMapView coordinates={JSON.stringify(data)} counts={{samples:data.length-plotCount,plots:plotCount}} open={open} />;
+  return <><div className="soil-inline"><label>Mostrar en el mapa<select value={field} onChange={e=>setField(e.target.value)}><option value="">Todos los puntos</option>{Object.entries(metrics).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
+  {field&&<><span>Incluye puntos por verificar · gris sin dato</span>
+  {(numbers.length?[...new Set([lo,hi])]:categories).map(v=><span key={String(v)}><b style={{color:color(v)}}>● </b>{String(v)}</span>)}</>}
+  {result.error&&<p role="alert">{result.error}</p>}</div>
+  <SoilMapView coordinates={JSON.stringify(data)} counts={{samples:data.length-plotCount,plots:plotCount}} open={open} /></>;
 }
 
 function SoilMapView({coordinates,counts,open}:{coordinates:string;counts:Record<SoilLayer,number>;open?:(id:string)=>void}) {
@@ -70,7 +87,7 @@ function SoilMapView({coordinates,counts,open}:{coordinates:string;counts:Record
         const groupLabel=point.plot?"parcelas":"muestras";
         const title=count===1?point.label:`${count} ${groupLabel} en este punto`;
         const size=count>1?24:point.plot?16:20;
-        const icon=L.divIcon({className:`soil-map-pin ${point.plot?"soil-map-parcel":"soil-map-sample"}`,iconSize:[size,size],html:count>1?String(count):""});
+        const icon=L.divIcon({className:`soil-map-pin ${point.plot?"soil-map-parcel":"soil-map-sample"}`,iconSize:[size,size],html:point.color?'<span style="display:block;width:100%;height:100%;border-radius:50%;background:'+point.color+'">'+(count>1?String(count):"")+'</span>':count>1?String(count):""});
         const popup=document.createElement("div");
         const name=document.createElement("strong");name.textContent=title;popup.append(name);
         const location=document.createElement("p");location.textContent=`${point.latitude}, ${point.longitude}`;popup.append(location);

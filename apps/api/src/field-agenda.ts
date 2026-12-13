@@ -3,7 +3,8 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsIn, IsInt, IsObject, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength } from 'class-validator';
 import sharp from 'sharp';
 import { DomainService, unwrap } from './domain';
-import { AuthRequest, Context, Roles } from './security';
+import {parcelGuidance} from './parcel-guidance';
+import { AuthRequest, Context, Roles,SupabaseFactory } from './security';
 import { limaDate } from './field-assistant';
 import { SoilParcelService } from './soil-parcel';
 
@@ -40,10 +41,12 @@ const observationOptions:Record<string,string[]>={
   incident_type:['waterlogging','standing_water','physical_damage','frost','strong_wind','other'],
 };
 
+class Followup { @IsOptional() @IsUUID() id?:string; @IsIn(["better","same","worse"]) outcome:string; }
+
 @Controller()
 export class FieldAgendaController {
   constructor(@Inject(DomainService) private readonly domain:DomainService,
-    @Inject(SoilParcelService) private readonly soil:SoilParcelService) {}
+    @Inject(SoilParcelService) private readonly soil:SoilParcelService,@Inject(SupabaseFactory) private readonly factory:SupabaseFactory) {}
 
   @Get('crops/:id/agenda') async agenda(@Context() ctx:AuthRequest,@Param('id',uuid) id:string) {
     const crop=await this.domain.crop(ctx,id);
@@ -55,7 +58,7 @@ export class FieldAgendaController {
     }
     const evaluation=ownsActiveCrop
       ? unwrap<any>(await ctx.db.rpc('evaluate_field_agenda',{p_crop_id:id})) : {missing:[],review_count:0,routine_evaluated:false};
-    const tasks=unwrap<any[]>(await ctx.db.from('tasks').select('*,rule:field_rules(*)').eq('crop_id',id)
+    const tasks=unwrap<any[]>(await ctx.db.from('tasks').select('*,rule:field_rules(*),followup:field_followups(outcome,created_at)').eq('crop_id',id)
       .not('field_rule_id','is',null).eq('field_obsolete',false).order('due_at',{nullsFirst:false}).limit(500));
     const today=limaDate();
     const result=tasks.map(task=>{
@@ -71,7 +74,25 @@ export class FieldAgendaController {
       return {...task,blocked_reason:task.rule.event==='plan_calculated' && !currentCalculation ? 'El equipo técnico debe confirmar el cálculo vigente.' : blocked,scheduled_day:day,
         ...(task.rule.event==='plan_calculated' ? {plan_calculation_id:task.field_event_key,recommended_amounts:amounts} : {})};
     });
-    return {...evaluation,stage:crop.stage,tasks:result,calculation};
+    const guidance=ownsActiveCrop&&crop.crop_type?.slug==='cafe'
+      ?await parcelGuidance(ctx,this.factory,crop,result,calculation).catch(()=>null):null;
+    return {...evaluation,stage:crop.stage,tasks:result,calculation,guidance};
+  }
+
+  @Post('tasks/:id/followup') async outcome(@Context() ctx:AuthRequest,@Param('id',uuid) id:string,@Body() body:Followup){
+    const entry=await ctx.db.from('field_followups').insert({task_id:id,outcome:body.outcome});
+    if(entry.error?.code!=='23505')unwrap(entry);
+    return unwrap(await ctx.db.from('field_followups').select('*').eq('task_id',id).single());
+  }
+
+  @Roles('agronomist','admin') @Get('agronomy/guidance') async monitoring(@Context() ctx:AuthRequest){
+    return unwrap(await ctx.db.from('parcel_guidance').select('*,crop:crops(name)').order('created_at',{ascending:false}).limit(100));
+  }
+
+  @Post('field-rules/:id/archive') async archive(@Context() ctx:AuthRequest,@Param('id',uuid) id:string){
+    await this.principal(ctx);
+    unwrap(await ctx.db.rpc('archive_field_rule',{p_id:id}));
+    return {archived:true};
   }
 
   @Get('me/task-reminders') async reminders(@Context() ctx:AuthRequest) {
@@ -112,8 +133,8 @@ export class FieldAgendaController {
         !Object.hasOwn(observationOptions,field)||!observationOptions[field].includes(value))))
       throw new BadRequestException('Elige condiciones válidas para la observación.');
     if((body.observation_days??1)>(body.observation_window_days??1) ||
-      ((body.observation_days??1)>1 || (body.observation_window_days??1)>1) && !body.observation_conditions?.library_entry_id)
-      throw new BadRequestException('Selecciona una guía y un periodo suficiente para las observaciones.');
+      ((body.observation_days??1)>1 || (body.observation_window_days??1)>1) && !conditions.length)
+      throw new BadRequestException('Selecciona una condición y un periodo suficiente para las observaciones.');
     return unwrap(await ctx.db.from('field_rules').insert(body).select('*').single());
   }
   @Post('field-rules/:id/approve') @HttpCode(200) async approve(@Context() ctx:AuthRequest,@Param('id',uuid)id:string) {

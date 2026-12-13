@@ -73,6 +73,8 @@ export class SoilParcelService {
               .order('id').range(start,start+499));
             for(const row of rows) {
               if(row.latitude==null||row.longitude==null) continue;
+              const cropLabel=row.validated_parameters?.find((field:SoilField)=>field.code==='sample_crop')?.value;
+              if(cropLabel!=null && normalized(String(cropLabel))!==normalized(crop.crop_type?.slug??''))continue;
               const place=await parcelDistrict(String(row.latitude),String(row.longitude));
               if(!place||(['district','province','department'] as const).some(key=>normalized(place[key])!==normalized(territory[key]))) continue;
               candidates.push({...row,fields:row.validated_parameters??[],department:place.department} as Reference);
@@ -92,7 +94,9 @@ export class SoilParcelService {
         }
       }
     }
-    const publicSource=chosen && {...chosen,type:status,message:messages[status]};
+    const publicSource=chosen && {...chosen,type:status,message:messages[status],measurements:{
+      ph:measuredField(fields,'ph','pH'),cec:measuredField(fields,'cec','meq/100 g'),organic_matter:measuredField(fields,'organic_matter','%')
+    }};
     if(admin) unwrap(await admin.from('soil_parcel_assessments').upsert({crop_id:cropId,status,public_source:publicSource??null,evaluated_at:new Date().toISOString()}));
     let result:ReturnType<typeof runMethod>['result']=null;
     let interpretations;

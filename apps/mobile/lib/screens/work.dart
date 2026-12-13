@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../core/api.dart';
 import '../core/app_state.dart';
 import '../core/models.dart';
+import '../core/offline_guidance.dart';
 import '../core/theme.dart';
 import '../core/task_reminders.dart';
 import '../widgets/parcel_banner.dart';
@@ -69,6 +70,152 @@ class RegionalRecommendation extends StatelessWidget {
                   ),
               ],
             ),
+        ],
+      ),
+    );
+  }
+}
+
+class ParcelGuidance extends StatelessWidget {
+  const ParcelGuidance({
+    super.key,
+    required this.cropId,
+    required this.guidance,
+    required this.results,
+    required this.reload,
+    required this.pending,
+  });
+  final String cropId;
+  final Json guidance;
+  final List<Json> results, pending;
+  final VoidCallback reload;
+
+  @override
+  Widget build(BuildContext context) {
+    final state = context.watch<AppState>();
+    final local =
+        state.queue.items
+            .where(
+              (r) =>
+                  r['crop_id'] == cropId &&
+                  r['path'] == '/crops/$cropId/reports' &&
+                  r['report_saved'] != true,
+            )
+            .map((r) => asJson(r['body']))
+            .toList();
+    final completed =
+        results
+            .where(
+              (t) =>
+                  t['status'] == 'completed' &&
+                  t['followup'] == null &&
+                  !state.queue.items.any(
+                    (r) => r['path'] == '/tasks/${t['id']}/followup',
+                  ),
+            )
+            .toList()
+          ..sort(
+            (a, b) => stringOf(b['due_at']).compareTo(stringOf(a['due_at'])),
+          );
+    final last = completed.firstOrNull;
+    final soil = asJson(guidance['soil']);
+    final priority =
+        pending.where((t) => t['id'] == guidance['task_id']).firstOrNull;
+    if (guidance.isEmpty && local.isEmpty && last == null) {
+      return const SizedBox.shrink();
+    }
+    return Surface(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SectionTitle(
+            local.isNotEmpty
+                ? 'Revisión sin sincronizar'
+                : guidance['priority'] == true
+                ? 'Revisar primero'
+                : 'Seguimiento de tu parcela',
+          ),
+          if (local.isNotEmpty) ...[
+            const Text(
+              'Tienes reportes en este dispositivo. Sincroniza para actualizar tu agenda.',
+            ),
+            for (final r in localSuggestions(
+              guidance,
+              local,
+              DateTime.now().toUtc(),
+            ))
+              ExpansionTile(
+                title: Text('${r['title']} · orientación local'),
+                children: [
+                  for (final step in r['steps'] as List)
+                    ListTile(title: Text(step.toString())),
+                ],
+              ),
+          ] else if (guidance.isNotEmpty) ...[
+            Text(
+              '${guidance['reports']} reportes en 7 días · ${guidance['source'] == 'openai' ? 'IA y reglas' : 'Reglas de seguimiento'}',
+            ),
+            smallGap,
+            Text(stringOf(guidance['note'])),
+            if (soil.isNotEmpty)
+              Text(
+                'Referencia de la zona · pH ${soil['ph'] ?? '—'} · CIC ${soil['cec'] ?? '—'} meq/100 g',
+              ),
+            if (priority != null)
+              TextButton(
+                onPressed: () async {
+                  await pushPage(context, TaskDetailPage(task: priority));
+                  if (context.mounted) reload();
+                },
+                child: Text(stringOf(priority['title'])),
+              ),
+          ],
+          if (last != null) ...[
+            smallGap,
+            Text('¿Cómo evolucionó el cultivo después de «${last['title']}»?'),
+            Wrap(
+              children: [
+                for (final item
+                    in const {
+                      'better': 'Mejoró',
+                      'same': 'Sigue igual',
+                      'worse': 'Empeoró',
+                    }.entries)
+                  TextButton(
+                    onPressed:
+                        state.queue.busy
+                            ? null
+                            : () async {
+                              try {
+                                final saved = await state.queue.save(
+                                  path: '/tasks/${last['id']}/followup',
+                                  cropId: cropId,
+                                  body: {
+                                    'id': const Uuid().v4(),
+                                    'outcome': item.key,
+                                  },
+                                );
+                                if (!context.mounted) return;
+                                showMessage(
+                                  context,
+                                  saved.queued
+                                      ? 'Seguimiento pendiente de sincronizar.'
+                                      : item.key == 'better'
+                                      ? 'Evolución registrada.'
+                                      : 'Enviado a revisión agronómica.',
+                                );
+                                reload();
+                              } catch (e) {
+                                if (context.mounted) {
+                                  showMessage(context, errorMessage(e));
+                                }
+                              }
+                            },
+                    child: Text(item.value),
+                  ),
+              ],
+            ),
+          ],
         ],
       ),
     );
@@ -237,6 +384,14 @@ class WorkTab extends StatelessWidget {
                         compact: compact,
                       ),
                     ),
+                  gap,
+                  ParcelGuidance(
+                    cropId: cropId,
+                    guidance: asJson(agenda['guidance']),
+                    results: results,
+                    pending: pending,
+                    reload: reload,
+                  ),
                   gap,
                   ResponsiveSections(
                     first: [
