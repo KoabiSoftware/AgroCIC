@@ -37,6 +37,13 @@ class CoursesPage extends StatelessWidget {
           Expanded(
             child: RealtimeBody(
               table: 'learning_revision',
+              initialData:
+                  state.cachedDownload('/learning/courses') == null
+                      ? null
+                      : [
+                        state.cachedDownload('/learning/courses'),
+                        state.progress,
+                      ],
               load:
                   () => Future.wait([
                     state.downloaded(

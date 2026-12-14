@@ -20,7 +20,10 @@ class ProgressTab extends StatelessWidget {
     const catalog = '/learning/courses';
     return RealtimeBody(
       table: 'learning_revision',
-      initialData: [app.progress, app.cachedDownload(catalog) ?? const []],
+      initialData:
+          app.cachedDownload(catalog) == null
+              ? null
+              : [app.progress, app.cachedDownload(catalog)],
       load:
           () => Future.wait([
             app.downloaded('/progress', offlineDefault: app.progress),
@@ -52,7 +55,9 @@ class ProgressTab extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Text(
-                      'Nivel ${level['tier'] ?? 1}',
+                      target > floor
+                          ? 'Nivel ${level['tier'] ?? 1} · ${(100 * (points - floor) / (target - floor)).clamp(0, 100).floor()}% hacia el siguiente nivel'
+                          : 'Nivel ${level['tier'] ?? 1}',
                       style: TextStyle(color: colors.muted),
                     ),
                     Text(
@@ -107,6 +112,47 @@ class ProgressTab extends StatelessWidget {
                   ],
                 ),
               ),
+              if (progress['totals'] != null) ...[
+                const SectionTitle('Mi actividad'),
+                Surface(
+                  child: LayoutBuilder(
+                    builder: (context, box) {
+                      final totals = asJson(progress['totals']);
+                      return Wrap(
+                        spacing: 12,
+                        runSpacing: 18,
+                        children: [
+                          for (final fact in [
+                            ('plots', 'Parcelas registradas'),
+                            ('reports', 'Reportes'),
+                            ('activities', 'Labores'),
+                            ('lessons', 'Lecciones completadas'),
+                          ])
+                            SizedBox(
+                              width: (box.maxWidth - 12) / 2,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    '${totals[fact.$1] ?? 0}',
+                                    style:
+                                        Theme.of(
+                                          context,
+                                        ).textTheme.headlineSmall,
+                                  ),
+                                  Text(
+                                    fact.$2,
+                                    style: TextStyle(color: colors.muted),
+                                  ),
+                                ],
+                              ),
+                            ),
+                        ],
+                      );
+                    },
+                  ),
+                ),
+              ],
               const SectionTitle('Niveles'),
               for (final item in asList(progress['levels'])) ...[
                 Surface(

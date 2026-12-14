@@ -27,7 +27,7 @@ export function AccountUsage({user,close}:{user:Row;close:()=>void}){
         <h3>Parcelas activas · {plots.length}</h3>
         {plots.length>0&&<FieldMap points={plots.map(p=>({id:p.id,label:p.name+" · "+p.type,latitude:p.latitude,longitude:p.longitude,plot:true}))}/>}
         {plots.map(p=><article key={p.id}><strong>{p.name} · {p.type}</strong>
-          <span>{[label(p.stage),p.area?p.area+" ha":null,p.reports+" reportes"].filter(Boolean).join(" · ")}</span>
+          <span>{[label(p.stage),p.area?p.area+" ha":null,p.reports+(p.reports===1?" reporte":" reportes")].filter(Boolean).join(" · ")}</span>
           <small>{p.location||""}{p.latitude==null?" · Sin coordenadas":""}</small></article>)}
         <small>Los totales incluyen el historial de la cuenta. La última actividad considera accesos, visitas y registros guardados.</small>
       </>}

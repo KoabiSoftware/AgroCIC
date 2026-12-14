@@ -55,7 +55,8 @@ class ProfileAvatar extends StatelessWidget {
 }
 
 class ProfileTab extends StatelessWidget {
-  const ProfileTab({super.key});
+  const ProfileTab({super.key, this.onProgress});
+  final VoidCallback? onProgress;
   @override
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
@@ -99,18 +100,37 @@ class ProfileTab extends StatelessWidget {
                   ],
                 ),
                 smallGap,
-                TextButton(
-                  onPressed: () => pushPage(context, const EditProfilePage()),
-                  child: const Text('Editar perfil'),
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 6,
+                  children: [
+                    OutlinedButton(
+                      onPressed:
+                          () => pushPage(context, const EditProfilePage()),
+                      child: const Text('Editar perfil'),
+                    ),
+                    if (onProgress != null)
+                      FilledButton.tonal(
+                        onPressed: onProgress,
+                        child: Text(
+                          'Mi progreso · ${state.progress['points'] ?? 0} puntos',
+                        ),
+                      ),
+                  ],
                 ),
+                smallGap,
+                Text(
+                  '${state.crops.length} parcelas activas · ${asJson(state.progress['totals'])['reports'] ?? '—'} reportes',
+                ),
+                if (state.queue.count > 0)
+                  TextButton(
+                    onPressed: () => pushPage(context, const SyncPage()),
+                    child: Text(
+                      '${state.queue.count} pendientes de sincronizar',
+                    ),
+                  ),
               ],
             ),
-          ),
-          gap,
-          ActionRow(
-            icon: Icons.school_outlined,
-            title: 'Capacitaciones',
-            onTap: () => pushPage(context, const CoursesPage()),
           ),
           gap,
           ResponsiveSections(
@@ -164,21 +184,38 @@ class ProfileTab extends StatelessWidget {
                                 ),
                             child: const Text('Biblioteca'),
                           ),
-                          OutlinedButton.icon(
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: context.agroColors.error,
+                          if (state.crops.length > 1)
+                            DropdownButton<String>(
+                              value: state.selectedCropId,
+                              isExpanded: true,
+                              items: [
+                                for (final c in state.crops)
+                                  DropdownMenuItem(
+                                    value: stringOf(c['id']),
+                                    child: Text(
+                                      stringOf(c['name']),
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                              ],
+                              onChanged: (id) {
+                                if (id != null) state.selectCrop(id);
+                              },
                             ),
-                            onPressed: () => confirmDeleteParcel(context, crop),
-                            icon: const Icon(Icons.delete_outline),
-                            label: const Text('Eliminar parcela'),
-                          ),
                         ],
                       ),
                     ],
                   ),
                 ),
               ],
-              const SectionTitle('Modalidad de cuenta'),
+              const SectionTitle('Aprendizaje y plan'),
+              ActionRow(
+                icon: Icons.school_outlined,
+                title: 'Capacitaciones',
+                subtitle: 'Ver cursos y canjes',
+                onTap: () => pushPage(context, const CoursesPage()),
+              ),
+              smallGap,
               ActionRow(
                 icon: Icons.badge_outlined,
                 title:
@@ -222,6 +259,19 @@ class ProfileTab extends StatelessWidget {
                 title: 'Ayuda para empezar',
                 onTap: () => pushPage(context, const HelpPage()),
               ),
+              if (state.crop case final selected?)
+                ExpansionTile(
+                  title: const Text('Administrar parcela'),
+                  children: [
+                    TextButton(
+                      onPressed: () => confirmDeleteParcel(context, selected),
+                      style: TextButton.styleFrom(
+                        foregroundColor: context.agroColors.error,
+                      ),
+                      child: Text('Eliminar parcela · ${selected['name']}'),
+                    ),
+                  ],
+                ),
             ],
           ),
         ],

@@ -995,6 +995,8 @@ class _ReportsPageState extends State<ReportsPage> {
       title: 'Historial de reportes',
       child: RemoteBody(
         key: ValueKey((cropId, context.watch<AppState>().recordsRevision)),
+        keepData: true,
+        initialData: state.cachedDownload('/crops/$cropId/reports'),
         load: () => state.downloaded('/crops/$cropId/reports'),
         builder: (data, reload) {
           final latest = asList(data);

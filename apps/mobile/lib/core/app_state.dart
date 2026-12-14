@@ -283,6 +283,13 @@ class AppState extends ChangeNotifier {
         _loadedUser == actor &&
         request == _summaryRequest) {
       summary = asJson(result);
+      if (cachedDownload('/crops/$cropId/reports') == null) {
+        unawaited(
+          downloaded(
+            '/crops/$cropId/reports',
+          ).then<void>((_) {}, onError: (Object _) {}),
+        );
+      }
       if (userId != null) {
         await prefs.setString(
           'agrocic.summary.$actor.$cropId',

@@ -17,7 +17,7 @@ export function ActivityChart({usage:u}:{usage:Usage}){
   return <div className="dashboard-graphs usage-charts">
     <section className="card metric-panel">
       <div className="dash-heading"><h2>Participación diaria</h2><small>Últimos 14 días · Perú</small></div>
-      <div className="usage-legend"><span><b>{u.people}</b> cuentas con actividad</span><span><b>{u.actions}</b> acciones</span></div>
+      <div className="usage-legend"><span><b>{u.people}</b> {u.people===1?"cuenta":"cuentas"} con actividad</span><span><b>{u.actions}</b> {u.actions===1?"acción":"acciones"}</span></div>
       <div className="trend">
         {[0,1,2,3,4].map(n=><div key={n} className="dash-line" style={{bottom:n*25+"%"}}><span>{n*max/4}</span></div>)}
         <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
@@ -36,11 +36,11 @@ export function ActivityChart({usage:u}:{usage:Usage}){
           {(i%3===0&&i<last-1||i===last)&&<small>{stamp(d.day)}</small>}
         </button>)}
       </div>
-      <div className="dash-selection"><strong>{stamp(picked.day)}</strong><span>{picked.people} cuentas</span><span>{picked.actions} acciones</span></div>
+      <div className="dash-selection"><strong>{stamp(picked.day)}</strong><span>{picked.people} {picked.people===1?"cuenta":"cuentas"}</span><span>{picked.actions} {picked.actions===1?"acción":"acciones"}</span></div>
     </section>
     <section className="card metric-panel usage-split">
       <h2>Acciones de los últimos 14 días</h2>
-      <p className="dash-note">{u.farmers} cuentas de agricultor con actividad</p>
+      <p className="dash-note">{u.farmers} {u.farmers===1?"cuenta":"cuentas"} de agricultor con actividad</p>
       {categories.map(([name,count])=><div key={name}><span>{name}</span><strong>{count}</strong>
         <div><i style={{width:100*count/Math.max(u.actions,1)+"%"}}/></div></div>)}
       <details><summary>Cómo se mide el uso</summary>

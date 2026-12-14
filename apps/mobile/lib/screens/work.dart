@@ -293,7 +293,8 @@ class WorkTab extends StatelessWidget {
             accountScoped: true,
             onPullToRefresh: reloadPlans,
             revision: state.recordsRevision + refreshRevision,
-            initialData: savedAgenda ?? const <String, dynamic>{},
+            initialData: savedAgenda,
+            loadingView: const Center(child: CircularProgressIndicator()),
             load: () async {
               try {
                 final agenda = await state.downloaded(agendaPath);

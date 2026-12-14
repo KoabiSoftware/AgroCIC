@@ -140,7 +140,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
   const navAttempt=useRef(0);
   const [preparing,setPreparing]=useState("");
   const [profilePane,setProfilePane]=useState("parcel");
-  useEffect(()=>{navAttempt.current++;setPreparing("");},[view,activeCropId]);
+  useEffect(()=>{navAttempt.current++;setPreparing("");},[view]);
   const [pendingRecords,setPendingRecords]=useState<PendingFieldRecord[]>([]);
   const [syncing,setSyncing]=useState(false);
   const [syncError,setSyncError]=useState("");
@@ -339,6 +339,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
     setNotice("");
   }
   function rememberCrop(id:string) {
+    navAttempt.current++;setPreparing("");
     try { sessionStorage.setItem(activeParcelKey,id); } catch {}
     setSelectedId(id);
   }
@@ -571,23 +572,32 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
   const sectionTitle = accountPage ? "Mi cuenta" : view === "home" && firstName ? `Hola, ${firstName}` :
     ({profile:"Perfil", reports:"Historial de reportes"} as Record<string,string>)[view] ??
     fieldSections.find((item) => item.id === view)?.title ?? "Notificaciones";
-  function pathsFor(section:string){
+  function pathsFor(section:string,cropId=activeCropId){
     if(section==="learning"||section==="progress")return ["/learning/courses","/progress"];
     if(section==="notifications")return ["/notifications"];
-    if(!activeCropId)return [];
-    const base="/crops/"+activeCropId;
+    if(!cropId)return [];
+    const base="/crops/"+cropId;
     if(section==="reports")return [base+"/reports"];
     if(section==="tasks")return [base+"/plans"];
-    if(section==="profile"||section==="home")return [base+"/summary"];
+    if(section==="profile"||section==="home")return [base+"/summary","/progress"];
     return [];
   }
   async function goToFarmerView(section: string) {
     const attempt=++navAttempt.current;
     setPreparing("");
     if(accountPage && section !== "profile") { router.push(`/app?section=${section}`); return; }
-    const paths=pathsFor(section);
+    let cropId=activeCropId;
+    if(crops.loading&&["profile","home","tasks","reports"].includes(section)){
+      setPreparing(section);
+      await warm(["/crops?scope=own"]);
+      if(!scope.isCurrent()||attempt!==navAttempt.current)return;
+      const rows=cachedResource<Crop[]>(scope,resourceKey(auth.profile?.role,"/crops?scope=own"));
+      cropId=(rows?.find(c=>c.id===selectedId)??rows?.[0])?.id;
+      setPreparing("");
+    }
+    const paths=pathsFor(section,cropId);
     // The agenda evaluates field rules, so only request it on explicit navigation.
-    if(section==="tasks"&&activeCropId)paths.push("/crops/"+activeCropId+"/agenda");
+    if(section==="tasks"&&cropId)paths.push("/crops/"+cropId+"/agenda");
     if(paths.some(path=>cachedResource(scope,resourceKey(auth.profile?.role,path))===undefined)){
       setPreparing(section);
       await warm(paths);
@@ -962,7 +972,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
               </section>
               {fieldExperience && <div className="profile-shortcuts">
                 <button onClick={()=>goToFarmerView("progress")}><strong>{progress.data?.level?.label??"Progreso"}</strong>
-                  <span>{progress.data?progress.data.points+" puntos · "+progress.data.available_coins+" monedas":"Ver mi progreso"}</span></button>
+                  <span>{progress.data?progress.data.points+" puntos · "+(progress.data.available_coins??progress.data.points)+" monedas":"Ver mi progreso"}</span></button>
                 <button onClick={()=>goToFarmerView("learning")}><strong>Capacitaciones</strong><span>Ver cursos y canjes</span></button>
               </div>}
               <nav className="profile-panes" aria-label="Secciones del perfil">

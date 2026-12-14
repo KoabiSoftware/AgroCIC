@@ -54,7 +54,29 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   int applyVisits = 0;
   bool sidebarExpanded = true;
 
+  DateTime? lastVisit;
+  String? visitUser;
+  Future<void> recordVisit() async {
+    if (!mounted) return;
+    final app = context.read<AppState>();
+    if (app.userId == null) return;
+    final now = DateTime.now();
+    if (visitUser == app.userId &&
+        lastVisit != null &&
+        now.difference(lastVisit!).inSeconds < 60) {
+      return;
+    }
+    lastVisit = now;
+    visitUser = app.userId;
+    try {
+      await app.client.rpc('record_account_visit');
+    } catch (_) {
+      lastVisit = null;
+    }
+  }
+
   void selectTab(int index) {
+    unawaited(recordVisit());
     if (tab == index) return;
     setState(() {
       tab = index;
@@ -67,7 +89,10 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     TaskReminders.instance.deepLink.addListener(openReminder);
-    WidgetsBinding.instance.addPostFrameCallback((_) => openReminder());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(recordVisit());
+      unawaited(openReminder());
+    });
   }
 
   @override
@@ -80,6 +105,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState value) {
     if (value == AppLifecycleState.resumed && mounted) {
+      unawaited(recordVisit());
       final state = context.read<AppState>();
       if (state.queue.count > 0) state.sync();
       state.refreshTaskReminders();
@@ -195,7 +221,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       HomeTab(onOpenApply: () => selectTab(1)),
       WorkTab(refreshRevision: applyVisits),
       const ProgressTab(),
-      const ProfileTab(),
+      ProfileTab(onProgress: () => selectTab(2)),
     ];
     final content = IndexedStack(
       key: ValueKey(state.userId),
