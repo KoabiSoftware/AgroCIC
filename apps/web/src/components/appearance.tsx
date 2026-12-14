@@ -5,26 +5,22 @@ import { Moon, Sun } from "lucide-react";
 
 type Appearance = "light" | "dark";
 const storageKey = "agrocic.appearance";
-const systemQuery = "(prefers-color-scheme: dark)";
 const AppearanceContext = createContext<{ mode: Appearance; toggle: () => void }>({ mode: "light", toggle: () => {} });
 
 export function AppearanceProvider({ children }: { children: ReactNode }) {
   const [mode, setMode] = useState<Appearance>("light");
 
   useEffect(() => {
-    const media = window.matchMedia(systemQuery);
     const update = () => {
       let preference: string | null = null;
       try { preference = localStorage.getItem(storageKey); } catch {}
-      const value = preference === "light" || preference === "dark" ? preference : media.matches ? "dark" : "light";
+      const value = preference === "dark" ? "dark" : "light";
       document.documentElement.dataset.appearance = value;
       setMode(value);
     };
     update();
-    media.addEventListener("change", update);
     window.addEventListener("storage", update);
     return () => {
-      media.removeEventListener("change", update);
       window.removeEventListener("storage", update);
     };
   }, []);

@@ -41,12 +41,12 @@ export function SoilLibrary({revision,refresh}:{revision:number;refresh:()=>void
    {(message||list.error)&&<p role="status">{message||list.error}</p>}
   </section>
   <h3>Originales privados · {list.data?.length??0}</h3>
-  {list.data?.map(item=><section key={item.sha256}>
+  {list.data?.map(item=><section className="ag-file" key={item.sha256}>
     <div className="soil-inline"><strong>{item.filename}</strong><button disabled={busy} onClick={()=>run(async()=>{
       const r=await api<Row>("/soil-workspace/sources/"+item.sha256);
       const link=document.createElement("a");link.href=r.signedUrl;link.rel="noreferrer";link.click();
     })}>Descargar original</button></div>
-    {item.summary.count&&<p>{item.summary.count} puntos · {item.summary.alerts} con datos pendientes o diferencias de ubicación</p>}
+    {!!item.summary.count&&<p>{item.summary.count} puntos · {item.summary.alerts} con datos pendientes o diferencias de ubicación</p>}
     {(["extraction","products"] as const).map(key=>item.summary[key]?.length>0&&<details key={key}>
       <summary>{key==="extraction"?"Extracción por rendimiento":"Fuentes de nutrientes"} · {item.summary[key].length} filas</summary>
       <p>Valores de la hoja Formula de abonamiento. Requieren revisión antes de usarlos para calcular un plan.</p>

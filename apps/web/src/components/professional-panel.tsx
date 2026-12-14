@@ -29,6 +29,8 @@ import {
   ChevronDown,
   Sprout,
 } from "lucide-react";
+import { LifeBuoy, Search, MapPinned, ListChecks, Inbox, Sliders, MessagesSquare } from "lucide-react";
+import "./agronomy.css";
 import { Brand } from "./brand";
 import { CoffeeAdministration, GuideAdministration } from "./coffee-administration";
 import { SoilWorkspace } from "./soil-workspace";
@@ -69,12 +71,12 @@ import {
 
 const entries = [
   { id: "dashboard", title: "Dashboard", icon: LayoutDashboard },
-  { id: "soil", title: "Suelo y fertilización", icon: Leaf },
+  { id: "soil", title: "Suelo y fertilización", icon: Layers },
   { id: "coffee", title: "Configuración de AgroCIC", icon: ShieldCheck, admin: true },
-  { id: "guides", title: "Guías de campo", icon: FileText },
+  { id: "guides", title: "Guías de campo", icon: BookOpen },
   { id: "account-plans", title: "Planes de cuenta", icon: Layers, admin: true },
   { id: "reports", title: "Revisar reportes", icon: ClipboardList },
-  { id: "plans", title: "Panel de soporte", icon: Leaf },
+  { id: "plans", title: "Panel de soporte", icon: LifeBuoy },
   {
     id: "assignments",
     title: "Asignaciones",
@@ -137,6 +139,10 @@ function ProfessionalPanelSession({ initialModule,initialSection,accountPage }:P
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [notice, setNotice] = useTransientNotice();
+  const [reviewTab,setReviewTab]=useState("inbox");
+  const [supportTab,setSupportTab]=useState("plans");
+  const [term,setTerm]=useState("");
+  useEffect(()=>{setTerm("");},[view]);
   const authorized =
       !!auth.session && !!auth.profile && auth.profile.role !== "farmer",
     admin = auth.profile?.role === "admin";
@@ -400,6 +406,20 @@ function ProfessionalPanelSession({ initialModule,initialSection,accountPage }:P
     if(accountPage || fieldSection!==null){router.push(`/panel?section=${id}`);return;}
     setNotice("");setError("");setView(id);
   }
+  const inAgronomy=["soil","reports","plans","guides"].includes(view);
+  const matches=(row:Row)=>[row.title,row.crop?.name,row.crops?.name,row.details?.goal,row.details?.objective,row.justification,row.status]
+    .join(" ").toLocaleLowerCase("es").includes(term.trim().toLocaleLowerCase("es"));
+  const inbox=view==="reports";
+  const deskTab=inbox?reviewTab:supportTab;
+  const tabs=inbox?[
+    {id:"inbox",name:"Reportes",icon:Inbox,count:reports.data?.length},
+    {id:"tasks",name:"Labores",icon:ListChecks},
+    {id:"plots",name:"Parcelas",icon:MapPinned},
+    ...(auth.profile.role==="agronomist"?[{id:"settings",name:"Reglas de campo",icon:Sliders}]:[])
+  ]:[
+    {id:"plans",name:"Planes",icon:Leaf,count:plans.data?.length},
+    {id:"corrections",name:"Correcciones",icon:MessagesSquare,count:corrections.data?.length}
+  ];
   function openFieldSection(id:string) {
     if(fieldSection===null){router.push(fieldPanelUrl(id));return;}
     if(fieldSection!==id){
@@ -465,7 +485,20 @@ function ProfessionalPanelSession({ initialModule,initialSection,accountPage }:P
             <AccountMenu logout={logout} from="manage" />
           </div>
         </header>
-        <div className="workspace-body">
+        <div className={inAgronomy?"workspace-body agronomy-desk":"workspace-body"}>
+          {(inbox || view==="plans")&&<>
+            <nav className="ag-tabs" aria-label={inbox?"Revisión de campo":"Soporte de planes"}>
+              {tabs.map(t=><button type="button" key={t.id} aria-pressed={deskTab===t.id}
+                onClick={()=>{(inbox?setReviewTab:setSupportTab)(t.id);setTerm("");}}>
+                <t.icon size={17}/>{t.name}{t.count!=null&&<span>{t.count}</span>}
+              </button>)}
+            </nav>
+            <div className="ag-intro"><div>
+              <h2>{({inbox:"Bandeja de reportes",tasks:"Seguimiento de labores",plots:"Consulta por parcela",settings:"Reglas de campo",plans:"Planes de fertilización",corrections:"Solicitudes de corrección"} as Record<string,string>)[deskTab]}</h2>
+              <p>{({inbox:"Revisa lo observado en campo y responde al agricultor.",tasks:"Consulta los antecedentes de labores que requieren atención.",plots:"Elige una parcela para consultar su progreso y brindar asistencia.",settings:"Configura las tareas que recibe el agricultor según sus reportes y la etapa del cultivo.",plans:"Abre un plan para revisar el objetivo, las aplicaciones y el historial.",corrections:"Revisa el motivo de cada solicitud antes de ajustar el plan."} as Record<string,string>)[deskTab]}</p>
+            </div>
+            {["inbox","plans","corrections"].includes(deskTab)&&<label className="ag-search"><Search size={18}/><input type="search" aria-label="Buscar en la bandeja" placeholder="Buscar por parcela o texto" value={term} onChange={e=>setTerm(e.target.value)}/></label>}</div>
+          </>}
           {view === "plans" && !auth.profile.full_name.trim().includes(" ") && <div className="workspace-module-actions"><Link href="/cuenta?desde=manage">Completar nombre y apellido</Link></div>}
           {admin && ["assignments", "catalog", "courses", "rules", "users"].includes(view) && <div className="workspace-module-actions">
                 <button
@@ -488,9 +521,9 @@ function ProfessionalPanelSession({ initialModule,initialSection,accountPage }:P
                   {view === "assignments" ? "Asignar cultivo" : view === "users" ? "Agregar persona" : "Agregar"}
                 </button>
           </div>}
-          {view === "reports" && <AssignedParcels />}
-          {view === "reports" && <FieldReviewQueue />}
-          {["reports","rules","coffee"].includes(view) && <CoffeeStaff />}
+          {inbox && reviewTab==="plots" && <section className="card"><AssignedParcels /></section>}
+          {inbox && reviewTab==="tasks" && <FieldReviewQueue />}
+          {(inbox&&reviewTab==="settings"||["rules","coffee"].includes(view)) && <CoffeeStaff />}
           {view === "dashboard" && <ProfessionalDashboard navigate={openManageSection} openField={openFieldSection} />}
           {view === "soil" && <SoilWorkspace />}
           {view === "coffee" && admin && <CoffeeAdministration />}
@@ -508,12 +541,13 @@ function ProfessionalPanelSession({ initialModule,initialSection,accountPage }:P
               </button>
             </div>
           )}
-          {view === "plans" && <section className="card coffee-services">
+          {view === "plans" && supportTab==="corrections" && <section className="card coffee-services">
             <h2>Correcciones pendientes</h2>
             {corrections.error && <ErrorNotice message={corrections.error} onRetry={reload} />}
             {corrections.loading && <Loading />}
             {corrections.data?.length === 0 && <p>Aún no hay correcciones pendientes de las parcelas a tu cargo.</p>}
-            {corrections.data?.map(row => {
+            {!!corrections.data?.length&&!corrections.data.some(matches)&&<p>No hay coincidencias.</p>}
+            {corrections.data?.filter(matches).map(row => {
               const plan = plans.data?.find(item => item.id === row.version?.plan_id);
               return <article key={row.id}><strong>{row.crop?.name ?? "Parcela"} · {date(row.created_at)}</strong>
                 <p>{row.justification}</p>
@@ -529,7 +563,7 @@ function ProfessionalPanelSession({ initialModule,initialSection,accountPage }:P
             <Loading />
           ) : resource?.error&&!resource.data ? null : (
             <>
-              {view === "reports" && (
+              {view === "reports" && reviewTab==="inbox" && (
                 <section className="card">
                   <div className="card-header">
                     <h2>Reportes disponibles para revisión</h2>
@@ -539,7 +573,8 @@ function ProfessionalPanelSession({ initialModule,initialSection,accountPage }:P
                   </div>
                   {reports.data?.length ? (
                     <div className="list-stack">
-                      {reports.data.map((r) => (
+                      {!reports.data.some(matches)&&<p>No hay coincidencias.</p>}
+                      {reports.data.filter(matches).map((r) => (
                         <button
                           className="list-row"
                           key={r.id}
@@ -574,7 +609,7 @@ function ProfessionalPanelSession({ initialModule,initialSection,accountPage }:P
                   )}
                 </section>
               )}
-              {view === "plans" && (
+              {view === "plans" && supportTab==="plans" && (
                 <section className="card">
                   <div className="card-header">
                     <h2>Planes para acompañar</h2>
@@ -584,7 +619,8 @@ function ProfessionalPanelSession({ initialModule,initialSection,accountPage }:P
                   </div>
                   {plans.data?.length ? (
                     <div className="list-stack">
-                      {plans.data.map((p) => (
+                      {!plans.data.some(matches)&&<p>No hay coincidencias.</p>}
+                      {plans.data.filter(matches).map((p) => (
                         <button
                           className="list-row"
                           key={p.id}

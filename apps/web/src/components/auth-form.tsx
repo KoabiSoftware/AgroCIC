@@ -90,10 +90,15 @@ function AuthFormSession({ mode: initialMode }: { mode: string }) {
     [success, setSuccess] = useState(""),
     [busy, setBusy] = useState(false),
     [showPassword, setShowPassword] = useState(false);
+  useEffect(() => {
+    if (!isAccessMode || !configured) return;
+    router.prefetch("/panel");
+    router.prefetch("/app");
+  }, [router, isAccessMode]);
   const next = search.get("next");
   const fieldNext = next && /^\/panel\?area=campo(?:&section=[a-z]+)?$/.test(next) ? next : null;
   const destination = fieldNext && profile && profile.role !== "farmer" ? fieldNext
-    : profile?.role === "agronomist" ? "/panel?section=plans"
+    : profile?.role === "agronomist" ? "/panel"
     : next === "/cuenta" ? "/cuenta"
     : profile?.role === "admin" ? "/panel" : "/app";
   useEffect(() => {
@@ -109,6 +114,7 @@ function AuthFormSession({ mode: initialMode }: { mode: string }) {
     setMode(nextMode);
   }
 
+  if (session && isAccessMode) return <div className="loading-page" role="status"><Brand dark /><span>Abriendo tu espacio…</span></div>;
   if (!configured) return <SetupNotice />;
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

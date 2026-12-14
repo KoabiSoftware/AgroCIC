@@ -461,7 +461,12 @@ export class CoffeeAdminController {
 
   @Roles('admin','agronomist') @Get('library')
   async library(@Context() ctx: AuthRequest) {
-    return unwrap(await ctx.db.from('library_entries').select('*').order('title'));
+    const rows = unwrap(await ctx.db.from('library_entries').select('*').order('title'));
+    const paths = [...new Set<string>(rows.flatMap(row=>[row.image_path,...(row.gallery_paths??[])].filter(Boolean)))];
+    const signed = paths.length ? await ctx.db.storage.from('agrocic-library').createSignedUrls(paths,3600) : null;
+    const urls = new Map(signed?.data?.map(item => [item.path,item.signedUrl]));
+    return rows.map(row=>({...row,image_url:urls.get(row.image_path)??null,
+      gallery_urls:(row.gallery_paths??[]).map((p:string)=>urls.get(p)).filter(Boolean)}));
   }
 
   @Get('library/feedback')

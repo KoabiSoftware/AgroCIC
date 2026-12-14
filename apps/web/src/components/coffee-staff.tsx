@@ -54,7 +54,7 @@ export function CoffeeStaff() {
     }
   }
 
-  if (!permissions.data?.length) return null;
+  if (!permissions.data?.length) return permissions.loading?null:<p>{permissions.error || "Tu cuenta no tiene permisos de edición de reglas."}</p>;
   return <section className="card coffee-services" aria-label="Funciones autorizadas">
     {(error || fieldRules.error || products.error) && <p role="alert">{error || fieldRules.error || products.error}</p>}
     {can("principal_agronomist") && <details><summary>Reglas de labores por etapa</summary>
@@ -163,7 +163,9 @@ export function FieldReviewQueue() {
   const {api}=useApi();
   const [image,setImage]=useState<{review:string;url:string}|null>(null);
   const [imageError,setImageError]=useState('');
-  if(!reviews.data?.length) return null;
+  if(reviews.loading)return <p role="status">Cargando labores…</p>;
+  if(reviews.error)return <p role="alert">{reviews.error}</p>;
+  if(!reviews.data?.length) return <section className="card">No hay labores que requieran revisión.</section>;
   return <section className="card coffee-services"><h2>Labores que requieren revisión</h2>
     {reviews.data.map(row=><article key={row.id}>
       <h3>{row.rule?.title} · {row.crop?.name}</h3>

@@ -112,7 +112,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!scope.userId)return;
     const reload=()=>{void refreshProfile();};
-    reload();
+    // Fetch the active profile with the same authenticated RPC as /me, without waiting for avatar signing.
+    if (navigator.onLine) {
+      void (async()=>{
+        try {
+          const {data}=await supabase().rpc("my_account_profile");
+          if(!mounted.current || !scope.isCurrent())return;
+          if(data?.id===scope.userId){
+            setProfile(data);
+            setError("");
+            if(!data.avatar_path)return;
+          }
+        } catch { /* Use the API's error handling and recovery below. */ }
+        if(mounted.current && scope.isCurrent())reload();
+      })();
+    } else reload();
     window.addEventListener("online",reload);
     return ()=>window.removeEventListener("online",reload);
   }, [scope, refreshProfile]);

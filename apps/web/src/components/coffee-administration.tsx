@@ -1,7 +1,9 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
-import { useApi } from "./auth-provider";
+import { useState, useEffect, type FormEvent } from "react";
+import {ImagePlus, Pencil, Plus, Search, BookOpen, ArrowLeft} from "lucide-react";
+import {invalidateResource,resourceKey} from "@/lib/resource-cache";
+import { useApi, useAuth } from "./auth-provider";
 import { useResource, useTransientNotice } from "./workspace-ui";
 import { label, type CropType, type Row } from "@/lib/types";
 
@@ -83,6 +85,29 @@ export function GuideAdministration({admin}:{admin:boolean}) {
   const guideFeedback = useResource<Row[]>(admin ? "/admin/library/feedback" : null,revision);
   const cropTypes = useResource<CropType[]>("/catalog/crop-types");
   const [entry,setEntry] = useState<Row | null>(null);
+  const {scope,profile}=useAuth();
+  const [editing,setEditing]=useState(false);
+  const [query,setQuery]=useState("");
+  const [group,setGroup]=useState("");
+  const [preview,setPreview]=useState<Row>({});
+  const [photos,setPhotos]=useState<string[]>([]);
+  const categories:Record<string,string>={pest:"Plaga",disease:"Enfermedad",deficiency:"Deficiencia",work:"Labor del cultivo"};
+  const cover=(row:Row)=>row.image_url || (row.image?"/images/"+row.image:null);
+  const matches=library.data?.filter(row=>(!group||row.category===group)&&
+    [row.title,row.classification,row.symptoms].join(" ").toLocaleLowerCase("es").includes(query.trim().toLocaleLowerCase("es")));
+  function start(row:Row|null){
+    setEntry(row);setEditing(true);setError("");setNotice("");setPreview(row??{category:"pest"});setPhotos([]);
+  }
+  useEffect(()=>()=>photos.forEach(url=>URL.revokeObjectURL(url)),[photos]);
+  const photo=photos[0]||cover(preview);
+  function updatePreview(form:HTMLFormElement) {
+    const data=new FormData(form);
+    setPreview({...entry,...Object.fromEntries(data.entries()),image:entry?.image});
+  }
+  function previewFiles(form:HTMLFormElement){
+    const data=new FormData(form);
+    setPhotos([data.get("image_file"),...data.getAll("gallery")].map(f=>f instanceof File&&f.size?URL.createObjectURL(f):""));
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>, operation: (form: FormData) => Promise<unknown>) {
     event.preventDefault();
@@ -103,16 +128,30 @@ export function GuideAdministration({admin}:{admin:boolean}) {
     }
   }
 
-  return <section className="card coffee-services">
+  return <section className="ag-guides">
+    <div className="ag-intro"><div><h2>{editing?(entry?"Editar guía":"Nueva guía"):"Biblioteca de campo"}</h2>
+      <p>{editing?"Completa la ficha y revisa cómo la verá el agricultor.":"Las guías publicadas aparecen en Inicio, en «Descubre y reporta»."}</p></div>
+      {editing?<button type="button" className="button button-outline" disabled={busy} onClick={()=>{setEditing(false);setPhotos([]);setError("");}}><ArrowLeft size={17}/>Volver a la biblioteca</button>:
+        <button type="button" className="button button-green" onClick={()=>start(null)}><Plus size={17}/>Nueva guía</button>}
+    </div>
     {(error||library.error) && <p role="alert">{error||library.error}</p>}
     {notice && <p className="alert alert-success" role="status">{notice}</p>}
-      <label>Guía para editar<select value={entry?.id ?? ""} onChange={event => setEntry(library.data?.find(row => row.id === event.target.value) ?? null)}>
-        <option value="">Nueva guía</option>
-        {library.data?.map(row => <option key={row.id} value={row.id}>{row.title} · {row.published ? "Publicada" : "Borrador"}</option>)}
-      </select></label>
-      <form key={entry?.id ?? "new"} onSubmit={event => submit(event, async fields => {
+    {!editing?<><div className="ag-tools"><label className="ag-search"><Search size={18}/><input type="search" aria-label="Buscar guías" placeholder="Buscar por título o síntoma" value={query} onChange={e=>setQuery(e.target.value)}/></label>
+      <select aria-label="Categoría de guía" value={group} onChange={e=>setGroup(e.target.value)}><option value="">Todas las categorías</option>
+        {Object.entries(categories).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select>
+      <small>{matches?.length??0} fichas</small></div>
+      {library.loading&&<p role="status">Cargando biblioteca…</p>}
+      {!library.loading&&matches?.length===0&&<p className="card">No hay guías para esta selección.</p>}
+      <div className="ag-gallery">{matches?.map(row=><article key={row.id}>
+        <div className="ag-cover">{cover(row)?<img src={cover(row)} alt={row.title}/>:<BookOpen size={38}/>}
+          <span className="ag-state" data-live={row.published}>{row.published?"Publicada":"Borrador"}</span></div>
+        <div><small>{categories[row.category]} · {row.stages?.length?row.stages.map(label).join(", "):"Todas las etapas"}</small>
+          <h3>{row.title}</h3><p>{row.classification||row.body}</p>
+          <button className="button button-outline" onClick={()=>start(row)}><Pencil size={16}/>Editar guía</button></div>
+      </article>)}</div></>:<div className="ag-editor">
+      <form className="card" onChange={e=>updatePreview(e.currentTarget)} onSubmit={event => submit(event, async fields => {
         const body = {title:fields.get("title"),category:fields.get("category"),source:fields.get("source"),symptoms:fields.get("symptoms"),
-          body:fields.get("body"),image:fields.get("image") || null,published:fields.has("publish"),
+          body:fields.get("body"),image:entry?.image || null,published:fields.has("publish"),
           crop_type_id:fields.get("crop_type_id") || null,stages:fields.getAll("stage"),classification:fields.get("classification")};
         const image = fields.get("image_file");
         const gallery = fields.getAll("gallery").filter((file):file is File=>file instanceof File && file.size>0);
@@ -120,7 +159,7 @@ export function GuideAdministration({admin}:{admin:boolean}) {
         const attachments = gallery.length>0 || (image instanceof File && image.size>0);
         const draft = attachments ? {...body,published:false} : body;
         const saved = entry ? await patch<Row>(`/admin/library/${entry.id}`,draft) : await post<Row>("/admin/library",draft);
-        setEntry(saved);
+        setEntry({...entry,...saved});
         if (image instanceof File && image.size > 0) {
           const multipart = new FormData();
           multipart.set("file",image);
@@ -142,25 +181,40 @@ export function GuideAdministration({admin}:{admin:boolean}) {
         }
         if (attachments && body.published) await patch(`/admin/library/${saved.id}`,body);
         setNotice(body.published ? "Guía publicada para los agricultores." : "Borrador guardado.");
-        setEntry(null);
+        invalidateResource(scope,resourceKey(profile?.role,"/library?q="),true);
+        setEntry(null);setEditing(false);setPhotos([]);setGroup("");setQuery("");
       })}>
+        <fieldset disabled={busy}><legend>1 · Identificación</legend>
         <label>Título<input name="title" defaultValue={entry?.title} required maxLength={200} /></label>
         <label>Categoría<select name="category" defaultValue={entry?.category}><option value="pest">Plaga</option><option value="disease">Enfermedad</option><option value="deficiency">Deficiencia</option><option value="work">Labor del cultivo</option></select></label>
         <label>Cultivo<select name="crop_type_id" defaultValue={entry?.crop_type_id || ""}><option value="">Todos</option>{cropTypes.data?.map(row=><option key={row.id} value={row.id}>{row.name}</option>)}</select></label>
-        <fieldset><legend>Etapas de aplicación</legend>
+        <fieldset className="ag-stages"><legend>Etapas de aplicación</legend>
           {['nursery','growing','productive','harvest'].map(stage=><label key={stage}><span><input type="checkbox" name="stage" value={stage} defaultChecked={entry?.stages?.includes(stage)} /> {label(stage)}</span></label>)}
           <small>Sin selección se muestra en todas las etapas.</small>
         </fieldset>
         <label>Clasificación específica<input name="classification" maxLength={160} defaultValue={entry?.classification}/></label>
-        <label>Fuente técnica<input name="source" defaultValue={entry?.source} required /></label>
-        <label>Ilustración revisada<input type="file" name="image_file" accept="image/jpeg,image/png,image/webp" /></label>
-        <label>Galería ({entry?.gallery_paths?.length || 0} de 5)<input type="file" name="gallery" multiple accept="image/jpeg,image/png,image/webp" /></label>
-        <label>WebP incluido en la app<input name="image" defaultValue={entry?.image} pattern="[a-z0-9-]+\.webp" /></label>
-        <label>Síntomas<textarea name="symptoms" defaultValue={entry?.symptoms} /></label>
-        <label>Contenido<textarea name="body" defaultValue={entry?.body} required /></label>
-        <label><span><input type="checkbox" name="publish" defaultChecked={entry?.published} /> Publicar contenido revisado</span></label>
-        <button disabled={busy}>Guardar guía</button>
+        </fieldset>
+        <fieldset disabled={busy}><legend>2 · Fotos de campo</legend>
+          <label>Portada<input type="file" name="image_file" accept="image/jpeg,image/png,image/webp" onChange={e=>previewFiles(e.target.form!)}/></label>
+          <label>Galería adicional ({entry?.gallery_paths?.length||0} de 5)<input type="file" name="gallery" multiple accept="image/jpeg,image/png,image/webp" onChange={e=>previewFiles(e.target.form!)}/></label>
+          <small>JPG, PNG o WebP de hasta 10 MB por imagen. La portada se puede reemplazar.</small>
+        </fieldset>
+        <fieldset disabled={busy}><legend>3 · Información para el agricultor</legend>
+          <label>{preview.category==="work"?"Pasos de la labor":"Síntomas"}<textarea rows={3} placeholder="Una indicación por línea" name="symptoms" defaultValue={entry?.symptoms} maxLength={10000}/></label>
+          <label>Descripción<textarea name="body" rows={5} defaultValue={entry?.body} required maxLength={50000}/></label>
+          <label>Fuente técnica y créditos de las fotos<textarea name="source" rows={3} defaultValue={entry?.source} required maxLength={500}/></label>
+        </fieldset>
+        <label className="ag-check"><input type="checkbox" name="publish" defaultChecked={entry?.published??true}/>Publicar para los agricultores</label>
+        <button className="button button-green" disabled={busy}>{busy?"Guardando…":"Guardar guía"}</button>
+        {error&&<p role="alert">{error}</p>}
       </form>
+      <aside className="card ag-preview"><small>VISTA PREVIA · {categories[preview.category]}</small>
+        <h3>{String(preview.title||"Título de la guía")}</h3><p>{preview.classification}</p>
+        <div className="ag-cover">{photo?<img alt="Portada" src={photo}/>:<ImagePlus size={38}/>}</div>
+        <div className="ag-thumbs">{[...(entry?.gallery_urls??[]),...photos.slice(1)].filter(Boolean).map(url=><img key={url} src={url} alt="Imagen de galería"/>)}</div>
+        {preview.symptoms&&<><strong>{preview.category==="work"?"Pasos":"Síntomas"}</strong><p>{preview.symptoms}</p></>}
+        <p>{preview.body}</p><small>{preview.source}</small>
+      </aside></div>}
       {admin && <details><summary>Opiniones de agricultores</summary>
         {guideFeedback.error && <p role="alert">{guideFeedback.error}</p>}
         {guideFeedback.data?.length === 0 && <p>Todavía no hay opiniones.</p>}

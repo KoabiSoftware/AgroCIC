@@ -21,7 +21,7 @@ export default function RootLayout({
 }) {
   return (
     <html lang="es" suppressHydrationWarning>
-      <head><script dangerouslySetInnerHTML={{__html: "try{const mode=localStorage.getItem('agrocic.appearance');document.documentElement.dataset.appearance=mode==='light'||mode==='dark'?mode:matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'}catch{}"}} /></head>
+      <head><script dangerouslySetInnerHTML={{__html: "try{const mode=localStorage.getItem('agrocic.appearance');document.documentElement.dataset.appearance=mode==='dark'?'dark':'light'}catch{}"}} /></head>
       <body>
         <AppearanceProvider><AuthProvider><PlatformStatusProvider>{children}</PlatformStatusProvider></AuthProvider></AppearanceProvider>
       </body>

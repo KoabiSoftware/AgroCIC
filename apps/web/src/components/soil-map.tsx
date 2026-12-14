@@ -39,7 +39,7 @@ export function SoilMap({samples,plots,open}:{samples:Row[];plots:Row[];open?:(i
     .filter(row=>Number.isFinite(row.latitude)&&Math.abs(row.latitude)<=90&&Number.isFinite(row.longitude)&&Math.abs(row.longitude)<=180);
   if(!data.length)return <p>No hay puntos confirmados para estos filtros.</p>;
   const plotCount=data.filter(point=>point.plot).length;
-  return <><div className="soil-inline"><label>Mostrar en el mapa<select value={field} onChange={e=>setField(e.target.value)}><option value="">Todos los puntos</option>{Object.entries(metrics).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
+  return <><h3>Mapa de muestras y parcelas</h3><div className="soil-inline"><label>Mostrar en el mapa<select value={field} onChange={e=>setField(e.target.value)}><option value="">Todos los puntos</option>{Object.entries(metrics).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
   {field&&<><span>Incluye puntos por verificar · gris sin dato</span>
   {(numbers.length?[...new Set([lo,hi])]:categories).map(v=><span key={String(v)}><b style={{color:color(v)}}>● </b>{String(v)}</span>)}</>}
   {result.error&&<p role="alert">{result.error}</p>}</div>
@@ -115,7 +115,6 @@ function SoilMapView({coordinates,counts,open}:{coordinates:string;counts:Record
     return ()=>{active=false;layers.current=undefined;observer?.disconnect();map?.remove();};
   },[coordinates]);
   return <section className="soil-map-section">
-    <h3>Mapa de muestras y parcelas</h3>
     <div className="soil-map-key" role="group" aria-label="Capas del mapa">
       {controls.map(([layer,title])=><button key={layer} type="button" data-layer={layer} aria-pressed={visibility[layer]} aria-controls={mapId}
         onClick={()=>setVisibility(previous=>({...previous,[layer]:!previous[layer]}))}>

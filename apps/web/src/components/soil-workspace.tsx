@@ -1,6 +1,7 @@
 "use client";
 
 import "./soil-workspace.css";
+import {MapPinned,FlaskConical,FolderOpen,ClipboardCheck,Activity,FilePenLine,Calculator,Clock3,Plus,FileUp,Search,SlidersHorizontal} from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { useApi } from "./auth-provider";
 import { Loading, useResource } from "./workspace-ui";
@@ -59,18 +60,31 @@ export function SoilWorkspace() {
     });
   }
   function open(id:string) { setSelected(id); setMode("detail"); setTab("analyses"); }
-  function showList(status?:string) { if(status) filter("status",status); setMode("list"); setTab("analyses"); }
-  return <section className="card coffee-services soil-workspace">
-    <nav className="soil-tabs" aria-label="Suelo y fertilización">{[["summary","Resumen"],["analyses","Análisis de suelo"],["methods","Métodos y reglas"],["sources","Fuentes y muestreos"],["tracking","Seguimiento"]].map(([id,label])=>
-      <button type="button" key={id} aria-pressed={tab===id} onClick={()=>{setTab(id);setMode("list");}}>{label}</button>)}</nav>
+  function showList(status?:string) { if(status!==undefined) {filter("status",status);setAdvancedFilters(!!status);} setMode("list"); setTab("analyses"); }
+  const sections=[
+    {id:"summary",name:"Resumen",icon:MapPinned},{id:"analyses",name:"Análisis de suelo",icon:FlaskConical},
+    {id:"methods",name:"Métodos y reglas",icon:Calculator},{id:"sources",name:"Fuentes y muestreos",icon:FolderOpen},
+    {id:"tracking",name:"Seguimiento",icon:Activity}
+  ];
+  return <section className="coffee-services soil-workspace">
+    <nav className="ag-tabs" aria-label="Suelo y fertilización">{sections.map(item=>
+      <button type="button" key={item.id} aria-pressed={tab===item.id} onClick={()=>{setTab(item.id);setMode("list");}}>
+        <item.icon size={17}/>{item.name}</button>)}</nav>
     {tab==="sources"&&<SoilLibrary revision={version} refresh={refresh} />}
     {tab==="tracking"&&<GuidanceHistory revision={version} />}
-    {tab==="summary"&&<div className="soil-intro"><div><h2>Estado del suelo</h2><p>Consulta las muestras, su revisión y la disponibilidad de análisis por parcela.</p></div>
-      <button type="button" className="button button-green" onClick={()=>{setTab("analyses");setMode("new");}}>Registrar análisis</button></div>}
-    {tab==="methods"&&<p className="soil-view-note">Consulta las versiones de cálculo, su respaldo y su estado de publicación.</p>}
-    {tab!=="methods" && (tab==="summary" || mode==="list") && <fieldset className="soil-grid"><legend>Filtros</legend>
-      <label>Buscar por código o institución<input type="search" value={search} onChange={event=>setSearch(event.target.value)} /></label>
-      <div className="soil-inline"><button type="button" aria-expanded={advancedFilters} onClick={()=>setAdvancedFilters(value=>!value)}>{advancedFilters?"Ocultar filtros":"Más filtros"}</button>
+    {(tab==="summary"||tab==="analyses")&&<div className="ag-intro"><div>
+      <h2>{tab==="summary"?"Panorama del suelo":({list:"Registro de muestras",new:"Nuevo análisis",detail:"Ficha de la muestra",import:"Importar muestras"} as Record<string,string>)[mode]}</h2>
+      <p>{tab==="summary"?"Explora el mapa o selecciona un estado para ver sus análisis.":"Consulta resultados, ubicación y documentos de cada muestra."}</p></div>
+      <div className="soil-inline">
+        {tab==="analyses"&&mode!=="list"&&<button type="button" onClick={()=>showList()}>Volver al listado</button>}
+        {(tab==="summary"||mode==="list")&&<>
+          <button type="button" onClick={()=>{setTab("analyses");setMode("import");}}><FileUp size={17}/>Importar archivos y ubicaciones</button>
+          <button type="button" className="button button-green" onClick={()=>{setTab("analyses");setMode("new");}}><Plus size={17}/>Registrar análisis</button>
+        </>}
+      </div></div>}
+    {(tab==="summary" || tab==="analyses"&&mode==="list") && <div className="soil-grid soil-search">
+      <label className="ag-search"><Search size={18}/><input aria-label="Buscar por código o institución" placeholder="Buscar por código o institución" type="search" value={search} onChange={event=>setSearch(event.target.value)} /></label>
+      <div className="soil-inline"><button type="button" aria-expanded={advancedFilters} onClick={()=>setAdvancedFilters(value=>!value)}><SlidersHorizontal size={16}/>{advancedFilters?"Ocultar filtros":"Más filtros"}</button>
         {!!Object.values(filters).some(Boolean)&&<button type="button" onClick={()=>{setSearch("");setFilters({});setPage(1);}}>Limpiar filtros</button>}</div>
       {advancedFilters&&<>
       {categories.map((name,index)=>{
@@ -85,16 +99,12 @@ export function SoilWorkspace() {
       <label>Tipo<select value={filters.type??""} onChange={event=>filter("type",event.target.value)}><option value="">Todos</option><option value="own">Propio</option><option value="reference">Referencia</option></select></label>
       <label>Estado<select value={filters.status??""} onChange={event=>filter("status",event.target.value)}><option value="">Todos</option>{Object.entries(statuses).map(([id,label])=><option value={id} key={id}>{label}</option>)}</select></label>
       </>}
-    </fieldset>}
+    </div>}
     {(localities.error || summary.error || list.error || detail.error) && <p role="alert">{localities.error || summary.error || list.error || detail.error}</p>}
     {tab==="summary" && (summary.loading&&!summary.data ? <Loading /> : summary.data && <SoilSummary data={summary.data} open={open} showList={showList} refresh={refresh} />)}
     {tab==="methods" && <SoilMethods revision={version} refresh={refresh} />}
     {tab==="analyses" && <>
-      <div className="soil-inline">
-        <button type="button" onClick={()=>showList()}>Listado</button>
-        <button type="button" className="button button-green" onClick={()=>setMode("new")}>Registrar análisis</button>
-        <button type="button" onClick={()=>setMode("import")}>Importar archivos y ubicaciones</button>
-      </div>
+
       {mode==="new" && <SampleEditor localities={localities.data??[]} saved={id=>{refresh();open(id);}} />}
       {mode==="import" && <SoilImports revision={version} refresh={refresh} open={open} />}
       {mode==="detail" && detail.data?.id===selected && <SampleDetail key={selected} row={detail.data!} localities={localities.data??[]} refresh={refresh} />}
@@ -103,16 +113,16 @@ export function SoilWorkspace() {
         <div className="soil-inline"><label>Ordenar<select value={filters.sort??"updated_at"} onChange={event=>filter("sort",event.target.value)}>
           <option value="updated_at">Última actualización</option><option value="sampled_on">Fecha de muestreo</option><option value="sample_code">Código</option>
         </select></label><button type="button" onClick={()=>filter("ascending",filters.ascending==="true"?"false":"true")}>{filters.ascending==="true"?"Ascendente":"Descendente"}</button></div>
-        {list.loading&&!list.data ? <Loading /> : list.data&&<div className="soil-table"><table><caption>{list.data.total} análisis</caption><thead><tr>
+        {list.loading&&!list.data ? <Loading /> : list.data&&<div className="soil-table"><table className="ag-samples"><caption>{list.data.total} análisis</caption><thead><tr>
           {["Muestra","Localidad","Parcela","Muestreo","Institución","Tipo","Revisión","Ubicación","Actualización"].map(label=><th key={label}>{label}</th>)}
         </tr></thead><tbody>{list.data?.rows.map(row=><tr key={row.id}>
           <td><button type="button" onClick={()=>open(row.id)}>{row.sample_code??row.id.slice(0,8)}</button></td>
           <td>{localityLabel(row.location)||"Pendiente"}</td><td>{row.crop?.name??"—"}</td><td>{row.sampled_on??"—"}</td><td>{row.source??"—"}</td>
-          <td>{row.sample_type==="own"?"Propio":row.retired_at?"Referencia retirada":row.reference_authorized_at?"Referencia habilitada":row.review_status==="validated"?"Solo consulta":"Referencia"}</td><td>{statuses[row.review_status]}</td>
+          <td>{row.sample_type==="own"?"Propio":row.retired_at?"Referencia retirada":row.reference_authorized_at?"Referencia habilitada":row.review_status==="validated"?"Solo consulta":"Referencia"}</td><td><span className="ag-state" data-live={row.review_status==="validated"}>{statuses[row.review_status]}</span></td>
           <td>{row.latitude==null?"Sin punto":row.review_status==="validated"?"Registrada":"Por verificar"}</td><td>{new Date(row.updated_at).toLocaleString("es-PE")}</td>
         </tr>)}</tbody></table></div>}
         <div className="soil-inline"><button type="button" disabled={page<=1} onClick={()=>setPage(value=>value-1)}>Anterior</button>
-          <span>Página {page}</span><button type="button" disabled={page*(list.data?.size??20)>=(list.data?.total??0)} onClick={()=>setPage(value=>value+1)}>Siguiente</button></div>
+          <span>Página {page} de {Math.max(1,Math.ceil((list.data?.total??0)/(list.data?.size??20)))}</span><button type="button" disabled={page*(list.data?.size??20)>=(list.data?.total??0)} onClick={()=>setPage(value=>value+1)}>Siguiente</button></div>
         <RegisteredSamples revision={version} refresh={refresh} open={open} />
       </>}
     </>}
@@ -125,7 +135,17 @@ function SoilSummary({data,open,showList,refresh}:{data:Row;open:(id:string)=>vo
   const [error,setError]=useState("");
   const dated=Object.entries(data.timeline as Record<string,{registered:number;reviewed:number}>).sort(([a],[b])=>b.localeCompare(a));
   return <>
-    <div className="soil-stats">{Object.entries(statuses).map(([key,label])=><button type="button" key={key} onClick={()=>showList(key)}><span>{label}</span><strong>{data.counts[key]}</strong></button>)}</div>
+    <div className="soil-stats">{[
+      {id:"",name:"Total de análisis",icon:FlaskConical,count:data.counts.draft+data.counts.pending+data.counts.validated},
+      {id:"validated",name:"Validados",icon:ClipboardCheck,count:data.counts.validated},
+      {id:"pending",name:"En revisión",icon:Clock3,count:data.counts.pending},
+      {id:"draft",name:"Borradores",icon:FilePenLine,count:data.counts.draft}
+    ].map(item=><button key={item.id} type="button" onClick={()=>showList(item.id)}>
+      <item.icon size={21}/><span>{item.name}</span><strong>{item.count}</strong>
+    </button>)}</div>
+    <section className="ag-map">
+      <SoilMap samples={data.samples} plots={data.plots} open={open} />
+    </section>
     <div className="soil-pair">
       <section><h3>Disponibilidad en {data.counts.parcels} {data.counts.parcels === 1 ? "parcela" : "parcelas"}</h3><div className="soil-chart">
         {Object.entries(availability).map(([key,label])=><div key={key}><button type="button" aria-pressed={availabilityFilter===key} onClick={()=>setAvailabilityFilter(value=>value===key?"":key)}>{label} · {data.availability[key]}</button><progress aria-label={label} value={data.availability[key]} max={Math.max(1,data.counts.parcels)} /></div>)}
@@ -134,7 +154,7 @@ function SoilSummary({data,open,showList,refresh}:{data:Row;open:(id:string)=>vo
         {(Object.entries(data.localities) as [string,{label:string;count:number}][]).map(([id,row])=><div key={id}>{row.label} · {row.count}<progress aria-label={row.label} value={row.count} max={Math.max(1,data.counts.validated+data.counts.pending+data.counts.draft)} /></div>)}
       </div></section>
     </div>
-    <SoilMap samples={data.samples} plots={data.plots} open={open} />
+
     <details><summary>Altitud comprobada de las parcelas</summary>
       {error&&<p role="alert">{error}</p>}
       {data.plots.map((row:Row)=><form key={row.id} onSubmit={event=>{
@@ -143,7 +163,7 @@ function SoilSummary({data,open,showList,refresh}:{data:Row;open:(id:string)=>vo
           .catch(failure=>setError(errorMessage(failure)));
       }}><label>{row.name} · Altitud (m s. n. m.)<input name="altitude" type="number" step="any" min="-500" max="9000" defaultValue={row.soil_altitude_m??""} /></label><button>Guardar altitud</button></form>)}
     </details>
-    <details open><summary>Evolución por fecha</summary><div className="soil-table"><table><thead><tr><th>Fecha</th><th>Registradas</th><th>Revisadas</th></tr></thead>
+    <details><summary>Evolución por fecha</summary><div className="soil-table"><table><thead><tr><th>Fecha</th><th>Registradas</th><th>Revisadas</th></tr></thead>
       <tbody>{dated.map(([day,row])=><tr key={day}><th>{day}</th><td>{row.registered} <progress aria-label={`Registradas ${day}`} value={row.registered} max={Math.max(1,...dated.map(([,item])=>item.registered))} /></td><td>{row.reviewed} <progress aria-label={`Revisadas ${day}`} value={row.reviewed} max={Math.max(1,...dated.map(([,item])=>item.reviewed))} /></td></tr>)}</tbody></table></div></details>
   </>;
 }

@@ -146,7 +146,7 @@
 .guide-browser .icon-button { width:44px; height:44px; display:grid; place-items:center; padding:0; }
 .guide-browser { display:grid; gap:.85rem; }
 .guide-browser .field-guide-groups { margin:0; }
-.guide-result { display:grid; grid-template-columns:42px minmax(0,1fr) auto auto; gap:.7rem; align-items:center; text-align:left; min-height:60px; width:100%; margin-block-end:.5rem; padding:.65rem; border:1px solid var(--app-border); border-radius:12px; background:var(--app-raised); color:var(--app-text); }
+.guide-result { display:grid; grid-template-columns:68px minmax(0,1fr) auto auto; gap:.7rem; align-items:center; text-align:left; min-height:60px; width:100%; margin-block-end:.5rem; padding:.65rem; border:1px solid var(--app-border); border-radius:12px; background:var(--app-raised); color:var(--app-text); }
 .guide-result:hover { border-color:var(--app-accent); }
 .guide-result > svg:last-child { grid-column:-2; }
 .guide-result span:nth-child(2) { overflow-wrap:anywhere; }
@@ -393,7 +393,7 @@
   .field-daily .field-daily-label { align-items: center; justify-content: center; display: flex; gap: .25rem; min-height: 34px; border-radius: 0; font-size: .8rem; }
   .field-daily-action[data-kind="visit"] .field-daily-label { background: var(--app-green-soft); }
   .farmer-workspace .field-home-grid :is(.field-ficha, .field-home-tasks),
-  .farmer-workspace .field-discovery > :is(.field-discovery-heading, .field-category-list) { display: none; }
+  .farmer-workspace .field-discovery > .field-mobile-only { display: none; }
   .workspace.farmer-app-layout .field-camera { right: max(14px, env(safe-area-inset-right)); bottom: var(--mobile-field-buttons-bottom); width: 48px; height: 48px; border-radius: 15px; }
   .workspace.farmer-app-layout:has(.field-camera) .workspace-body { padding-bottom: calc(193px + env(safe-area-inset-bottom)); }
   .farmer-workspace .field-home-grid .field-discovery { order: 3; padding: 0; border: 0; box-shadow: none; }
@@ -490,4 +490,31 @@
     right: max(24px, calc((100vw - 1180px - var(--farmer-sidebar-width)) / 2 + 24px));
     bottom: 18px;
   }
+}
+
+.guide-thumb{width:68px;height:62px;border-radius:12px;object-fit:cover}
+.guide-share,.guide-tools button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:42px;border-radius:12px;padding:8px 12px;background:var(--app-green-soft);font-size:14px;font-weight:650;color:var(--app-accent)}
+.guide-detail .guide-detail-actions{flex-wrap:wrap}
+.guide-detail .guide-detail-actions p{margin:0;min-width:130px}
+.guide-tools{display:flex;gap:8px;flex-wrap:wrap}
+.guide-tools button{flex:auto}
+.guide-occurs{padding:16px;background:var(--app-raised);border:1px solid var(--app-border);border-radius:16px}
+.guide-occurs label{display:flex;align-items:center;justify-content:space-between;gap:12px;font-weight:650;cursor:pointer}
+.guide-occurs small{display:block;color:var(--app-muted);font-weight:400;margin-top:4px}
+.guide-occurs input[role=switch]{appearance:none;flex:none;cursor:pointer;width:50px;height:29px;border-radius:20px;padding:3px;margin:0;background:#717d76;border:none}
+.guide-occurs input[role=switch]:before{display:block;content:"";width:23px;height:23px;border-radius:50%;background:white;box-shadow:0 1px 3px #001b1633}
+.guide-occurs input[role=switch]:checked{background:#167044}
+.guide-occurs input[role=switch]:checked:before{transform:translateX(21px)}
+.guide-occurs .button{width:100%}
+.guide-detail .field-guide-body{white-space:pre-line;line-height:1.65;margin:0}
+.guide-credit{white-space:pre-line;font-size:14px;color:var(--app-muted);overflow-wrap:anywhere}
+.guide-credit summary{cursor:pointer;font-weight:600}
+.guide-credit a{color:var(--app-accent);text-decoration:underline}
+.guide-detail .form-actions button{padding:8px 18px;border-radius:12px;border:1px solid var(--app-border);min-height:42px}
+.guide-detail .form-actions button[aria-pressed=true]{background:var(--app-green-soft);color:var(--app-accent)}
+@media(max-width:760px){
+.farmer-workspace .field-discovery .field-history-link.field-mobile-only{display:none}
+.farmer-workspace .field-discovery .field-category{padding:12px;gap:10px}
+.farmer-workspace .field-discovery .field-category strong{font-size:15px}
+.farmer-workspace .field-discovery .field-category small{font-size:13px}
 }

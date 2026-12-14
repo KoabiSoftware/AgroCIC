@@ -106,9 +106,15 @@ export function SoilMethods({revision,refresh}:{revision:number;refresh:()=>void
     });
   }
   return <>
-    <h3>Métodos y reglas</h3>
+    <div className="ag-intro"><div><h2>Métodos de fertilización</h2>
+      <p>Consulta el alcance de cada versión. Abre un método para revisar sus fórmulas y pruebas.</p></div></div>
+    <div className="ag-versions">{methods.data?.map(row=><button key={row.id} type="button" onClick={()=>{
+      const detail=document.getElementById("method-"+row.id) as HTMLDetailsElement|null;
+      if(detail){detail.open=true;detail.scrollIntoView({block:"start"});detail.querySelector("summary")?.focus({preventScroll:true});}
+    }}><span className="ag-state" data-live={row.status==="approved"&&!row.superseded_at}>{row.superseded_at?"Histórica":stateLabels[row.status]}</span>
+      <strong>{row.modality==="organic"?"Orgánica":"Química"}</strong><small>{row.version}</small></button>)}</div>
     {coffeeWorkbook.error && <p role="alert">{coffeeWorkbook.error}</p>}
-    {pilot && <details className="soil-info" open>
+    {pilot && <details className="soil-info">
       <summary>Piloto químico de café · {pilot.version}</summary>
       <p>{savedPilot ? stateLabels[savedPilot.status] : "Propuesta lista para guardar"} · Producción · Análisis propio revisado · 80 qq/ha · 3333 plantas/ha</p>
       {savedPilot?.status!=="approved" && <p>La publicación requiere permiso técnico, coincidencia con el libro y las cinco decisiones del cálculo inicial. Cualquier cambio de fórmula requiere otra versión.</p>}
@@ -135,9 +141,9 @@ export function SoilMethods({revision,refresh}:{revision:number;refresh:()=>void
       })}>Guardar borrador del piloto</button>}
       {!can&&!savedPilot&&<p>El agrónomo designado con permiso técnico puede guardar el borrador y enviarlo a revisión.</p>}
     </details>}
-    {coffeeWorkbook.data && <details className="soil-info" open>
+    {coffeeWorkbook.data && <details className="soil-info">
       <summary>Metodología de café · Caso Lamas</summary>
-      <p>Cotejo documental del libro privado de la muestra {coffeeWorkbook.data.sample_code}. Pendiente de aprobación técnica.</p>
+      <p>Cotejo documental del libro privado de la muestra {coffeeWorkbook.data.sample_code}. Consulta la publicación de cada modalidad en su versión.</p>
       <WorkbookComparison data={coffeeWorkbook.data} />
       <h4>Qué habilita cada aprobación</h4>
       <ul>
@@ -209,7 +215,7 @@ export function SoilMethods({revision,refresh}:{revision:number;refresh:()=>void
       {workbookReview && <button data-workbook-only="true" disabled={busy} formNoValidate>Guardar propuesta del libro para revisión</button>}
       <button type="button" onClick={()=>setEditor(false)}>Cerrar formulario</button>
     </form>}
-    {methods.data?.map(row=><details key={row.id}>
+    {methods.data?.map(row=><details key={row.id} id={"method-"+row.id}>
       <summary>{row.version} · {row.modality==="organic"?"Orgánica":"Química"} · {row.superseded_at?"Histórica":stateLabels[row.status]}</summary>
       <p>{row.justification} · {row.approved_at?new Date(row.approved_at).toLocaleString("es-PE"):"Aún sin publicación"}</p>
       {row.approved_by && <p>Autorizada por {row.approved_by}</p>}

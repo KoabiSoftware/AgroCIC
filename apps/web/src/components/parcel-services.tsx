@@ -8,7 +8,7 @@ import { Empty, Loading, Modal, useResource, useTransientNotice } from "./worksp
 import { useSoilRevision } from "./soil-live";
 import { SoilIssues } from "./soil-issues";
 import { label, type Crop } from "@/lib/types";
-import { ArrowLeft, Bug, ChevronLeft, ChevronRight, FlaskConical, Leaf, Search, Share2, Shovel, Star } from "lucide-react";
+import { Volume2, Square, ArrowLeft, Bug, ChevronLeft, ChevronRight, FlaskConical, Leaf, Search, Share2, Shovel, Star } from "lucide-react";
 
 type Row = Record<string, any>;
 
@@ -369,7 +369,7 @@ export function FarmerLibrary({crop,onReport}: {crop:Crop;onReport:(entry:Row)=>
       <div className="guide-browser" ref={browserPanel} key={current?.id ?? view}>
         {current ? <>
           <button type="button" className="guide-back" onClick={()=>setDetail(undefined)}><ArrowLeft size={17}/> {title}</button>
-          <GuideDetail entry={current} engagement={reactions[current.id] ?? current.engagement}
+          <GuideDetail parcel={crop.name} entry={current} engagement={reactions[current.id] ?? current.engagement}
             onReaction={saved=>setReactions(previous=>({...previous,[current.id]:saved}))}
             onReport={entry=>{setView(undefined);onReport(entry);}}/>
         </> : <>
@@ -395,7 +395,7 @@ export function FarmerLibrary({crop,onReport}: {crop:Crop;onReport:(entry:Row)=>
                 const icon=guideCategories.find(category=>category.id===(["pest","disease"].includes(entry.category) ? "pests" : entry.category))?.icon ?? Leaf;
                 const Icon=icon;
                 return <button type="button" className="guide-result" key={entry.id} onClick={()=>setDetail(entry.id)}>
-                  <span className={`field-guide-mark${["pest","disease"].includes(entry.category) ? " field-guide-mark-incident" : ""}`}><Icon size={20}/></span>
+                  {entry.image_url||entry.image?<img className="guide-thumb" src={entry.image_url||"/images/"+entry.image} alt=""/>:<span className={`field-guide-mark${["pest","disease"].includes(entry.category) ? " field-guide-mark-incident" : ""}`}><Icon size={20}/></span>}
                   <span><strong>{entry.title}</strong><small>{guideClassification(entry)}</small></span>
                   {(reactions[entry.id]??entry.engagement)?.favorite && <Star size={16} fill="currentColor" aria-label="Favorita"/>}
                   <ChevronRight size={18} aria-hidden="true"/>
@@ -409,7 +409,7 @@ export function FarmerLibrary({crop,onReport}: {crop:Crop;onReport:(entry:Row)=>
   </section>;
 }
 
-function GuideDetail({entry,engagement,onReaction,onReport}: {entry:Row;engagement?:Row;onReaction:(saved:Row)=>void;onReport:(entry:Row)=>void}) {
+function GuideDetail({parcel,entry,engagement,onReaction,onReport}: {parcel:string;entry:Row;engagement?:Row;onReaction:(saved:Row)=>void;onReport:(entry:Row)=>void}) {
   const {patch} = useApi();
   const {scope,profile} = useAuth();
   const [image,setImage] = useState(0);
@@ -418,6 +418,30 @@ function GuideDetail({entry,engagement,onReaction,onReport}: {entry:Row;engageme
   const [message,setMessage] = useTransientNotice();
   const images:string[] = [entry.image_url || (entry.image ? `/images/${entry.image}` : null),...(entry.gallery_urls || [])].filter(Boolean);
   const galleryIndex = Math.min(image, images.length-1);
+  const [occurs,setOccurs]=useState(false);
+  const [speaking,setSpeaking]=useState(false);
+  const [shareImage,setShareImage]=useState<File>();
+  const cover=images[0];
+  useEffect(()=>{
+    if(!cover||!navigator.canShare)return;
+    const controller=new AbortController();
+    void fetch(cover,{signal:controller.signal}).then(async r=>{
+      if(!r.ok)return;
+      const file=await r.blob();
+      if(file.type==="image/webp"&&!controller.signal.aborted)setShareImage(new File([file],"AgroCIC.webp",{type:file.type}));
+    }).catch(()=>{});
+    return ()=>controller.abort();
+  },[cover]);
+  useEffect(()=>()=>window.speechSynthesis?.cancel(),[]);
+  function listen(){
+    window.speechSynthesis.cancel();
+    if(speaking){setSpeaking(false);return;}
+    const voice=new SpeechSynthesisUtterance([entry.title,entry.classification,entry.symptoms,entry.body].filter(Boolean).join(". "));
+    voice.lang="es-PE";voice.rate=.95;
+    voice.onend=()=>setSpeaking(false);
+    voice.onerror=e=>{setSpeaking(false);if(!["interrupted","canceled"].includes(e.error))setMessage("No se pudo reproducir el audio en este dispositivo.");};
+    setSpeaking(true);window.speechSynthesis.speak(voice);
+  }
   const favorite=!!engagement?.favorite;
   const stages=(entry.stages??[]).map(label);
   const symptoms=String(entry.symptoms??"").split("\n").map(line=>line.trim().replace(/^[-•]\s*/,"")).filter(Boolean);
@@ -433,9 +457,10 @@ function GuideDetail({entry,engagement,onReaction,onReport}: {entry:Row;engageme
     finally {setBusy(false);}
   }
   async function share() {
-    const text = `${entry.title}\n${entry.symptoms || entry.body}\n${entry.source}`;
+    const text = ["🌱 "+entry.title+" · AgroCIC",entry.classification,entry.symptoms,entry.body,entry.source].filter(Boolean).join("\n\n");
     try {
-      if (navigator.share) await navigator.share({title:entry.title,text});
+      const files=shareImage&&navigator.canShare?.({files:[shareImage]})?[shareImage]:undefined;
+      if (navigator.share) await navigator.share({title:entry.title,text,...(files?{files}:{})});
       else {await navigator.clipboard.writeText(text);setMessage("Texto copiado para compartir.");}
     } catch (error) {
       if (!(error instanceof DOMException && error.name === "AbortError")) setMessage("No se pudo compartir la ficha.");
@@ -444,9 +469,7 @@ function GuideDetail({entry,engagement,onReaction,onReport}: {entry:Row;engageme
   return <article className="guide-detail">
     <header className="guide-detail-actions">
       <p><strong>{guideClassification(entry)}</strong>{stages.length ? ` · ${stages.join(", ")}` : ""}</p>
-      <button type="button" className="icon-button" disabled={busy} aria-pressed={favorite} aria-label={favorite?"Quitar de favoritas":"Guardar en favoritas"} title={favorite?"Quitar de favoritas":"Guardar en favoritas"}
-        onClick={()=>save({favorite:!favorite})}><Star size={20} fill={favorite?"currentColor":"none"}/></button>
-      <button type="button" className="icon-button" onClick={share} aria-label="Compartir guía" title="Compartir guía"><Share2 size={20}/></button>
+      <button type="button" className="guide-share" onClick={share} aria-label="Compartir guía" title="Compartir guía"><Share2 size={17}/> Compartir</button>
     </header>
     {images.length > 0 && <figure className="guide-gallery">
       <img src={images[galleryIndex]} alt={`Foto ${galleryIndex+1} de ${entry.title}`}/>
@@ -456,12 +479,21 @@ function GuideDetail({entry,engagement,onReaction,onReport}: {entry:Row;engageme
         <button type="button" className="icon-button" aria-label="Foto siguiente" onClick={()=>setImage((galleryIndex+1)%images.length)}><ChevronRight size={20}/></button>
       </figcaption>}
     </figure>}
-    {symptoms.length > 0 && <section><h3>Síntomas</h3><ul>{symptoms.map((symptom,index)=><li key={index}>{symptom}</li>)}</ul></section>}
-    <p className="field-guide-body">{entry.body}</p>
-    {entry.source && <small>Fuente técnica · {entry.source}</small>}
-    <div className="form-actions">
-      {entry.category !== "work" && <button type="button" className="button button-green" onClick={()=>onReport(entry)}>Ocurre en mi parcela</button>}
+    <div className="guide-tools">
+      {typeof window!=="undefined"&&"speechSynthesis" in window&&<button type="button" onClick={listen}>{speaking?<Square size={17}/>:<Volume2 size={19}/>}{speaking?"Detener":"Escuchar"}</button>}
+      <button type="button" disabled={busy} aria-pressed={favorite} onClick={()=>save({favorite:!favorite})}><Star size={17} fill={favorite?"currentColor":"none"}/>{favorite?"Guardada":"Guardar como relevante"}</button>
     </div>
+    {message&&<p role="status">{message}</p>}
+    {entry.category!=="work"&&<div className="guide-occurs">
+      <label><span>Ocurre en mi parcela<small>{parcel}</small></span><input type="checkbox" role="switch" checked={occurs} onChange={e=>setOccurs(e.target.checked)}/></label>
+      {occurs&&<><p>Describe lo que viste. El reporte se guardará cuando lo confirmes.</p>
+      <button type="button" className="button button-green" onClick={()=>onReport(entry)}>Completar reporte</button></>}
+    </div>}
+    {symptoms.length > 0 && <section><h3>{entry.category==="work"?"Pasos de la labor":"Síntomas"}</h3><ul>{symptoms.map((symptom,index)=><li key={index}>{symptom}</li>)}</ul></section>}
+    <p className="field-guide-body">{entry.body}</p>
+    {entry.source && <details className="guide-credit"><summary>Fuentes y créditos</summary>
+      {String(entry.source).split(/(https?:\/\/[^\s]+)/g).map((part,i)=>part.startsWith("https://")?<a key={i} href={part} target="_blank" rel="noopener noreferrer">{part}</a>:part)}
+    </details>}
     <p>¿Te ayudó esta ficha?</p>
     <div className="form-actions">
       <button type="button" disabled={busy} aria-pressed={engagement?.helpful === true} onClick={()=>save({helpful:true})}>Sí</button>
@@ -478,7 +510,7 @@ function GuideDetail({entry,engagement,onReaction,onReport}: {entry:Row;engageme
       <label>Tu comentario (opcional)<textarea name="feedback" maxLength={900} defaultValue={engagement?.feedback} /></label>
       <button disabled={busy}>Enviar opinión</button>
     </form>}
-    {message && <p role="status">{message}</p>}
+    {message&&negative&&<p role="status">{message}</p>}
   </article>;
 }
 

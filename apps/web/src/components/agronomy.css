@@ -1,0 +1,104 @@
+.workspace .agronomy-desk {
+ --ag-green:var(--app-accent); --ag-line:var(--app-border); --ag-paper:var(--app-surface);
+ --ag-wash:color-mix(in srgb,var(--app-green-soft) 48%,var(--app-surface));
+ --ag-round:18px; --ag-space:clamp(14px,1.5vw,24px);
+ display:grid; grid-template-columns:minmax(0,1fr); gap:20px; padding-top:22px;
+}
+.agronomy-desk :is(.card,.coffee-services,.ag-guides,.soil-workspace) {margin:0; min-width:0}
+.agronomy-desk :is(.card,.soil-workspace>section,.soil-pair>section,.soil-workspace>details,.ag-gallery article,.ag-guides>details,.soil-workspace>.soil-table,.soil-workspace>.soil-info){
+ background:var(--ag-paper);border:1px solid var(--ag-line);border-radius:var(--ag-round);padding:var(--ag-space);box-shadow:0 3px 12px #102d2110;min-width:0
+}
+.agronomy-desk :is(.ag-guides,.soil-workspace){display:grid;gap:18px;grid-template-columns:minmax(0,1fr)}
+.agronomy-desk .ag-tabs{display:flex;gap:5px;padding:0;flex-wrap:wrap;border-bottom:1px solid var(--ag-line)}
+.agronomy-desk .ag-tabs button,.agronomy-desk .soil-workspace .ag-tabs button{
+ display:inline-flex;gap:8px;align-items:center;justify-content:center;min-height:46px;padding:10px 14px;
+ border:0;border-bottom:3px solid transparent;border-radius:10px 10px 0 0;font-size:14px;font-weight:600;color:var(--app-muted);background:transparent
+}
+.agronomy-desk .ag-tabs button:is([aria-pressed=true],:hover),.agronomy-desk .soil-workspace .ag-tabs button:is([aria-pressed=true],:hover){
+ color:var(--ag-green);background:var(--ag-wash);border-bottom-color:var(--ag-green)
+}
+.ag-tabs button span{font-size:12px;background:var(--ag-paper);border:1px solid var(--ag-line);padding:2px 7px;border-radius:16px}
+.agronomy-desk :is(.ag-intro,.ag-tools,.soil-search){display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+.ag-intro h2,.agronomy-desk .ag-intro h2 {font-size:clamp(21px,2vw,26px);letter-spacing:-.03em;margin:0 0 4px;line-height:1.25}
+.agronomy-desk p {line-height:1.55;overflow-wrap:anywhere}
+.agronomy-desk :is(.ag-intro p,.ag-guides small,.soil-workspace>section>p,.ag-gallery p){font-size:14px;color:var(--app-muted);margin:0;line-height:1.55}
+.agronomy-desk :is(.ag-tools,.soil-search){justify-content:flex-start}
+.agronomy-desk :is(.ag-search,.soil-workspace label.ag-search){display:flex;align-items:center;gap:10px;flex:1 1 240px;max-width:440px;padding:0 14px;border-radius:12px;border:1px solid var(--ag-line);background:var(--ag-paper);color:var(--app-muted)}
+.agronomy-desk :is(.ag-tools,.soil-search) .ag-search{max-width:none}
+.agronomy-desk .ag-search:focus-within{outline:2px solid var(--ag-green)}
+.agronomy-desk .ag-search input[type=search]{padding:0;border:0;box-shadow:none;outline:none;min-height:44px;min-width:0;width:100%;background:transparent;font-weight:400}
+.agronomy-desk :is(input:not([type=checkbox],[type=radio]),textarea,select){
+ padding:10px 12px;background:var(--ag-paper);color:var(--app-text);border:1px solid var(--ag-line);border-radius:10px;min-height:42px;min-width:0;max-width:100%;font-size:14px;font-weight:400
+}
+.agronomy-desk input[type=checkbox]{accent-color:var(--ag-green);width:17px;height:17px;vertical-align:middle}
+.agronomy-desk :is(label,legend){color:var(--app-text);font-size:14px;font-weight:600}
+.agronomy-desk .soil-search>label:not(.ag-search){flex:1 1 190px}
+.agronomy-desk .coffee-services button:not(.button-green,.leaflet-control-zoom-in,.leaflet-control-zoom-out){
+ border:1px solid var(--ag-line);background:var(--ag-paper);border-radius:10px;color:var(--app-text);font-size:14px;font-weight:600;min-height:40px
+}
+.agronomy-desk .coffee-services button:not(.button-green):is(:hover,[aria-pressed=true]){color:var(--ag-green);border-color:var(--app-green-border);background:var(--ag-wash)}
+.agronomy-desk :is(.button,.soil-inline button,.guide-share){display:inline-flex;gap:8px;align-items:center;justify-content:center;min-height:43px;border-radius:11px;font-size:14px}
+.agronomy-desk .soil-workspace :is(.soil-stats,.ag-versions){display:grid;gap:14px;grid-template-columns:repeat(4,minmax(0,1fr))}
+.agronomy-desk .soil-workspace .soil-stats button:not(.button-green){width:100%;display:grid;grid-template-columns:auto 1fr;gap:5px 14px;align-items:center;padding:16px;text-align:left;border-radius:16px}
+.agronomy-desk .soil-stats svg{grid-row:span 2;width:44px;height:44px;padding:10px;background:var(--app-green-soft);color:var(--ag-green);border-radius:14px}
+.agronomy-desk .soil-stats button:nth-child(3) svg{background:var(--app-orange-soft);color:var(--app-orange)}
+.agronomy-desk .soil-stats button:last-child svg{background:var(--app-raised);color:var(--app-muted)}
+.agronomy-desk .soil-stats span{color:var(--app-muted);font-size:13px}
+.agronomy-desk .soil-stats strong{font-size:26px;color:var(--app-text);line-height:1.1;font-variant-numeric:tabular-nums}
+.agronomy-desk .soil-workspace .ag-versions{grid-template-columns:repeat(auto-fit,minmax(min(100%,255px),1fr))}
+.agronomy-desk .ag-versions button:not(.button-green){width:100%;padding:18px;display:grid;text-align:left;justify-items:start;gap:8px;overflow-wrap:anywhere}
+.agronomy-desk .ag-versions strong{font-size:20px}
+.agronomy-desk :is(.soil-table,.soil-chart,.ag-editor,.ag-guides,.soil-inline,fieldset,.soil-grid,.soil-info){min-width:0}
+.agronomy-desk .soil-table{overflow:auto;padding:0;font-size:14px}
+.agronomy-desk .soil-table :is(td,th){padding:12px;vertical-align:middle}
+.agronomy-desk .soil-table th{font-size:12px;letter-spacing:.02em;background:var(--app-raised);white-space:nowrap}
+.agronomy-desk .soil-table tr:hover{background:var(--ag-wash)}
+.agronomy-desk .soil-table .ag-samples td:first-child{position:sticky;left:0;background:var(--ag-paper);white-space:nowrap}
+.agronomy-desk .ag-state{border-radius:25px;padding:5px 11px;background:var(--app-raised);font-size:12px;color:var(--app-muted);font-weight:700;display:inline-flex;align-items:center;gap:6px}
+.ag-state[data-live=true]{background:var(--app-green-soft);color:var(--ag-green)}
+.ag-state::before{content:"";width:7px;height:7px;background:currentColor;border-radius:50%}
+.agronomy-desk .soil-chart{max-height:320px;overflow:auto;gap:14px;font-size:14px}
+.agronomy-desk progress{display:block;height:9px;margin:6px 0}
+.agronomy-desk .soil-workspace :is(h3,h2){letter-spacing:-.02em}
+.agronomy-desk .soil-workspace .ag-map .soil-map{height:clamp(310px,43vh,475px)}
+.agronomy-desk .soil-workspace .leaflet-container img{max-width:none}
+.agronomy-desk .ag-file .soil-inline{justify-content:space-between;overflow-wrap:anywhere}
+.agronomy-desk .soil-workspace .ag-file p {margin:8px 0}
+.agronomy-desk summary{font-weight:650;cursor:pointer;overflow-wrap:anywhere;padding-block:5px}
+.agronomy-desk details[open]>summary{color:var(--ag-green);margin-bottom:10px}
+.agronomy-desk .soil-workspace>form,.agronomy-desk .soil-workspace>fieldset {padding:var(--ag-space);background:var(--ag-paper);border:1px solid var(--ag-line);border-radius:14px}
+.agronomy-desk .ag-gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,310px),1fr));gap:20px}
+.agronomy-desk .ag-gallery article {overflow:hidden;padding:0}
+.ag-cover{aspect-ratio:16 / 9;background:var(--ag-wash);display:grid;place-items:center;position:relative;color:var(--ag-green);overflow:hidden}
+.ag-cover img{position:absolute;width:100%;height:100%;object-fit:cover}
+.ag-cover .ag-state{position:absolute;top:14px;right:14px}
+.ag-gallery article>div:last-child{padding:18px;display:grid;gap:8px}
+.ag-gallery h3,.ag-preview h3{font-size:21px;margin:0;letter-spacing:-.025em}
+.ag-gallery article p{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.ag-gallery article .button{margin-top:10px}
+.ag-editor{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(275px,1fr);align-items:start;gap:20px}
+.ag-editor form,.ag-editor fieldset,.ag-editor label{display:grid;gap:12px;min-width:0}
+.ag-editor fieldset{border:0;padding:0 0 18px;margin:0;border-bottom:1px solid var(--ag-line)}
+.ag-editor legend{padding-bottom:12px;font-size:16px;color:var(--ag-green)}
+.ag-editor label{gap:6px}
+.ag-editor .ag-stages,.ag-editor .ag-check{display:flex;align-items:center;gap:12px;flex-wrap:wrap;border:0;padding:0}
+.ag-editor .ag-stages legend{font-size:14px;color:inherit}
+.ag-editor .ag-stages small{width:100%}
+.ag-preview{position:sticky;top:85px;max-height:calc(100dvh - 100px);overflow:auto;overflow-wrap:anywhere}
+.ag-preview h3{margin:12px 0}
+.ag-preview p,.ag-preview small{white-space:pre-line}
+.ag-preview .ag-cover{border-radius:12px}
+.ag-thumbs{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}
+.ag-thumbs img{width:54px;height:54px;object-fit:cover;border-radius:8px}
+@media(max-width:1100px){.agronomy-desk .soil-workspace .soil-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.ag-editor{grid-template-columns:1fr}.ag-preview{position:static;max-height:none}}
+@media(max-width:650px){
+ .workspace .agronomy-desk{gap:14px}
+ .agronomy-desk .ag-tabs{display:grid;grid-template-columns:1fr 1fr;border:none}
+ .agronomy-desk .ag-tabs button,.agronomy-desk .soil-workspace .ag-tabs button{width:100%;padding:8px;font-size:13px;justify-content:start;border:1px solid var(--ag-line);border-radius:10px}
+ .agronomy-desk .ag-tabs button:last-child:nth-child(odd){grid-column:1/-1}
+ .agronomy-desk .soil-workspace .soil-stats{gap:8px}
+ .agronomy-desk .soil-workspace .soil-stats button:not(.button-green){padding:12px;gap:5px}
+ .agronomy-desk .soil-stats svg{width:30px;height:30px;padding:6px}
+ .agronomy-desk .soil-stats span{font-size:12px}
+ .agronomy-desk .ag-intro .soil-inline,.agronomy-desk .ag-intro button{width:100%;flex:1 1 100%}
+}
