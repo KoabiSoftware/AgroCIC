@@ -55,6 +55,7 @@ export class LibraryEntry {
   @IsOptional() @IsBoolean() published?: boolean;
 }
 export class LibraryEngagement {
+  @IsOptional() @IsIn(['happy','angry','sad']) emotion?: string;
   @IsOptional() @IsBoolean() favorite?: boolean;
   @IsOptional() @IsBoolean() helpful?: boolean;
   @IsOptional() @IsString() @MaxLength(1000) feedback?: string;

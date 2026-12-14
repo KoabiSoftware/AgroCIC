@@ -1,6 +1,9 @@
 "use client";
 
 import "./coffee-services.css";
+import "./field-reader.css";
+import {guideEmotions} from "@/lib/guide-emotions";
+import { GuidePhotos } from "./guide-photos";
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { useApi, useAuth } from "./auth-provider";
 import { invalidateResource, resourceKey } from "@/lib/resource-cache";
@@ -8,7 +11,7 @@ import { Empty, Loading, Modal, useResource, useTransientNotice } from "./worksp
 import { useSoilRevision } from "./soil-live";
 import { SoilIssues } from "./soil-issues";
 import { label, type Crop } from "@/lib/types";
-import { Volume2, Square, ArrowLeft, Bug, ChevronLeft, ChevronRight, FlaskConical, Leaf, Search, Share2, Shovel, Star } from "lucide-react";
+import { Volume2, Square, ArrowLeft, Bug, ChevronRight, FlaskConical, Leaf, Search, Share2, Shovel, Star } from "lucide-react";
 
 type Row = Record<string, any>;
 
@@ -368,7 +371,7 @@ export function FarmerLibrary({crop,onReport}: {crop:Crop;onReport:(entry:Row)=>
     {view && <Modal title={current?.title ?? title ?? "Guías"} onClose={()=>setView(undefined)}>
       <div className="guide-browser" ref={browserPanel} key={current?.id ?? view}>
         {current ? <>
-          <button type="button" className="guide-back" onClick={()=>setDetail(undefined)}><ArrowLeft size={17}/> {title}</button>
+          <button type="button" className="guide-back" onClick={()=>setDetail(undefined)}><ArrowLeft size={17}/> <span>{title}</span></button>
           <GuideDetail parcel={crop.name} entry={current} engagement={reactions[current.id] ?? current.engagement}
             onReaction={saved=>setReactions(previous=>({...previous,[current.id]:saved}))}
             onReport={entry=>{setView(undefined);onReport(entry);}}/>
@@ -412,12 +415,13 @@ export function FarmerLibrary({crop,onReport}: {crop:Crop;onReport:(entry:Row)=>
 function GuideDetail({parcel,entry,engagement,onReaction,onReport}: {parcel:string;entry:Row;engagement?:Row;onReaction:(saved:Row)=>void;onReport:(entry:Row)=>void}) {
   const {patch} = useApi();
   const {scope,profile} = useAuth();
-  const [image,setImage] = useState(0);
-  const [negative,setNegative] = useState(false);
+  const [mood,setMood]=useState("");
+  const [reply,setReply]=useState("");
+  const [comment,setComment]=useState("");
   const [busy,setBusy] = useState(false);
   const [message,setMessage] = useTransientNotice();
   const images:string[] = [entry.image_url || (entry.image ? `/images/${entry.image}` : null),...(entry.gallery_urls || [])].filter(Boolean);
-  const galleryIndex = Math.min(image, images.length-1);
+
   const [occurs,setOccurs]=useState(false);
   const [speaking,setSpeaking]=useState(false);
   const [shareImage,setShareImage]=useState<File>();
@@ -452,8 +456,11 @@ function GuideDetail({parcel,entry,engagement,onReaction,onReport}: {parcel:stri
       const saved=await patch<Row>(`/library/${entry.id}/engagement`,fields);
       invalidateResource(scope,resourceKey(profile?.role,"/library?q="));
       onReaction(saved);
-      if (fields.helpful != null) {setNegative(false);setMessage("Gracias por tu opinión.");}
-    } catch {setMessage("No se pudo guardar. Vuelve a intentarlo cuando tengas conexión.");}
+      if(fields.emotion){
+        setMood("");setComment("");
+        setReply(fields.emotion==="happy"?"¡En AgroCIC nos alegra que esta guía te haya servido!":"Gracias por contarnos. Tu opinión llegó al equipo de agronomía.");
+      }
+    } catch {(fields.emotion?setReply:setMessage)("No se pudo guardar. Vuelve a intentarlo cuando tengas conexión.");}
     finally {setBusy(false);}
   }
   async function share() {
@@ -471,14 +478,7 @@ function GuideDetail({parcel,entry,engagement,onReaction,onReport}: {parcel:stri
       <p><strong>{guideClassification(entry)}</strong>{stages.length ? ` · ${stages.join(", ")}` : ""}</p>
       <button type="button" className="guide-share" onClick={share} aria-label="Compartir guía" title="Compartir guía"><Share2 size={17}/> Compartir</button>
     </header>
-    {images.length > 0 && <figure className="guide-gallery">
-      <img src={images[galleryIndex]} alt={`Foto ${galleryIndex+1} de ${entry.title}`}/>
-      {images.length > 1 && <figcaption>
-        <button type="button" className="icon-button" aria-label="Foto anterior" onClick={()=>setImage((galleryIndex+images.length-1)%images.length)}><ChevronLeft size={20}/></button>
-        <span aria-live="polite">{galleryIndex+1} de {images.length}</span>
-        <button type="button" className="icon-button" aria-label="Foto siguiente" onClick={()=>setImage((galleryIndex+1)%images.length)}><ChevronRight size={20}/></button>
-      </figcaption>}
-    </figure>}
+    <GuidePhotos urls={images} title={entry.title}/>
     <div className="guide-tools">
       {typeof window!=="undefined"&&"speechSynthesis" in window&&<button type="button" onClick={listen}>{speaking?<Square size={17}/>:<Volume2 size={19}/>}{speaking?"Detener":"Escuchar"}</button>}
       <button type="button" disabled={busy} aria-pressed={favorite} onClick={()=>save({favorite:!favorite})}><Star size={17} fill={favorite?"currentColor":"none"}/>{favorite?"Guardada":"Guardar como relevante"}</button>
@@ -494,23 +494,23 @@ function GuideDetail({parcel,entry,engagement,onReaction,onReport}: {parcel:stri
     {entry.source && <details className="guide-credit"><summary>Fuentes y créditos</summary>
       {String(entry.source).split(/(https?:\/\/[^\s]+)/g).map((part,i)=>part.startsWith("https://")?<a key={i} href={part} target="_blank" rel="noopener noreferrer">{part}</a>:part)}
     </details>}
-    <p>¿Te ayudó esta ficha?</p>
-    <div className="form-actions">
-      <button type="button" disabled={busy} aria-pressed={engagement?.helpful === true} onClick={()=>save({helpful:true})}>Sí</button>
-      <button type="button" disabled={busy} aria-pressed={engagement?.helpful === false} onClick={()=>setNegative(!negative)}>No</button>
-    </div>
-    {negative && <form onSubmit={event => {
-      const data=values(event);
-      void save({helpful:false,feedback:[data.get("reason"),String(data.get("feedback") || "").trim()].filter(Boolean).join("\n")});
-    }}>
-      <h3>¿En qué podemos mejorar?</h3>
-      <label>Motivo (opcional)<select name="reason"><option value="">Seleccionar</option>
-        {["No encontré lo que buscaba","El texto no es claro","Faltan imágenes","Otro motivo"].map(reason=><option key={reason}>{reason}</option>)}
-      </select></label>
-      <label>Tu comentario (opcional)<textarea name="feedback" maxLength={900} defaultValue={engagement?.feedback} /></label>
-      <button disabled={busy}>Enviar opinión</button>
-    </form>}
-    {message&&negative&&<p role="status">{message}</p>}
+    <section className="reader-feedback">
+      <h3>¿Cómo te sentiste con esta guía?</h3>
+      <div className="reader-emotions">
+      {Object.entries(guideEmotions).map(([id,[emoji,name]])=><button type="button" key={id} disabled={busy}
+        aria-pressed={(mood||engagement?.emotion)===id} onClick={()=>{
+          setReply("");setMood(id);if(id==="happy")void save({emotion:id});
+        }}><span aria-hidden="true">{emoji}</span>{name}</button>)}
+      </div>
+      {(mood==="angry"||mood==="sad")&&<form onSubmit={event=>{event.preventDefault();void save({emotion:mood,feedback:comment.trim()});}}>
+        <p>Lo sentimos mucho. Cuéntanos qué pasó y cómo podríamos mejorar esta guía.</p>
+        <label>Comentario para el agrónomo<textarea rows={4} maxLength={1000} value={comment} disabled={busy}
+          onChange={e=>setComment(e.target.value)} placeholder="Escribe aquí lo que te gustaría mejorar…"/></label>
+        <div><button type="button" disabled={busy} onClick={()=>{setMood("");setReply("");setComment("");}}>Cancelar</button>
+        <button className="button button-green" disabled={busy}>{busy?"Enviando…":"Enviar opinión"}</button></div>
+      </form>}
+      {reply&&<p role="status">{reply}</p>}
+    </section>
   </article>;
 }
 

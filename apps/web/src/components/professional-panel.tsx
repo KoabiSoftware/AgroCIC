@@ -31,6 +31,9 @@ import {
 } from "lucide-react";
 import { LifeBuoy, Search, MapPinned, ListChecks, Inbox, Sliders, MessagesSquare } from "lucide-react";
 import "./agronomy.css";
+import "./professional-suite.css";
+import {cachedResource,resourceKey} from "@/lib/resource-cache";
+import {useSoilRevision} from "./soil-live";
 import { Brand } from "./brand";
 import { CoffeeAdministration, GuideAdministration } from "./coffee-administration";
 import { SoilWorkspace } from "./soil-workspace";
@@ -100,10 +103,23 @@ const managementGroups=[
   {title:"Administración",icon:ShieldCheck,sections:["assignments","users","account-plans","catalog","coffee","rules"]},
   {title:"Contenidos y web",icon:Globe,sections:["courses","resources","landing"]},
 ];
+const moduleInfo:Record<string,[string,string,string?]>={
+  assignments:["Equipo y parcelas","Vincula cada cultivo con el agrónomo que acompañará al agricultor.","Asignar cultivo"],
+  users:["Directorio de personas","Gestiona accesos, roles y planes de cada cuenta.","Agregar persona"],
+  "account-plans":["Planes y beneficios","Configura el límite de parcelas y las ofertas disponibles."],
+  catalog:["Catálogo de cultivos","Administra las especies que los agricultores pueden registrar.","Nuevo cultivo"],
+  coffee:["Configuración y actividad","Consulta el historial administrativo y gestiona los convenios."],
+  rules:["Orientaciones de campo","Organiza las guías por cultivo y revisa qué versión está activa.","Nueva guía"],
+  courses:["Biblioteca de capacitaciones","Organiza el aprendizaje y configura las recompensas.","Nueva capacitación"],
+  resources:["Banco de imágenes","Elige las portadas para tus capacitaciones."],
+  landing:["Sitio web y aplicaciones","Gestiona la disponibilidad del servicio, las descargas y las imágenes de portada."]
+};
 const managementRequests:Record<string,string[]>={
-  dashboard:["/agronomy/dashboard"],soil:["/soil-workspace/summary"],reports:["/agronomy/reports"],plans:["/agronomy/plans","/agronomy/plan-corrections"],
-  assignments:["/admin/assignments","/crops","/admin/users"],users:["/admin/users"],catalog:["/admin/crop-types"],courses:["/admin/courses"],
-  resources:["/admin/course-resources"],landing:["/admin/platform"],rules:["/admin/rules","/admin/crop-types"],"account-plans":["/admin/modalities"],
+  guides:["/admin/library","/admin/library/feedback","/catalog/crop-types"],
+  coffee:["/admin/commercial","/admin/audit","/me/mvp-permissions"],
+  dashboard:["/agronomy/dashboard","/soil-workspace/summary"],soil:["/soil-workspace/summary"],reports:["/agronomy/reports"],plans:["/agronomy/plans","/agronomy/plan-corrections"],
+  assignments:["/admin/assignments","/crops","/admin/users"],users:["/admin/users"],catalog:["/admin/crop-types"],courses:["/admin/courses","/admin/rewards/levels","/admin/rewards/rules"],
+  resources:["/admin/course-resources"],landing:["/admin/platform"],rules:["/admin/rules","/admin/crop-types"],"account-plans":["/admin/modalities","/admin/plan-offers"],
 };
 type Edit = { kind: string; row?: Row };
 type PanelProps={initialModule?:WorkspaceModule;initialSection?:string;accountPage?:boolean;standaloneFieldRoute?:boolean};
@@ -142,6 +158,9 @@ function ProfessionalPanelSession({ initialModule,initialSection,accountPage }:P
   const [reviewTab,setReviewTab]=useState("inbox");
   const [supportTab,setSupportTab]=useState("plans");
   const [term,setTerm]=useState("");
+  const [segment,setSegment]=useState("");
+  const [nextView,setNextView]=useState("");
+  const navigation=useRef(0);
   useEffect(()=>{setTerm("");},[view]);
   const authorized =
       !!auth.session && !!auth.profile && auth.profile.role !== "farmer",
@@ -152,17 +171,20 @@ function ProfessionalPanelSession({ initialModule,initialSection,accountPage }:P
   const warm=useResourceWarmup();
   useEffect(()=>{
     if(!managing)return;
-    const task=setTimeout(()=>warm(admin?managementRequests.assignments:managementRequests.reports),550);
-    return ()=>clearTimeout(task);
+    // Only prime routes available to the current role. The cache belongs to the authenticated session.
+    const priority=["soil","reports","plans","guides","dashboard",...(admin?["assignments"]:[])];
+    const timers=priority.map((key,i)=>setTimeout(()=>warm(managementRequests[key]),120+i*220));
+    return ()=>timers.forEach(clearTimeout);
   },[admin,managing,warm]);
   const learningRevision = useLearningRevision(managing && admin && view === "courses");
   const accountsRevision = useTableRevision(managing && admin && (view==="users"||view==="assignments"), "admin_accounts_revision");
+  const deskRevision=useSoilRevision(managing&&["reports","plans"].includes(view),"professional_dashboard_revision");
   const reports = useResource<Row[]>(
       managing && view==="reports" ? "/agronomy/reports" : null,
-      revision,
+      revision+deskRevision,
     ),
-    plans = useResource<Row[]>(managing&&view==="plans" ? "/agronomy/plans" : null, revision),
-    corrections = useResource<Row[]>(managing&&view==="plans" ? "/agronomy/plan-corrections" : null, revision),
+    plans = useResource<Row[]>(managing&&view==="plans" ? "/agronomy/plans" : null, revision+deskRevision),
+    corrections = useResource<Row[]>(managing&&view==="plans" ? "/agronomy/plan-corrections" : null, revision+deskRevision),
     users = useResource<Row[]>(
       managing && admin && (view==="users"||view==="assignments") ? "/admin/users" : null,
       revision + accountsRevision,
@@ -401,11 +423,39 @@ function ProfessionalPanelSession({ initialModule,initialSection,accountPage }:P
       );
     }
   }
-  function openManageSection(id:string) {
+  async function openManageSection(id:string) {
+    const token=++navigation.current;
+    setNextView("");
     if(id==="dashboard"&&!sidebar.open)sidebar.expand();
     if(accountPage || fieldSection!==null){router.push(`/panel?section=${id}`);return;}
-    setNotice("");setError("");setView(id);
+    const paths=managementRequests[id]??[];
+    const missing=paths.some(p=>cachedResource(auth.scope,resourceKey(auth.profile?.role,p))===undefined);
+    if(missing){
+      setNextView(id);
+      await warm(paths);
+      if(token!==navigation.current||!auth.scope.isCurrent())return;
+      setNextView("");
+    }
+    setNotice("");setError("");setTerm("");setSegment("");setView(id);
+    window.scrollTo({top:0,behavior:"instant"});
   }
+  const info=moduleInfo[view];
+  const section=entries.find(item=>item.id===view);
+  const filterOptions:Record<string,[string,string][]>={
+    users:[["farmer","Agricultores"],["agronomist","Agrónomos"],["admin","Administradores"],["paused","Pausadas"]],
+    catalog:[["active","Activos"],["off","Inactivos"]],rules:[["active","Activas"],["off","Inactivas"]],
+    courses:[["active","Publicadas"],["off","Borradores"]]
+  };
+  const filterRow=(item:Row)=>{
+    const text=[item.name,item.full_name,item.title,item.email,item.phone,item.crop?.name,item.crops?.name,item.agronomist?.full_name,item.profiles?.full_name,
+      item.crop_id?cropTitle(item.crop_id):"",item.agronomist_id?userTitle(item.agronomist_id):""].join(" ");
+    const simple=(s:string)=>s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+    if(!simple(text).includes(simple(term.trim())))return false;
+    if(!segment)return true;
+    if(view==="users")return segment==="paused"?item.account_status==="paused":item.role===segment;
+    return !!(item.published??item.active)===(segment==="active");
+  };
+  const visibleRows=info&&resource?.data?resource.data.filter(filterRow):null;
   const inAgronomy=["soil","reports","plans","guides"].includes(view);
   const matches=(row:Row)=>[row.title,row.crop?.name,row.crops?.name,row.details?.goal,row.details?.objective,row.justification,row.status]
     .join(" ").toLocaleLowerCase("es").includes(term.trim().toLocaleLowerCase("es"));
@@ -421,6 +471,7 @@ function ProfessionalPanelSession({ initialModule,initialSection,accountPage }:P
     {id:"corrections",name:"Correcciones",icon:MessagesSquare,count:corrections.data?.length}
   ];
   function openFieldSection(id:string) {
+    navigation.current++;setNextView("");
     if(fieldSection===null){router.push(fieldPanelUrl(id));return;}
     if(fieldSection!==id){
       window.history.replaceState(null,"",fieldPanelUrl(id));
@@ -449,7 +500,7 @@ function ProfessionalPanelSession({ initialModule,initialSection,accountPage }:P
     const links=group.sections.flatMap(id=>visibleEntries.filter(entry=>entry.id===id));
     if(!links.length)return null;
     return <details key={group.title} className="sidebar-section-group" open={revealManagement||group.sections.includes(view)}>
-      <summary><group.icon size={16}/><span>{group.title}</span><ChevronDown size={13} className="sidebar-group-chevron" /></summary>
+      <summary onClick={()=>links.forEach(link=>warm(managementRequests[link.id]??[]))}><group.icon size={16}/><span>{group.title}</span><ChevronDown size={13} className="sidebar-group-chevron" /></summary>
       <div>{links.map(sectionButton)}</div>
     </details>;
   });
@@ -485,7 +536,20 @@ function ProfessionalPanelSession({ initialModule,initialSection,accountPage }:P
             <AccountMenu logout={logout} from="manage" />
           </div>
         </header>
-        <div className={inAgronomy?"workspace-body agronomy-desk":"workspace-body"}>
+        {nextView&&<div role="status" aria-label={"Abriendo "+entries.find(e=>e.id===nextView)?.title} className="section-progress"/>}
+        <div data-module={view} className={inAgronomy?"workspace-body agronomy-desk":"workspace-body pro-suite"}>
+          {info&&section&&<section className="suite-head">
+            <span className="suite-symbol"><section.icon size={25}/></span>
+            <div><h2>{info[0]}</h2><p>{info[1]}</p></div>
+            {info[2]&&<button type="button" className="button button-green" onClick={()=>open(({assignments:"assignment",users:"account",catalog:"catalog",courses:"course",rules:"rule"} as Record<string,string>)[view])}><Plus size={17}/>{info[2]}</button>}
+          </section>}
+          {info&&resource&&<div className="suite-toolbar">
+            <label><Search size={18}/><input type="search" aria-label="Buscar registros" value={term} placeholder={view==="users"?"Buscar por nombre, correo o teléfono":view==="assignments"?"Buscar por parcela o agrónomo":"Buscar por nombre"} onChange={e=>setTerm(e.target.value)}/></label>
+            {filterOptions[view]&&<select aria-label="Filtrar registros" value={segment} onChange={e=>setSegment(e.target.value)}><option value="">Todos</option>
+              {filterOptions[view].map(([id,title])=><option key={id} value={id}>{title}</option>)}</select>}
+            {visibleRows&&<small>{visibleRows.length} de {resource.data?.length}</small>}
+          </div>}
+          {info&&visibleRows?.length===0&&!!resource?.data?.length&&<div className="suite-empty">Sin coincidencias. <button onClick={()=>{setTerm("");setSegment("");}}>Limpiar filtros</button></div>}
           {(inbox || view==="plans")&&<>
             <nav className="ag-tabs" aria-label={inbox?"Revisión de campo":"Soporte de planes"}>
               {tabs.map(t=><button type="button" key={t.id} aria-pressed={deskTab===t.id}
@@ -500,34 +564,14 @@ function ProfessionalPanelSession({ initialModule,initialSection,accountPage }:P
             {["inbox","plans","corrections"].includes(deskTab)&&<label className="ag-search"><Search size={18}/><input type="search" aria-label="Buscar en la bandeja" placeholder="Buscar por parcela o texto" value={term} onChange={e=>setTerm(e.target.value)}/></label>}</div>
           </>}
           {view === "plans" && !auth.profile.full_name.trim().includes(" ") && <div className="workspace-module-actions"><Link href="/cuenta?desde=manage">Completar nombre y apellido</Link></div>}
-          {admin && ["assignments", "catalog", "courses", "rules", "users"].includes(view) && <div className="workspace-module-actions">
-                <button
-                  className="button button-green"
-                  onClick={() =>
-                    open(
-                      (
-                        {
-                          assignments: "assignment",
-                          users: "account",
-                          catalog: "catalog",
-                          courses: "course",
-                          rules: "rule",
-                        } as Record<string, string>
-                      )[view],
-                    )
-                  }
-                >
-                  <Plus size={16} />
-                  {view === "assignments" ? "Asignar cultivo" : view === "users" ? "Agregar persona" : "Agregar"}
-                </button>
-          </div>}
           {inbox && reviewTab==="plots" && <section className="card"><AssignedParcels /></section>}
           {inbox && reviewTab==="tasks" && <FieldReviewQueue />}
-          {(inbox&&reviewTab==="settings"||["rules","coffee"].includes(view)) && <CoffeeStaff />}
+          {(inbox&&reviewTab==="settings"||view==="coffee") && <CoffeeStaff />}
           {view === "dashboard" && <ProfessionalDashboard navigate={openManageSection} openField={openFieldSection} />}
           {view === "soil" && <SoilWorkspace />}
           {view === "coffee" && admin && <CoffeeAdministration />}
-          {view === "guides" && <GuideAdministration admin={admin} />}
+          {view === "guides" && <GuideAdministration />}
+          {view==="rules" && <CoffeeStaff />}
           {view === "account-plans" && admin && <PlanAdministration />}
           {view === "resources" && admin && <CourseResources />}
           {view === "landing" && admin && <LandingAdmin />}
@@ -668,7 +712,7 @@ function ProfessionalPanelSession({ initialModule,initialSection,accountPage }:P
                       </tr>
                     </thead>
                     <tbody>
-                      {users.data?.map((u) => (
+                      {users.data?.filter(filterRow).map((u) => (
                         <tr key={u.id}>
                           <td>
                             <div className="user-person"><PersonAvatar source={u.avatar_url}/><div>
@@ -721,7 +765,7 @@ function ProfessionalPanelSession({ initialModule,initialSection,accountPage }:P
                   </div>
                   {assignments.data?.length ? (
                     <div className="list-stack">
-                      {assignments.data.map((a) => (
+                      {assignments.data.filter(filterRow).map((a) => (
                         <div className="list-row" key={a.id}>
                           <span className="list-icon">
                             <UserRoundCheck size={20} />
@@ -758,7 +802,7 @@ function ProfessionalPanelSession({ initialModule,initialSection,accountPage }:P
               )}
               {view === "catalog" && (
                 <div className="data-grid">
-                  {types.data?.map((t) => (
+                  {types.data?.filter(filterRow).map((t) => (
                     <article className="card course-card" key={t.id}>
                       <img
                         className="course-image"
@@ -787,7 +831,7 @@ function ProfessionalPanelSession({ initialModule,initialSection,accountPage }:P
               )}
               {view === "courses" && (
                 <div className="data-grid">
-                  {courses.data?.map((c) => (
+                  {courses.data?.filter(filterRow).map((c) => (
                     <article className="card course-card" key={c.id}>
                       <LearningCover url={c.youtube_url} title={c.title} image={c.image || "farmer.webp"} playable />
                       <span
@@ -833,7 +877,7 @@ function ProfessionalPanelSession({ initialModule,initialSection,accountPage }:P
                   </div>
                   {rules.data?.length ? (
                     <div className="list-stack">
-                      {rules.data.map((r) => (
+                      {rules.data.filter(filterRow).map((r) => (
                         <button
                           className="list-row"
                           key={r.id}

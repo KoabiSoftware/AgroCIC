@@ -26,6 +26,7 @@ export function LandingAdmin() {
   const {scope}=useAuth();
   const {settings:publicSettings}=useLandingStatus();
   const [revision,setRevision]=useState(0);
+  const [panel,setPanel]=useState("web");
   const platform=useResource<Platform>("/admin/platform",revision,true);
   const settings=publicSettings??platform.data?.settings;
   const [busy,setBusy]=useState<string|null>(null);
@@ -106,10 +107,14 @@ export function LandingAdmin() {
   const feedback=<>{error&&<ErrorNotice message={error} />}{notice&&<div role="status" className="alert alert-success">{notice}</div>}</>;
   const androidFeedback=["apk","download","push"].includes(feedbackAction);
 
-  return <div className="platform-admin">
+  return <div className="platform-admin" data-section={panel}>
+    <nav className="suite-switch" aria-label="Administrar plataforma">
+      {[["web","Portada"],["android","Android"],["windows","Windows"],["service",settings.maintenance?"Mantenimiento activo":"Mantenimiento"]].map(([k,title])=>
+        <button type="button" disabled={!!busy} key={k} aria-pressed={panel===k} onClick={()=>setPanel(k)}>{title}</button>)}
+    </nav>
     {!androidFeedback&&feedback}
     <div className="platform-settings-grid">
-      <section className="card">
+      <section hidden={panel!=="service"} className="card">
         <h2><Wrench size={19}/> Mantenimiento</h2>
         <form className="form-stack" key={String(settings.maintenance)+settings.maintenance_message} onSubmit={saveMaintenance}>
           <label className="check-label"><input type="checkbox" name="maintenance" defaultChecked={settings.maintenance}/> Pausar el acceso a la plataforma</label>
@@ -118,7 +123,7 @@ export function LandingAdmin() {
           <button className="button button-green" disabled={!!busy}>Guardar mantenimiento</button>
         </form>
       </section>
-      <section className="card">
+      <section hidden={panel!=="android"} className="card">
         <h2><Download size={19}/> Descarga de Android</h2>
         <form className="form-stack" onSubmit={saveDownload} key={`${settings.release_id}:${settings.download_enabled}:${settings.landing_url}`}>
           <div className="apk-selection">
@@ -152,13 +157,13 @@ export function LandingAdmin() {
           {androidFeedback&&feedbackAction!=="apk"&&feedback}
         </form>
       </section>
-      <section className="card">
+      <section hidden={panel!=="windows"} className="card">
         <h2><Download size={19}/> Descarga de Windows</h2>
         {settings.windows_version_name?<p>Versión publicada <strong>{settings.windows_version_name}</strong> ·{" "}
           <a href={`${API_URL}/platform/windows/download`}>{settings.windows_download_format === "installer" ? "Descargar instalador" : "Descargar ZIP"}</a></p>:<p>Aún no hay una versión pública para Windows.</p>}
       </section>
     </div>
-    <h2>Imágenes de la portada</h2>
+    {panel==="web"&&<><h2>Imágenes de la portada</h2>
     <div className="platform-images-grid">
       {(Object.keys(landingImages) as ImageSlot[]).map(slot=><section key={slot} className="card">
         <img src={landingImage(slot,settings)} alt={landingImages[slot][0]} />
@@ -171,6 +176,7 @@ export function LandingAdmin() {
           </div></div>
       </section>)}
     </div>
+    </>}
     {editing&&<LandingImageEditor key={editing} slot={editing} busy={busy===editing} error={error}
       onSave={selected=>void saveImage(editing,selected)} onClose={()=>{setError("");setEditing(null);}} />}
   </div>;

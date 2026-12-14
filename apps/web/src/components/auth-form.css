@@ -93,3 +93,10 @@
   .auth-compact .auth-tabs { margin-bottom: 13px; }
   .auth-compact .auth-box > p { margin-bottom: 11px; }
 }
+
+.loading-page.login-transition{min-height:100dvh;display:flex;justify-content:center;align-items:center;padding:20px;background:var(--app-bg);color:var(--app-muted)}
+.login-transition>div{display:flex;flex-direction:column;align-items:center;gap:16px;text-align:center;font-size:14px}
+.login-progress{width:152px;height:4px;overflow:hidden;border-radius:6px;background:var(--app-green-soft)}
+.login-progress:after{content:"";display:block;border-radius:inherit;width:52%;height:100%;background:var(--app-accent);animation:signing-in 1s ease-in-out alternate infinite}
+@keyframes signing-in{to{transform:translateX(94%)}}
+@media(prefers-reduced-motion:reduce){.login-progress:after{animation:none;width:100%}}

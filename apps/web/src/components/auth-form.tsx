@@ -114,7 +114,7 @@ function AuthFormSession({ mode: initialMode }: { mode: string }) {
     setMode(nextMode);
   }
 
-  if (session && isAccessMode) return <div className="loading-page" role="status"><Brand dark /><span>Abriendo tu espacio…</span></div>;
+  if (session && isAccessMode) return <div className="loading-page login-transition" role="status"><div><Brand dark linked={false}/><span className="login-progress"/><span>Abriendo tu espacio…</span></div></div>;
   if (!configured) return <SetupNotice />;
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

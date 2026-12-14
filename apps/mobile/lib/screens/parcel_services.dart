@@ -33,69 +33,166 @@ class GuideGallery extends StatefulWidget {
 }
 
 class _GuideGalleryState extends State<GuideGallery> {
+  final pages = PageController();
+  Timer? timer;
   int index = 0;
+  bool paused = false;
+  @override
+  void initState() {
+    super.initState();
+    timer = Timer.periodic(const Duration(seconds: 5), (_) {
+      if (!mounted ||
+          paused ||
+          !pages.hasClients ||
+          pages.position.isScrollingNotifier.value ||
+          ModalRoute.of(context)?.isCurrent != true ||
+          MediaQuery.disableAnimationsOf(context)) {
+        return;
+      }
+      if (pages.position.maxScrollExtent > 0) move(1);
+    });
+  }
+
+  void move(int direction) {
+    if (!pages.hasClients) return;
+    final length =
+        (pages.position.maxScrollExtent / pages.position.viewportDimension)
+            .round() +
+        1;
+    pages.animateToPage(
+      (index + direction) % length,
+      duration: const Duration(milliseconds: 420),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  @override
+  void dispose() {
+    timer?.cancel();
+    pages.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    final entry = widget.entry;
-    Widget remote(String url) => Image.network(
-      url,
-      height: 235,
-      fit: BoxFit.contain,
-      errorBuilder: (_, _, _) => const Text('No se pudo abrir la ilustración.'),
-    );
-    final images = <Widget>[
-      if (entry['image_bytes'] case final String bytes)
-        Image.memory(base64Decode(bytes), height: 235, fit: BoxFit.contain)
-      else if (entry['image_url'] case final String url)
-        remote(url)
-      else if (entry['image'] case final String asset)
-        Image.asset(
-          'assets/images/$asset',
-          height: 235,
-          fit: BoxFit.contain,
-          errorBuilder: (_, _, _) => const SizedBox.shrink(),
-        ),
-      if (entry['gallery_bytes'] case final List gallery)
-        for (final bytes in gallery.whereType<String>())
-          Image.memory(base64Decode(bytes), height: 235, fit: BoxFit.contain)
-      else if (entry['gallery_urls'] case final List gallery)
-        for (final url in gallery.whereType<String>()) remote(url),
+    final e = widget.entry;
+    final pictures = <ImageProvider>[
+      if (e['image_bytes'] case final String data)
+        MemoryImage(base64Decode(data))
+      else if (e['image_url'] case final String url)
+        NetworkImage(url)
+      else if (e['image'] case final String asset)
+        AssetImage('assets/images/$asset'),
+      if (e['gallery_bytes'] case final List offline)
+        for (final data in offline.whereType<String>())
+          MemoryImage(base64Decode(data))
+      else if (e['gallery_urls'] case final List urls)
+        for (final url in urls.whereType<String>()) NetworkImage(url),
     ];
-    if (images.isEmpty) return const SizedBox.shrink();
-    final current = index % images.length;
-    return Column(
-      children: [
-        Semantics(
-          label: 'Ilustración ${current + 1} de ${entry['title']}',
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(20),
-            child: SizedBox(width: double.infinity, child: images[current]),
-          ),
-        ),
-        if (images.length > 1)
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              IconButton(
-                tooltip: 'Anterior',
-                onPressed:
-                    () => setState(
-                      () =>
-                          index = (current + images.length - 1) % images.length,
+    if (pictures.isEmpty) return const SizedBox.shrink();
+    return AspectRatio(
+      aspectRatio: 1.42,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(22),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            PageView.builder(
+              controller: pages,
+              itemCount: pictures.length,
+              onPageChanged: (v) => setState(() => index = v),
+              itemBuilder:
+                  (context, i) => GestureDetector(
+                    onTap:
+                        () => showDialog<void>(
+                          context: context,
+                          builder:
+                              (context) => Dialog.fullscreen(
+                                backgroundColor: Colors.black,
+                                child: Stack(
+                                  fit: StackFit.expand,
+                                  children: [
+                                    InteractiveViewer(
+                                      maxScale: 5,
+                                      child: Image(
+                                        image: pictures[i],
+                                        fit: BoxFit.contain,
+                                      ),
+                                    ),
+                                    const SafeArea(
+                                      child: Align(
+                                        alignment: Alignment.topRight,
+                                        child: CloseButton(color: Colors.white),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                        ),
+                    child: Image(
+                      image: pictures[i],
+                      fit: BoxFit.cover,
+                      semanticLabel: "Foto ${i + 1} de ${e['title']}",
+                      errorBuilder:
+                          (_, _, _) =>
+                              const Center(child: Text('Imagen no disponible')),
                     ),
-                icon: const Icon(Icons.chevron_left),
+                  ),
+            ),
+            if (pictures.length > 1)
+              Positioned(
+                bottom: 10,
+                left: 10,
+                right: 10,
+                child: Center(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: .64),
+                      borderRadius: BorderRadius.circular(28),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          tooltip: 'Anterior',
+                          onPressed: () => move(-1),
+                          icon: const Icon(
+                            Icons.chevron_left,
+                            color: Colors.white,
+                          ),
+                        ),
+                        Text(
+                          '${index + 1} / ${pictures.length}',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Siguiente',
+                          onPressed: () => move(1),
+                          icon: const Icon(
+                            Icons.chevron_right,
+                            color: Colors.white,
+                          ),
+                        ),
+                        if (!MediaQuery.disableAnimationsOf(context))
+                          IconButton(
+                            tooltip: paused ? 'Reproducir' : 'Pausar',
+                            onPressed: () => setState(() => paused = !paused),
+                            icon: Icon(
+                              paused ? Icons.play_arrow : Icons.pause,
+                              color: Colors.white,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
               ),
-              Text('${current + 1} de ${images.length}'),
-              IconButton(
-                tooltip: 'Siguiente',
-                onPressed:
-                    () => setState(() => index = (current + 1) % images.length),
-                icon: const Icon(Icons.chevron_right),
-              ),
-            ],
-          ),
-      ],
+          ],
+        ),
+      ),
     );
   }
 }
@@ -307,81 +404,6 @@ class _ParcelServicePageState extends State<ParcelServicePage> {
     }
   }
 
-  Future<Json?> rateGuide(Json entry) async {
-    var reason = '';
-    var comment = '';
-    final feedback = await showDialog<String>(
-      context: context,
-      builder:
-          (dialog) => StatefulBuilder(
-            builder:
-                (dialog, update) => AlertDialog(
-                  title: const Text('¿En qué podemos mejorar?'),
-                  content: SingleChildScrollView(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        DropdownButtonFormField<String>(
-                          initialValue: reason,
-                          isExpanded: true,
-                          decoration: const InputDecoration(
-                            labelText: 'Motivo (opcional)',
-                          ),
-                          items: [
-                            for (final item in [
-                              '',
-                              'No encontré lo que buscaba',
-                              'El texto no es claro',
-                              'Faltan imágenes',
-                              'Otro motivo',
-                            ])
-                              DropdownMenuItem(
-                                value: item,
-                                child: Text(
-                                  item.isEmpty ? 'Seleccionar' : item,
-                                ),
-                              ),
-                          ],
-                          onChanged:
-                              (value) => update(() => reason = value ?? ''),
-                        ),
-                        TextField(
-                          maxLength: 900,
-                          maxLines: 3,
-                          decoration: const InputDecoration(
-                            labelText: 'Tu comentario (opcional)',
-                          ),
-                          onChanged: (value) => comment = value,
-                        ),
-                      ],
-                    ),
-                  ),
-                  actions: [
-                    TextButton(
-                      onPressed: () => Navigator.pop(dialog),
-                      child: const Text('Cancelar'),
-                    ),
-                    FilledButton(
-                      onPressed:
-                          () => Navigator.pop(
-                            dialog,
-                            [
-                              reason,
-                              comment.trim(),
-                            ].where((value) => value.isNotEmpty).join('\n'),
-                          ),
-                      child: const Text('Enviar opinión'),
-                    ),
-                  ],
-                ),
-          ),
-    );
-    if (feedback != null && mounted) {
-      return saveGuide(entry, {'helpful': false, 'feedback': feedback});
-    }
-    return null;
-  }
-
   List<Widget> library(Json snapshot) {
     final saved = activeSession ? app.prefs.getString(cacheKey) : null;
     var visible = snapshot;
@@ -533,7 +555,6 @@ class _ParcelServicePageState extends State<ParcelServicePage> {
                           asJson(entry['engagement']),
                       canReport: selected != null,
                       onSave: (data) => saveGuide(entry, data),
-                      onRate: () => rateGuide(entry),
                     ),
                   ),
             ),
@@ -645,13 +666,11 @@ class _GuideDetailsPage extends StatefulWidget {
     required this.engagement,
     required this.canReport,
     required this.onSave,
-    required this.onRate,
   });
   final Json entry;
   final Json engagement;
   final bool canReport;
   final Future<Json?> Function(Json) onSave;
-  final Future<Json?> Function() onRate;
 
   @override
   State<_GuideDetailsPage> createState() => _GuideDetailsPageState();
@@ -659,12 +678,48 @@ class _GuideDetailsPage extends StatefulWidget {
 
 class _GuideDetailsPageState extends State<_GuideDetailsPage> {
   late Json engagement = widget.engagement;
+  String? selectedMood;
+  String opinionStatus = '';
+  final comment = TextEditingController();
+  Future<void> rate(String mood) async {
+    if (busy) return;
+    setState(() {
+      busy = true;
+      opinionStatus = '';
+    });
+    try {
+      final saved = await widget.onSave({
+        'emotion': mood,
+        'feedback': mood == 'happy' ? '' : comment.text.trim(),
+      });
+      if (!mounted) return;
+      if (saved == null) {
+        setState(
+          () => opinionStatus = 'No se pudo enviar. Inténtalo de nuevo.',
+        );
+        return;
+      }
+      setState(() {
+        engagement = saved;
+        selectedMood = null;
+        comment.clear();
+        opinionStatus =
+            mood == 'happy'
+                ? '¡En AgroCIC nos alegra que esta guía te haya servido!'
+                : 'Gracias por contarnos. Tu comentario llegó al equipo de agronomía.';
+      });
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
   bool occurs = false;
   bool playing = false;
   FlutterTts? voice;
 
   @override
   void dispose() {
+    comment.dispose();
     voice?.stop();
     super.dispose();
   }
@@ -780,7 +835,7 @@ class _GuideDetailsPageState extends State<_GuideDetailsPage> {
         .map((line) => line.trim().replaceFirst(RegExp(r'^[-•]\s*'), ''))
         .where((line) => line.isNotEmpty);
     return AgroPage(
-      title: title,
+      title: 'Guías de campo',
       actions: [
         IconButton(
           tooltip: favorite ? 'Quitar de favoritas' : 'Guardar en favoritas',
@@ -790,15 +845,17 @@ class _GuideDetailsPageState extends State<_GuideDetailsPage> {
                   ? null
                   : () => save(() => widget.onSave({'favorite': !favorite})),
         ),
-        IconButton(
-          tooltip: 'Compartir guía',
-          icon: const Icon(Icons.share_outlined),
-          onPressed: shareGuide,
-        ),
       ],
       child: ListView(
         padding: const EdgeInsets.all(20),
         children: [
+          Text(
+            title,
+            style: Theme.of(
+              context,
+            ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800),
+          ),
+          smallGap,
           Text(
             _guideClassification(entry),
             style: Theme.of(context).textTheme.titleMedium,
@@ -880,22 +937,94 @@ class _GuideDetailsPageState extends State<_GuideDetailsPage> {
             ),
           ],
           gap,
-          const Text('¿Te ayudó esta ficha?'),
-          Wrap(
-            children: [
-              TextButton(
-                onPressed:
-                    busy
-                        ? null
-                        : () => save(() => widget.onSave({'helpful': true})),
-                child: const Text('Sí'),
-              ),
-              TextButton(
-                onPressed: busy ? null : () => save(widget.onRate),
-                child: const Text('No'),
-              ),
-            ],
+          Surface(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const SectionTitle('¿Cómo te sentiste con esta guía?'),
+                Wrap(
+                  alignment: WrapAlignment.spaceEvenly,
+                  spacing: 6,
+                  runSpacing: 8,
+                  children: [
+                    for (final (key, emoji, name) in [
+                      ('happy', '😊', 'Feliz'),
+                      ('angry', '😠', 'Enojado'),
+                      ('sad', '😢', 'Triste'),
+                    ])
+                      Semantics(
+                        selected:
+                            (selectedMood ?? engagement['emotion']) == key,
+                        child: TextButton(
+                          style: TextButton.styleFrom(
+                            backgroundColor:
+                                (selectedMood ?? engagement['emotion']) == key
+                                    ? Theme.of(
+                                      context,
+                                    ).colorScheme.primaryContainer
+                                    : null,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(18),
+                            ),
+                          ),
+                          onPressed:
+                              busy
+                                  ? null
+                                  : () {
+                                    setState(() {
+                                      selectedMood = key;
+                                      opinionStatus = '';
+                                    });
+                                    if (key == 'happy') rate(key);
+                                  },
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(emoji, style: const TextStyle(fontSize: 34)),
+                              Text(name),
+                            ],
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+                if (selectedMood == 'sad' || selectedMood == 'angry') ...[
+                  smallGap,
+                  const Text(
+                    'Lo sentimos mucho. Cuéntanos qué pasó y cómo podríamos mejorar esta guía.',
+                  ),
+                  smallGap,
+                  TextField(
+                    controller: comment,
+                    enabled: !busy,
+                    maxLength: 1000,
+                    maxLines: 4,
+                    decoration: const InputDecoration(
+                      labelText: 'Comentario para el agrónomo',
+                    ),
+                  ),
+                  FilledButton(
+                    onPressed: busy ? null : () => rate(selectedMood!),
+                    child: const Text('Enviar opinión'),
+                  ),
+                  TextButton(
+                    onPressed:
+                        busy
+                            ? null
+                            : () => setState(() {
+                              selectedMood = null;
+                              opinionStatus = '';
+                              comment.clear();
+                            }),
+                    child: const Text('Cancelar'),
+                  ),
+                ],
+                if (opinionStatus.isNotEmpty)
+                  Semantics(liveRegion: true, child: Text(opinionStatus)),
+              ],
+            ),
           ),
+          gap,
         ],
       ),
     );

@@ -3,6 +3,8 @@
 import { useState, useEffect, type FormEvent } from "react";
 import {ImagePlus, Pencil, Plus, Search, BookOpen, ArrowLeft} from "lucide-react";
 import {invalidateResource,resourceKey} from "@/lib/resource-cache";
+import {guideEmotions} from "@/lib/guide-emotions";
+import {useSoilRevision} from "./soil-live";
 import { useApi, useAuth } from "./auth-provider";
 import { useResource, useTransientNotice } from "./workspace-ui";
 import { label, type CropType, type Row } from "@/lib/types";
@@ -12,6 +14,7 @@ export function CoffeeAdministration() {
   const [revision, setRevision] = useState(0);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [area,setArea]=useState("directory");
   const commercial = useResource<Row>("/admin/commercial",revision);
   const audit = useResource<Row[]>("/admin/audit",revision);
 
@@ -36,15 +39,21 @@ export function CoffeeAdministration() {
   const failure = error || commercial.error;
   return <section className="card coffee-services">
     {failure && <p role="alert">{failure}</p>}
-    <details><summary>Historial administrativo</summary>
+    <nav className="suite-switch" aria-label="Configuración">
+      <button aria-pressed={area==="directory"} onClick={()=>setArea("directory")}>Proveedores y productos</button>
+      <button aria-pressed={area==="audit"} onClick={()=>setArea("audit")}>Historial administrativo</button>
+    </nav>
+    <section hidden={area!=="audit"} className="suite-audit">
       {audit.error && <p role="alert">{audit.error}</p>}
       {audit.data?.map(row => <p key={row.id}>{new Date(row.created_at).toLocaleString()} · {row.action} · {row.entity_id || "Configuración"}</p>)}
-    </details>
-    <details><summary>Proveedores, productos y convenios</summary>
+    </section>
+    <section hidden={area!=="directory"} className="suite-directory">
       <p>Los productos y convenios se guardan como borradores.</p>
+      <h3>Proveedores</h3>
       <form onSubmit={event => submit(event, fields => post("/admin/commercial/suppliers",{name:fields.get("name")}))}>
         <label>Proveedor<input name="name" required /></label><button disabled={busy}>Guardar proveedor</button>
       </form>
+      <h3>Productos</h3>
       <form onSubmit={event => submit(event, fields => post("/admin/commercial/products",{
         name:fields.get("name"),supplier_id:fields.get("supplier"),technical_notes:fields.get("technical_notes"),composition:fields.get("composition"),
         technical_sheet_url:fields.get("sheet") || undefined,photo_url:fields.get("photo") || undefined,
@@ -60,6 +69,7 @@ export function CoffeeAdministration() {
         <label>Notas para revisión técnica<textarea name="technical_notes" /></label>
         <button disabled={busy}>Guardar producto</button>
       </form>
+      <h3>Convenios</h3>
       <form onSubmit={event => submit(event, fields => post("/admin/commercial/agreements",{
         product_id:fields.get("product"),starts_on:fields.get("start") || undefined,ends_on:fields.get("end") || undefined,sponsored:fields.has("sponsored"),
       }))}>
@@ -71,18 +81,20 @@ export function CoffeeAdministration() {
         <button disabled={busy}>Guardar convenio</button>
       </form>
       {commercial.data?.agreements?.map((row:Row) => <p key={row.id}>{commercial.data?.products?.find((item:Row) => item.id === row.product_id)?.name} · Borrador{row.sponsored ? " · Patrocinado" : ""} · {row.starts_on || "Sin inicio"} a {row.ends_on || "sin fin"}</p>)}
-    </details>
+    </section>
   </section>;
 }
 
-export function GuideAdministration({admin}:{admin:boolean}) {
+export function GuideAdministration() {
   const { api, post, patch } = useApi();
   const [revision, setRevision] = useState(0);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice,setNotice] = useTransientNotice();
   const library = useResource<Row[]>("/admin/library",revision);
-  const guideFeedback = useResource<Row[]>(admin ? "/admin/library/feedback" : null,revision);
+  const feedbackRevision=useSoilRevision(true,"professional_dashboard_revision");
+  const guideFeedback=useResource<Row[]>("/admin/library/feedback",feedbackRevision);
+  const [inbox,setInbox]=useState(false);
   const cropTypes = useResource<CropType[]>("/catalog/crop-types");
   const [entry,setEntry] = useState<Row | null>(null);
   const {scope,profile}=useAuth();
@@ -136,7 +148,20 @@ export function GuideAdministration({admin}:{admin:boolean}) {
     </div>
     {(error||library.error) && <p role="alert">{error||library.error}</p>}
     {notice && <p className="alert alert-success" role="status">{notice}</p>}
-    {!editing?<><div className="ag-tools"><label className="ag-search"><Search size={18}/><input type="search" aria-label="Buscar guías" placeholder="Buscar por título o síntoma" value={query} onChange={e=>setQuery(e.target.value)}/></label>
+    {!editing&&<nav className="ag-tabs" aria-label="Contenido de guías">
+      <button aria-pressed={!inbox} onClick={()=>setInbox(false)}>Fichas</button>
+      <button aria-pressed={inbox} onClick={()=>setInbox(true)}>Opiniones de agricultores {guideFeedback.data&&<span>{guideFeedback.data.length}</span>}</button>
+    </nav>}
+    {!editing?inbox?<section className="card feedback-inbox"><h3>Últimas opiniones</h3>
+      {guideFeedback.error&&<p role="alert">{guideFeedback.error}</p>}
+      {guideFeedback.loading&&<p role="status">Consultando opiniones…</p>}
+      {guideFeedback.data?.length===0&&<p>Aquí recibirás las valoraciones y los comentarios de cada guía.</p>}
+      {guideFeedback.data?.map(row=>{
+        const [emoji,name]=guideEmotions[row.emotion]??(row.helpful?["😊","Le ayudó"]:["💬","Sugiere mejoras"]);
+        return <article key={row.id}><span aria-label={name}>{emoji}</span><div><h4>{row.entry?.title}</h4>
+          <small>{name} · {new Date(row.rated_at).toLocaleString("es-PE")}</small>
+          {row.feedback&&<p>{row.feedback}</p>}</div></article>;
+      })}</section>:<><div className="ag-tools"><label className="ag-search"><Search size={18}/><input type="search" aria-label="Buscar guías" placeholder="Buscar por título o síntoma" value={query} onChange={e=>setQuery(e.target.value)}/></label>
       <select aria-label="Categoría de guía" value={group} onChange={e=>setGroup(e.target.value)}><option value="">Todas las categorías</option>
         {Object.entries(categories).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select>
       <small>{matches?.length??0} fichas</small></div>
@@ -217,13 +242,6 @@ export function GuideAdministration({admin}:{admin:boolean}) {
         {preview.symptoms&&<><strong>{preview.category==="work"?"Pasos":"Síntomas"}</strong><p>{preview.symptoms}</p></>}
         <p>{preview.body}</p><small>{preview.source}</small>
       </aside></div>}
-      {admin && <details><summary>Opiniones de agricultores</summary>
-        {guideFeedback.error && <p role="alert">{guideFeedback.error}</p>}
-        {guideFeedback.data?.length === 0 && <p>Todavía no hay opiniones.</p>}
-        {guideFeedback.data?.map((row,index)=><article key={`${row.entry_id}:${row.rated_at}:${index}`}>
-          <h3>{row.entry?.title}</h3><p>{row.helpful ? "Le ayudó" : "Pide mejoras"} · {new Date(row.rated_at).toLocaleDateString("es-PE")}</p>
-          {row.feedback && <p>{row.feedback}</p>}
-        </article>)}
-      </details>}
+
     </section>;
 }

@@ -1,7 +1,7 @@
 "use client";
 import {useState} from "react";
 import {useApi} from "./auth-provider";
-import {useResource} from "./workspace-ui";
+import {Loading,useResource} from "./workspace-ui";
 import type {Row} from "@/lib/types";
 
 export function SoilLibrary({revision,refresh}:{revision:number;refresh:()=>void}){
@@ -40,7 +40,7 @@ export function SoilLibrary({revision,refresh}:{revision:number;refresh:()=>void
    </section>}
    {(message||list.error)&&<p role="status">{message||list.error}</p>}
   </section>
-  <h3>Originales privados · {list.data?.length??0}</h3>
+  {list.loading?<Loading/>:<h3>Originales privados · {list.data?.length??0}</h3>}
   {list.data?.map(item=><section className="ag-file" key={item.sha256}>
     <div className="soil-inline"><strong>{item.filename}</strong><button disabled={busy} onClick={()=>run(async()=>{
       const r=await api<Row>("/soil-workspace/sources/"+item.sha256);
@@ -71,6 +71,7 @@ export function GuidanceHistory({revision}:{revision:number}){
  const log=useResource<Row[]>("/agronomy/guidance",revision);
  return <section><h2>Seguimiento de parcelas</h2>
   <p>Consulta las últimas 100 evaluaciones realizadas al abrir Aplicar. Las incidencias sin mejoría pasan a revisión.</p>
+  {log.loading&&<Loading/>}
   {log.error&&<p role="alert">{log.error}</p>}
   {log.data?.length===0&&<p>Aún no hay evaluaciones con reportes recientes.</p>}
   {log.data?.map(({id,crop,created_at,recommendation:r,evidence:e})=><details key={id}>

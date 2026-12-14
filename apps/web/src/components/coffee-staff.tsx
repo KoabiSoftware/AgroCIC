@@ -2,7 +2,7 @@
 
 import { useEffect,useState, type FormEvent } from "react";
 import { useApi } from "./auth-provider";
-import { useResource } from "./workspace-ui";
+import { Loading, useResource } from "./workspace-ui";
 import type { Row } from "@/lib/types";
 
 export function CoffeeStaff() {
@@ -54,7 +54,7 @@ export function CoffeeStaff() {
     }
   }
 
-  if (!permissions.data?.length) return permissions.loading?null:<p>{permissions.error || "Tu cuenta no tiene permisos de edición de reglas."}</p>;
+  if (!permissions.data?.length) return permissions.loading?<Loading/>:permissions.error?<p role="alert">{permissions.error}</p>:null;
   return <section className="card coffee-services" aria-label="Funciones autorizadas">
     {(error || fieldRules.error || products.error) && <p role="alert">{error || fieldRules.error || products.error}</p>}
     {can("principal_agronomist") && <details><summary>Reglas de labores por etapa</summary>

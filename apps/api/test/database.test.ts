@@ -715,17 +715,6 @@ test('PostgreSQL migrations, tenant isolation, permissions and atomic workflows'
   await call(updated.id,updated.revision,'archive',null,'Oferta retirada del catálogo');
   assert.deepEqual(await published(),[]);
  });
- await t.test('Guide feedback keeps the favorite, stays private and requires a published guide',async()=>{
-  const entry=await scalar("insert into library_entries(title,category,body,source,published,reviewed_at) values('Guía de prueba','work','Contenido de prueba','QA',true,now()) returning id");
-  const save='select * from save_library_engagement($1,$2,$3,$4)';
-  await asUser(F1,()=>db.query(save,[entry.id,true,null,null]));
-  await asUser(F1,()=>db.query(save,[entry.id,null,false,'Faltan imágenes']));
-  assert.deepEqual((await asUser(F1,()=>db.query('select favorite,helpful,feedback from library_engagement'))).rows,[{favorite:true,helpful:false,feedback:'Faltan imágenes'}]);
-  assert.equal((await asUser(F2,()=>db.query('select * from library_engagement'))).rows.length,0);
-  assert.equal((await asUser(ADMIN,()=>db.query('select * from library_engagement where entry_id=$1',[entry.id]))).rows.length,1);
-  await db.query('update library_entries set published=false where id=$1',[entry.id]);
-  await rejectsAs(F1,save,[entry.id,true,null,null],'42501');
- });
  await t.test('Fertilization setup updates one parcel draft atomically and accepts an idempotent retry',async()=>{
   const actor='a0000000-0000-4000-a000-000000000081';
   await db.query('insert into auth.users(id) values($1)',[actor]);
@@ -937,6 +926,34 @@ test('PostgreSQL migrations, tenant isolation, permissions and atomic workflows'
  });
  await runSql('202612090006_apply_empty_artwork.sql');
  await runSql('202612130001_coffee_monitoring.sql');
+ await runSql('202612140001_guide_reactions.sql');
+ await t.test('Guide feedback keeps the favorite, stays private and requires a published guide',async()=>{
+  const entry=await scalar("insert into library_entries(title,category,body,source,published,reviewed_at) values('Guía de prueba','work','Contenido de prueba','QA',true,now()) returning id");
+  const save='select * from save_library_engagement($1,$2,$3,$4)';
+  await asUser(F1,()=>db.query(save,[entry.id,true,null,null]));
+  await asUser(F1,()=>db.query(save,[entry.id,null,false,'Faltan imágenes']));
+  assert.deepEqual((await asUser(F1,()=>db.query('select favorite,helpful,feedback from library_engagement'))).rows,[{favorite:true,helpful:false,feedback:'Faltan imágenes'}]);
+  assert.equal((await asUser(F2,()=>db.query('select * from library_engagement'))).rows.length,0);
+  assert.equal((await asUser(ADMIN,()=>db.query('select * from library_engagement where entry_id=$1',[entry.id]))).rows.length,1);
+  const react='select * from save_guide_reaction($1,null,null,$2,$3)';
+  for(const mood of ['happy','angry','sad']){
+    const result=(await asUser(F1,()=>db.query<{emotion:string;favorite:boolean;helpful:boolean}>(react,[entry.id,' Más ejemplos ',mood]))).rows[0];
+    assert.equal(result.emotion,mood);
+    assert.equal(result.favorite,true);
+    assert.equal(result.helpful,mood==='happy');
+  }
+  await asUser(F1,()=>db.query(save,[entry.id,false,null,null]));
+  const inbox='select * from guide_feedback where entry_id=$1 order by rated_at';
+  assert.equal((await asUser(F2,()=>db.query(inbox,[entry.id]))).rows.length,0);
+  const messages=(await asUser(AGR,()=>db.query<{emotion:string|null;feedback:string}>(inbox,[entry.id]))).rows;
+  assert.deepEqual(messages.map(m=>m.emotion),[null,'happy','angry','sad']);
+  assert.equal(messages[3].feedback,'Más ejemplos');
+  assert(!('user_id' in messages[0])&&!('favorite' in messages[0]));
+  await rejectsAs(F1,react,[entry.id,'','other'],'22023');
+  await db.query('update library_entries set published=false where id=$1',[entry.id]);
+  await rejectsAs(F1,save,[entry.id,true,null,null],'42501');
+ });
+
  await t.test('Institutional sources stay private and observation reminders respect the newest report',async()=>{
   await rejectsAs(F1,"insert into soil_sources(sha256,filename,object_path) values(repeat('a',64),'test',repeat('a',64))");
   await asUser(ADMIN,()=>db.query("insert into soil_sources(sha256,filename,object_path) values(repeat('a',64),'test',repeat('a',64))"));

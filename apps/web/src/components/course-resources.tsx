@@ -33,6 +33,7 @@ export function CourseResourcePicker({initial,fallback}:{initial?:string;fallbac
 export function CourseResources() {
   const {api,patch,post}=useApi();
   const revision=useLearningRevision(true);
+  const [query,setQuery]=useState("");
   const [local,setLocal]=useState(0);
   const resources=useResource<Resource[]>("/admin/course-resources",revision+local,true);
   const [editor,setEditor]=useState<{row?:Resource;remove?:boolean}>();
@@ -78,11 +79,12 @@ export function CourseResources() {
     } finally {setBusy(false);}
   }
   return <>
-    <div className="resource-toolbar"><button className="button button-green" onClick={()=>open()}><Plus size={16}/> Agregar imagen</button></div>
+    <div className="resource-toolbar"><input type="search" placeholder="Buscar imagen" aria-label="Buscar imagen" value={query} onChange={e=>setQuery(e.target.value)}/><button className="button button-green" onClick={()=>open()}><Plus size={16}/> Agregar imagen</button></div>
     {resources.error && <ErrorNotice message={resources.error} />}
     {resources.loading && !resources.data && <Loading />}
+    {resources.data&&!resources.data.some(row=>row.name.toLowerCase().includes(query.trim().toLowerCase()))&&<p>No hay imágenes para esta búsqueda.</p>}
     <div className="resource-grid resource-library">
-      {resources.data?.map(row=><article key={row.id} className="card resource-card">
+      {resources.data?.filter(row=>row.name.toLowerCase().includes(query.trim().toLowerCase())).map(row=><article key={row.id} className="card resource-card">
         <img src={courseImagePath(row.url)} alt={row.name} loading="lazy" />
         <h3>{row.name}</h3>
         <div className="account-actions">

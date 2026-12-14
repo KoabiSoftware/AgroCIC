@@ -24,7 +24,7 @@ export function useResourceWarmup() {
   const role=profile?.role;
   return useCallback((paths:readonly string[])=>{
     if(!role||!scope.userId||!scope.isCurrent())return;
-    for(const path of paths)void loadResource(scope,client,resourceKey(role,path),path).catch(()=>{});
+    return Promise.all(paths.map(path=>loadResource(scope,client,resourceKey(role,path),path).catch(()=>undefined)));
   },[client,role,scope]);
 }
 

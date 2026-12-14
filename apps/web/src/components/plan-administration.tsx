@@ -18,6 +18,7 @@ export function PlanAdministration() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useTransientNotice();
+  const [tab,setTab]=useState("limits");
   const modes = useResource<AccountModality[]>("/admin/modalities", revision);
   const offers = useResource<Offer[]>("/admin/plan-offers", revision);
   const [editing, setEditing] = useState<Offer | "new" | null>(null);
@@ -65,12 +66,17 @@ export function PlanAdministration() {
 
   return (
     <section className="card coffee-services">
-      <h2>Cupos de las cuentas activas</h2>
+      <nav className="suite-switch" aria-label="Planes de cuenta">
+        <button aria-pressed={tab==="limits"} onClick={()=>setTab("limits")}>Cupos por plan</button>
+        <button aria-pressed={tab==="offers"} onClick={()=>setTab("offers")}>Ofertas y precios</button>
+      </nav>
+      {tab==="limits"&&<><h2>Cupos de las cuentas activas</h2>
       <p>Si reduces un cupo, las parcelas existentes se conservan. Las altas y reactivaciones quedan disponibles cuando la cuenta esté por debajo del nuevo límite.</p>
+      </>}
       {(error || modes.error) && <ErrorNotice message={error || modes.error} />}
       {notice && <p role="status">{notice}</p>}
       {modes.loading && <Loading />}
-      <div className="account-plan-grid">
+      <div hidden={tab!=="limits"} className="account-plan-grid">
         {modes.data?.map((mode) => (
           <form key={`${mode.code}-${revision}`} className="account-plan-editor" onSubmit={(event) => void save(event, mode)}>
             <h3>{mode.code === "free" ? "Gratuito" : "Premium"}</h3>
@@ -83,7 +89,7 @@ export function PlanAdministration() {
           </form>
         ))}
       </div>
-      <section className="plan-offers">
+      <section hidden={tab!=="offers"} className="plan-offers">
         <div className="card-header"><h2>Ofertas de planes</h2>
           <button className="button button-green" disabled={busy} type="button" onClick={() => { setPreset(undefined); setEditing("new"); }}>Crear oferta</button></div>
         <p>Guarda los cambios como borrador. La revisión y publicación requieren un motivo. Las asignaciones y condiciones de las cuentas vigentes se mantienen.</p>

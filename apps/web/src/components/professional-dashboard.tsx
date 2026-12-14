@@ -16,6 +16,11 @@ const monthName=new Intl.DateTimeFormat("es-PE",{month:"short",timeZone:"UTC"});
 export function ProfessionalDashboard({navigate,openField}:{navigate:(view:string)=>void;openField?:(view:string)=>void}) {
   const revision=useSoilRevision(true,"professional_dashboard_revision");
   const [retry,setRetry]=useState(0);
+  const [group,setGroup]=useState<"location"|"time">("location");
+  const overview=useResource<{localities:Record<string,{label:string;count:number}>}>("/soil-workspace/summary",revision+retry,true);
+  const places=Object.entries(overview.data?.localities??{}).sort(([,a],[,b])=>b.count-a.count||a.label.localeCompare(b.label,"es"));
+  const [series,setSeries]=useState<"all"|"reports"|"samples">("all");
+  const [selected,setSelected]=useState("");
   const {data,loading,error}=useResource<MetricData>("/agronomy/dashboard",revision+retry,true);
   if(error&&!data)return <ErrorNotice message={error} onRetry={()=>setRetry(value=>value+1)} />;
   if(!data)return loading?<Loading />:null;
@@ -29,7 +34,13 @@ export function ProfessionalDashboard({navigate,openField}:{navigate:(view:strin
   if(admin&&data.users!==null)metrics.push({title:"Cuentas activas",value:data.users,icon:Users,to:"users"});
   const soil=[["Validados",data.soil.validated],["En revisión",data.soil.pending],["Borradores",data.soil.draft]] as const;
   const total=soil.reduce((sum,row)=>sum+row[1],0);
-  const maximum=Math.max(1,...data.months.flatMap(row=>[row.reports,row.samples]));
+  const peak=Math.max(1,...data.months.flatMap(row=>series==="all"?[row.reports,row.samples]:[row[series]]));
+  const magnitude=10**Math.floor(Math.log10(peak));
+  const maximum=Math.max(4,Math.ceil(peak/(magnitude/2))*(magnitude/2));
+  const chosen=data.months.find(row=>row.month===selected)??data.months.at(-1);
+  const validated=total?100*data.soil.validated/total:0;
+  const inReview=total?100*data.soil.pending/total:0;
+  const totals=data.months.reduce((acc,r)=>({reports:acc.reports+r.reports,samples:acc.samples+r.samples}),{reports:0,samples:0});
   const field=data.field&&[
     {title:"Mis parcelas activas",value:data.field.plots,icon:Leaf,to:"home"},
     {title:"Mis reportes",value:data.field.reports,icon:ClipboardList,to:"home"},
@@ -37,35 +48,63 @@ export function ProfessionalDashboard({navigate,openField}:{navigate:(view:strin
   ];
   return <div className="professional-metrics">
     {error&&<ErrorNotice message={error} onRetry={()=>setRetry(value=>value+1)} />}
-    <section className="dashboard-section"><h2>Gestionar</h2><MetricCards metrics={metrics} navigate={navigate}/></section>
-    {field&&openField&&<section className="dashboard-section"><h2>Mi campo</h2><MetricCards metrics={field} navigate={openField}/></section>}
+    <section className="dashboard-section">
+      <header className="dash-heading"><div><h2>{admin?"Resumen de la plataforma":"Resumen de mis parcelas asignadas"}</h2>
+      <p>{admin?"Actividad de todas las cuentas y del laboratorio.":"Reportes de las parcelas a tu cargo y estado de los análisis disponibles."}</p></div>
+      <button type="button" className="button button-outline" onClick={()=>setRetry(x=>x+1)}>Actualizar</button></header>
+      <MetricCards metrics={metrics} navigate={navigate}/>
+    </section>
     <div className="dashboard-graphs">
       <section className="card metric-panel">
-        <h2>Actividad de los últimos seis meses</h2>
-        <div className="chart-legend"><span>Reportes</span><span>Análisis ingresados</span></div>
-        <div className="monthly-chart">
+        <nav className="suite-switch" aria-label="Gráfico de actividad">
+          <button aria-pressed={group==="location"} onClick={()=>setGroup("location")}>Por localidad</button>
+          <button aria-pressed={group==="time"} onClick={()=>setGroup("time")}>Por mes</button>
+        </nav>
+        {group==="location"?<>
+          <h2>Muestras por localidad</h2>
+          <p className="dash-note">{places.length?places.length+" localidades registradas · ordenadas por cantidad":"Distribución de los análisis registrados"}</p>
+          {overview.loading&&<Loading/>}
+          {overview.error&&<ErrorNotice message={overview.error} onRetry={()=>setRetry(x=>x+1)}/>}
+          {overview.data&&!places.length&&<p>No hay muestras con localidad registrada.</p>}
+          <div className="place-bars">{places.map(([id,p])=><div key={id} title={p.label}>
+            <span>{p.label.split(",")[0]}<small>{p.label.split(",").slice(1).join(",").trim()}</small></span>
+            <div><i style={{width:100*p.count/Math.max(1,places[0][1].count)+"%"}}/></div>
+            <strong>{p.count}</strong>
+          </div>)}</div>
+        </>:<>
+        <header className="dash-heading"><div><h2>Actividad mensual</h2><p>Últimos seis meses · {totals.reports} reportes y {totals.samples} análisis</p></div>
+          <select aria-label="Serie del gráfico" value={series} onChange={e=>setSeries(e.target.value as typeof series)}>
+            <option value="all">Comparar</option><option value="reports">Reportes</option><option value="samples">Análisis</option>
+          </select></header>
+        <div className="dash-keys">{series!=="samples"&&<span>Reportes</span>}{series!=="reports"&&<span className="sample-key">Análisis ingresados</span>}</div>
+        <div className="dash-plot">
+          {[0,.25,.5,.75,1].map(p=><div key={p} className="dash-line" style={{bottom:(p*100)+"%"}}><span>{number.format(maximum*p)}</span></div>)}
           {data.months.map(row=>{
-            const month=monthName.format(new Date(`${row.month}-01T00:00:00Z`));
-            return <div className="chart-month" key={row.month}>
-              <div className="chart-columns" role="group" tabIndex={0} aria-label={`${month}, reportes ${row.reports}, análisis ${row.samples}`}>
-                <div className="chart-bar reports" style={{height:`${row.reports/maximum*100}%`}} />
-                <div className="chart-bar samples" style={{height:`${row.samples/maximum*100}%`}} />
-                <div className="chart-tooltip" aria-hidden="true"><strong>{month}</strong><span>Reportes <b>{row.reports}</b></span><span>Análisis ingresados <b>{row.samples}</b></span></div>
-              </div><small>{month}</small>
-            </div>;
+            const month=monthName.format(new Date(row.month+"-01T00:00:00Z"));
+            return <button key={row.month} type="button" className="dash-month" onClick={()=>setSelected(row.month)}
+              aria-pressed={chosen?.month===row.month} aria-label={month+", "+row.reports+" reportes y "+row.samples+" análisis"}>
+              {(["reports","samples"] as const).filter(k=>series==="all"||series===k).map(k=>row[k]>0?
+                <span className={"dash-bar "+k} style={{height:row[k]/maximum*100+"%"}} key={k}><b>{row[k]}</b></span>:
+                <span className="dash-zero" key={k}/>)}
+              <small>{month}</small>
+            </button>;
           })}
         </div>
+        {chosen&&<div className="dash-selection" aria-live="polite"><strong>{new Intl.DateTimeFormat("es-PE",{month:"long",year:"numeric",timeZone:"UTC"}).format(new Date(chosen.month+"-01T00:00:00Z"))}</strong>
+          <span>{chosen.reports} reportes</span><span>{chosen.samples} análisis</span></div>}
+        </>}
       </section>
       <section className="card metric-panel">
         <h2>Estado de los análisis</h2>
-        <p>{number.format(total)} muestras en tu ámbito</p>
-        <div className="metric-breakdown">{soil.map(([name,count])=><div key={name}>
-          <div><span>{name}</span><strong>{number.format(count)}</strong></div>
-          <progress max={Math.max(1,total)} value={count} aria-label={name} />
-        </div>)}</div>
-        <button type="button" className="button button-outline" onClick={()=>navigate("soil")}>Ver Suelo y fertilización</button>
+        <div className="dash-donut" role="img" aria-label={data.soil.validated+" de "+total+" validados"} style={{background:total?
+          "conic-gradient(#108366 0 "+validated+"%, #e99b34 0 "+(validated+inReview)+"%, #889ca5 0)":"var(--app-raised)"}}>
+          <div><strong>{total?Math.round(validated)+"%":"—"}</strong><span>Validados</span></div>
+        </div>
+        <div className="dash-breakdown">{soil.map(([name,count])=><div key={name}><span>{name}</span><strong>{number.format(count)}</strong></div>)}</div>
+        <button type="button" className="dash-link" onClick={()=>navigate("soil")}>Ver los {total} análisis <ArrowUpRight size={17}/></button>
       </section>
     </div>
+    {field&&openField&&<section className="dashboard-section own-field"><h2>Mi campo</h2><MetricCards metrics={field} navigate={openField}/></section>}
   </div>;
 }
 

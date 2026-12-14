@@ -4,7 +4,7 @@ import "./soil-workspace.css";
 import {MapPinned,FlaskConical,FolderOpen,ClipboardCheck,Activity,FilePenLine,Calculator,Clock3,Plus,FileUp,Search,SlidersHorizontal} from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { useApi } from "./auth-provider";
-import { Loading, useResource } from "./workspace-ui";
+import { Loading, useResource, useResourceWarmup } from "./workspace-ui";
 import { useSoilRevision } from "./soil-live";
 import { SoilLibrary, GuidanceHistory } from "./soil-library";
 import { SoilMethods } from "./soil-methods";
@@ -26,6 +26,11 @@ const errorMessage = (error: unknown) => error instanceof Error ? error.message 
 
 export function SoilWorkspace() {
   const live = useSoilRevision();
+  const warm=useResourceWarmup();
+  useEffect(()=>{
+    const timer=setTimeout(()=>warm(["/soil-workspace/methods","/soil-workspace/sources","/soil-workspace/samples?page=1","/agronomy/guidance","/me/mvp-permissions"]),450);
+    return ()=>clearTimeout(timer);
+  },[warm]);
   const [revision,setRevision] = useState(0);
   const [tab,setTab] = useState("summary");
   const [filters,setFilters] = useState<Record<string,string>>({});

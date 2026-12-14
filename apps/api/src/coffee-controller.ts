@@ -321,7 +321,7 @@ export class CoffeeController {
   async library(@Context() ctx: AuthRequest, @Query('q') q?: string) {
     const [catalog, reactions] = await Promise.all([
       ctx.db.from('library_entries').select('*').eq('published',true).not('reviewed_at','is',null).order('title').limit(500),
-      ctx.db.from('library_engagement').select('entry_id,favorite,helpful,feedback').eq('user_id',ctx.user.id),
+      ctx.db.from('library_engagement').select('entry_id,favorite,helpful,feedback,emotion').eq('user_id',ctx.user.id),
     ]);
     const entries = unwrap(catalog);
     const mine = new Map(unwrap(reactions).map(row => [row.entry_id,row]));
@@ -337,8 +337,8 @@ export class CoffeeController {
 
   @Patch('library/:id/engagement')
   async saveLibraryEngagement(@Context() ctx: AuthRequest, @Param('id',uuid) id:string, @Body() body:LibraryEngagement) {
-    return unwrap(await ctx.db.rpc('save_library_engagement',{
-      p_entry_id:id,p_favorite:body.favorite ?? null,p_helpful:body.helpful ?? null,p_feedback:body.feedback ?? null,
+    return unwrap(await ctx.db.rpc('save_guide_reaction',{
+      p_emotion:body.emotion??null,p_entry_id:id,p_favorite:body.favorite ?? null,p_helpful:body.helpful ?? null,p_feedback:body.feedback ?? null,
     }));
   }
 }
@@ -469,9 +469,9 @@ export class CoffeeAdminController {
       gallery_urls:(row.gallery_paths??[]).map((p:string)=>urls.get(p)).filter(Boolean)}));
   }
 
-  @Get('library/feedback')
+  @Roles('admin','agronomist') @Get('library/feedback')
   async libraryFeedback(@Context() ctx: AuthRequest) {
-    return unwrap(await ctx.db.from('library_engagement').select('entry_id,helpful,feedback,rated_at,entry:library_entries(title)')
+    return unwrap(await ctx.db.from('guide_feedback').select('id,entry_id,emotion,helpful,feedback,rated_at,entry:library_entries(title)')
       .not('rated_at','is',null).order('rated_at',{ascending:false}).limit(100));
   }
 
