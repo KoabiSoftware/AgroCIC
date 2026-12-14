@@ -129,3 +129,19 @@
  .agronomy-desk .ag-samples td:nth-child(9):before{content:"Actualización · "}
  .agronomy-desk .ag-samples td:nth-child(9){color:var(--app-muted)}
 }
+
+@media(max-width:639px){
+ .panel-layout .workspace-main:has(>.agronomy-desk) .workspace-topbar .appearance-toggle{position:static;width:44px;height:44px;box-shadow:none;flex:none}
+ .panel-layout .workspace-main:has(>.agronomy-desk) .workspace-topbar>div{display:flex;justify-content:space-between;align-items:center;width:100%;gap:6px}
+ .panel-layout .workspace-main:has(>.agronomy-desk) .account-trigger{min-width:0}
+ .agronomy-desk .ag-tabs button svg{flex:none}
+ .agronomy-desk .soil-workspace nav.ag-tabs button:not(.button-green){font-size:13px;padding:7px;min-width:0;text-align:left}
+ .agronomy-desk .soil-workspace>.soil-table:has(.ag-samples){padding:10px}
+ .agronomy-desk .soil-workspace>.soil-table .ag-samples tr{padding:10px}
+}
+@media(max-width:359px){
+ .panel-layout .workspace-main:has(>.agronomy-desk) .account-trigger > span:not(.account-avatar){display:none}
+ .agronomy-desk .soil-table .ag-samples td:nth-child(7){grid-column:1/-1;grid-row:auto}
+ .agronomy-desk .soil-stats svg{display:none}
+ .agronomy-desk .soil-workspace .soil-stats button:not(.button-green){grid-template-columns:1fr}
+}
