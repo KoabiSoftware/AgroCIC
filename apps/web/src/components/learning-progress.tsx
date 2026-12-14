@@ -20,6 +20,7 @@ export function CourseRewardAction({course,onRedeem,onOpen}:{course:Row;onRedeem
 export function LearningProgress({data,courses,onRedeem,onOpen,onCatalog}:{
   data:Row;courses:Row[];onRedeem:(course:Row)=>void;onOpen:(course:Row)=>void;onCatalog:()=>void;
 }) {
+  const [tab,setTab]=useState("levels");
   const [help,setHelp]=useState(false);
   const [bonus,setBonus]=useState<Row>();
   const [copied,setCopied]=useState(false);
@@ -31,11 +32,12 @@ export function LearningProgress({data,courses,onRedeem,onOpen,onCatalog}:{
   const levels:Row[]=data.levels??[];
   const count=(value:number)=>value.toLocaleString("es-PE");
   const rewards=courses.filter(course=>course.coin_cost>0 || course.redeemed);
-  return <div className="learning-progress">
+  const percent=next?Math.max(0,Math.min(100,Math.floor((points-floor)*100/Math.max(1,target-floor)))):100;
+  return <div className="learning-progress" data-tab={tab}>
     <section className="card reward-overview" aria-labelledby="reward-level">
       <div className="card-header">
         <div>
-          <span className="reward-eyebrow">Nivel {current?.tier??1}</span>
+          <span className="reward-eyebrow">Nivel {current?.tier??1} · {next?percent+"% del camino al siguiente nivel":"Nivel máximo"}</span>
           <h2 id="reward-level">{current?.label??"Productor inicial"}</h2>
         </div>
         <button type="button" className="button button-outline" onClick={()=>setHelp(true)}><CircleHelp size={17} aria-hidden="true"/> ¿Cómo funciona?</button>
@@ -49,6 +51,16 @@ export function LearningProgress({data,courses,onRedeem,onOpen,onCatalog}:{
         <p>Te faltan <strong>{count(Math.max(0,target-points))} puntos</strong> para {next.label}.</p>
       </div> : <p className="reward-distance">Alcanzaste el nivel más alto.</p>}
     </section>
+    {data.totals&&<section className="card progress-activity">
+      <h2>Mi actividad</h2>
+      <dl>{[["plots","Parcelas registradas"],["reports","Reportes"],["activities","Labores"],["lessons","Lecciones completadas"]].map(([id,name])=>
+        <div key={id}><dt>{name}</dt><dd>{count(Number(data.totals[id]))}</dd></div>)}</dl>
+      <button type="button" className="button button-outline" onClick={onCatalog}>Ir a capacitaciones</button>
+    </section>}
+    <nav className="profile-panes" aria-label="Detalles de progreso">
+      {[["levels","Niveles"],["courses","Canjes"],["tools","Herramientas"]].map(([id,name])=>
+        <button key={id} type="button" aria-pressed={tab===id} onClick={()=>setTab(id)}>{name}</button>)}
+    </nav>
     <section className="card" aria-labelledby="reward-levels">
       <h2 id="reward-levels">Niveles</h2>
       <ol className="reward-levels">

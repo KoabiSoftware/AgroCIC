@@ -22,3 +22,15 @@
 .reward-locked svg { flex: none; }
 .reward-help li + li { margin-top: .65rem; }
 .reward-report-link { justify-self: start; }
+
+.workspace .learning-progress{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}
+.learning-progress>:not(.reward-overview,.progress-activity),.reward-overview:only-of-type{grid-column:1/-1}
+.learning-progress .profile-panes{margin:0}
+.learning-progress[data-tab] :is([aria-labelledby=reward-levels],[aria-labelledby=reward-courses],[aria-labelledby=reward-bonuses]){display:none}
+.learning-progress[data-tab=levels] [aria-labelledby=reward-levels],.learning-progress[data-tab=courses] [aria-labelledby=reward-courses],.learning-progress[data-tab=tools] [aria-labelledby=reward-bonuses]{display:block}
+.progress-activity dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:20px 0}
+.progress-activity dl div{padding:4px 12px;border-left:3px solid var(--app-green-border)}
+.progress-activity dt{color:var(--app-muted);font-size:14px}
+.progress-activity dd{font-size:25px;font-weight:620;margin:5px 0}
+.learning-progress .reward-levels{grid-template-columns:repeat(auto-fit,minmax(min(100%,205px),1fr))}
+@media(max-width:980px){.workspace .learning-progress{grid-template-columns:minmax(0,1fr)}}

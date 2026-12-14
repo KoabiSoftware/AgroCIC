@@ -368,15 +368,22 @@ export function WorkspaceModules({
   onExpand:()=>void;
 }) {
   const [expanded, setExpanded] = useState(true);
+  const [fieldOpen,setFieldOpen]=useState(active==="field");
+  useEffect(()=>{if(active==="field")setFieldOpen(true);},[active]);
   return (
     <nav className="sidebar-modules" aria-label="Módulos del espacio de trabajo">
       {dashboard}
       <div className="sidebar-module sidebar-field">
         <button type="button" className={`sidebar-module-title ${active==="field"?"active":""}`}
-          aria-label="Mi campo" title="Mi campo" onClick={onOpenField}>
+          aria-label="Mi campo" title="Mi campo" aria-expanded={!compact&&fieldOpen} onClick={()=>{
+            if(compact){setFieldOpen(true);onExpand();return;}
+            if(!field){onOpenField();return;}
+            setFieldOpen(value=>!value);
+          }}>
           <Sprout aria-hidden/><span className="sidebar-label">Mi campo</span>
+          <span className="sidebar-module-chevron" aria-hidden="true"/>
         </button>
-        {field && <div className="sidebar-module-sections sidebar-field-sections">{field}</div>}
+        {field && fieldOpen && !compact && <div className="sidebar-module-sections sidebar-field-sections">{field}</div>}
       </div>
       {manage && (
         <div className="sidebar-module">

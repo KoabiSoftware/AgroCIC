@@ -3,6 +3,7 @@ import { useState, useEffect, useCallback, useRef, FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  Eye,
   ClipboardList,
   Layers,
   Leaf,
@@ -52,6 +53,7 @@ import { AccountMenu, PersonAvatar, SidebarHeader, useSidebar } from "./account-
 import { AppearanceButton } from "./appearance";
 import { CourseResourcePicker, CourseResources } from "./course-resources";
 import { LandingAdmin } from "./landing-admin";
+import { AccountUsage } from "./account-usage";
 import { ProfessionalDashboard } from "./professional-dashboard";
 import {
   useResource,
@@ -155,6 +157,7 @@ function ProfessionalPanelSession({ initialModule,initialSection,accountPage }:P
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [notice, setNotice] = useTransientNotice();
+  const [inspecting,setInspecting]=useState<Row|null>(null);
   const [reviewTab,setReviewTab]=useState("inbox");
   const [supportTab,setSupportTab]=useState("plans");
   const [term,setTerm]=useState("");
@@ -504,10 +507,10 @@ function ProfessionalPanelSession({ initialModule,initialSection,accountPage }:P
       <div>{links.map(sectionButton)}</div>
     </details>;
   });
-  const fieldNavigation=fieldSection!==null&&farmerDestinations.map(item=>(
+  const fieldNavigation=farmerDestinations.map(item=>(
     <button type="button" key={item.id} title={item.title} aria-label={item.title}
-      className={item.views.includes(fieldSection)?"active":""}
-      aria-current={item.views.includes(fieldSection)?"page":undefined}
+      className={fieldSection&&item.views.includes(fieldSection)?"active":""}
+      aria-current={fieldSection&&item.views.includes(fieldSection)?"page":undefined}
       onClick={()=>{
         openFieldSection(item.id);
         if(sidebar.open && window.matchMedia("(max-width: 900px)").matches)sidebar.toggle();
@@ -538,8 +541,8 @@ function ProfessionalPanelSession({ initialModule,initialSection,accountPage }:P
         </header>
         {nextView&&<div role="status" aria-label={"Abriendo "+entries.find(e=>e.id===nextView)?.title} className="section-progress"/>}
         <div data-module={view} className={inAgronomy?"workspace-body agronomy-desk":"workspace-body pro-suite"}>
+          {inspecting&&admin&&<AccountUsage user={inspecting} close={()=>setInspecting(null)}/>}
           {info&&section&&<section className="suite-head">
-            <span className="suite-symbol"><section.icon size={25}/></span>
             <div><h2>{info[0]}</h2><p>{info[1]}</p></div>
             {info[2]&&<button type="button" className="button button-green" onClick={()=>open(({assignments:"assignment",users:"account",catalog:"catalog",courses:"course",rules:"rule"} as Record<string,string>)[view])}><Plus size={17}/>{info[2]}</button>}
           </section>}
@@ -732,6 +735,7 @@ function ProfessionalPanelSession({ initialModule,initialSection,accountPage }:P
                           </td>
                           <td>
                             <div className="account-actions">
+                              <button className="icon-button" title="Ver actividad" aria-label={`Ver actividad de ${u.full_name||u.email}`} onClick={()=>setInspecting(u)}><Eye size={17}/></button>
                               <button className="icon-button" aria-label="Editar" title="Editar" onClick={() => open("account", u)}><Pencil size={16} /></button>
                               <button className="icon-button" aria-label={`Asignar plan a ${u.full_name||u.email||"esta cuenta"}`} title="Asignar plan" onClick={()=>open("account-plan",u)}><CreditCard size={16}/></button>
                               {u.id !== auth.profile?.id && <>

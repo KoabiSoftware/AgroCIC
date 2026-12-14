@@ -257,7 +257,7 @@ export class DomainService {
   const challenges=definitions.map((x,i)=>({id:x[0],title:x[1],description:x[2],points:x[3],completed:(values[i].count??0)>0}));
   const completed=challenges.filter(c=>c.completed).length;
   const learning=unwrap<Record<string,unknown>>(await ctx.db.rpc('learning_account'));
-  return {...learning,completed_challenges:completed,total_challenges:challenges.length,challenges,badges:completed? [{id:completed===4?'connected_grower':'first_steps',title:completed===4?'Cultivo conectado':'Primeros pasos',earned:true}]:[]};
+  return {...learning,totals:{plots:values[0].count,reports:values[1].count,activities:values[2].count,lessons:values[3].count},completed_challenges:completed,total_challenges:challenges.length,challenges,badges:completed? [{id:completed===4?'connected_grower':'first_steps',title:completed===4?'Cultivo conectado':'Primeros pasos',earned:true}]:[]};
  }
  async export(ctx:AuthRequest,id:string) {
   const crop=await this.crop(ctx,id);

@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
-import type { LatLngTuple, LayerGroup, Map as LeafletMap } from "leaflet";
+import { useEffect, useRef, useState } from "react";
+import type { Map as LeafletMap } from "leaflet";
 import "leaflet/dist/leaflet.css";
 import {useResource} from "./workspace-ui";
 import type { Row } from "@/lib/types";
@@ -10,17 +10,6 @@ const tileUrl=process.env.NEXT_PUBLIC_SOIL_MAP_TILES||"https://tile.openstreetma
 const attribution='© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>';
 type Point={color?:string;id:string;label:string;latitude:number;longitude:number;plot:boolean};
 type SoilLayer="samples"|"plots";
-type LayerVisibility=Record<SoilLayer,boolean>;
-type MapLayers={map:LeafletMap;groups:Record<SoilLayer,LayerGroup>};
-const controls=[["samples","Muestras"],["plots","Parcelas"]] as const;
-
-function updateLayers({map,groups}:MapLayers,visibility:LayerVisibility) {
-  for(const [layer] of controls) {
-    if(visibility[layer])map.addLayer(groups[layer]);
-    else map.removeLayer(groups[layer]);
-  }
-}
-
 export function SoilMap({samples,plots,open}:{samples:Row[];plots:Row[];open?:(id:string)=>void}) {
   const [field,setField]=useState("");
   const metrics:Record<string,string>={ph:"pH",cec:"CIC (meq/100 g)",organic_matter:"Materia orgánica (%)",nitrogen:"N (%)",phosphorus:"P (ppm)",potassium_available:"K (ppm)",altitude_m:"Altitud (m)",riesgo_aluminio:"Riesgo de aluminio",texture:"Textura",sample_crop:"Cultivo"};
@@ -38,91 +27,123 @@ export function SoilMap({samples,plots,open}:{samples:Row[];plots:Row[];open?:(i
     ...plots.map(row=>({id:String(row.id),label:String(row.name),latitude:row.latitude,longitude:row.longitude,plot:true}))]
     .filter(row=>Number.isFinite(row.latitude)&&Math.abs(row.latitude)<=90&&Number.isFinite(row.longitude)&&Math.abs(row.longitude)<=180);
   if(!data.length)return <p>No hay puntos confirmados para estos filtros.</p>;
-  const plotCount=data.filter(point=>point.plot).length;
   return <><h3>Mapa de muestras y parcelas</h3><div className="soil-inline"><label>Mostrar en el mapa<select value={field} onChange={e=>setField(e.target.value)}><option value="">Todos los puntos</option>{Object.entries(metrics).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
   {field&&<><span>{result.loading?"Cargando valores…":values.length?values.length+" con datos · gris sin dato":"Sin datos para esta selección"}{result.data?.some(row=>row.status==="Por verificar"&&samples.some(s=>s.id===row.id))?" · Incluye muestras por verificar":""}</span>
   {(numbers.length?[...new Set([lo,hi])]:categories).map(v=><span key={String(v)}><b style={{color:color(v)}}>● </b>{String(v)}</span>)}</>}
   {result.error&&<p role="alert">{result.error}</p>}</div>
-  <SoilMapView coordinates={JSON.stringify(data)} counts={{samples:data.length-plotCount,plots:plotCount}} open={open} /></>;
+  <FieldMap points={data} open={open} /></>;
 }
 
-function SoilMapView({coordinates,counts,open}:{coordinates:string;counts:Record<SoilLayer,number>;open?:(id:string)=>void}) {
-  const mapId=useId();
-  const container=useRef<HTMLDivElement>(null);
-  const layers=useRef<MapLayers>(undefined);
-  const openRef=useRef(open);
-  const [visibility,setVisibility]=useState<LayerVisibility>({samples:true,plots:true});
-  const currentVisibility=useRef(visibility);
-  const [tileError,setTileError]=useState(false);
-  useEffect(()=>{openRef.current=open;},[open]);
+export function FieldMap({points,open}:{points:Point[];open?:(id:string)=>void}){
+  const host=useRef<HTMLDivElement>(null);
+  const mapRef=useRef<LeafletMap|null>(null);
+  const action=useRef(open);
+  const [layer,setLayer]=useState<"all"|"plots"|"samples">("all");
+  const [failed,setFailed]=useState(false);
+  const [expanded,setExpanded]=useState(false);
+  const reset=useRef(()=>{});
+  const valid=points.filter(p=>Number.isFinite(p.latitude)&&Math.abs(p.latitude)<=90&&Number.isFinite(p.longitude)&&Math.abs(p.longitude)<=180);
+  const plots=valid.filter(p=>p.plot).length;
+  const samples=valid.length-plots;
+  const filter=plots&&samples?layer:"all";
+  const coordinates=JSON.stringify(valid.filter(p=>filter==="all"||p.plot===(filter==="plots")));
+  useEffect(()=>{action.current=open;},[open]);
   useEffect(()=>{
-    currentVisibility.current=visibility;
-    if(layers.current)updateLayers(layers.current,visibility);
-  },[visibility]);
+    if(!expanded)return;
+    const escape=(e:KeyboardEvent)=>{if(e.key==="Escape"){e.stopPropagation();setExpanded(false);}};
+    window.addEventListener("keydown",escape,true);
+    return ()=>window.removeEventListener("keydown",escape,true);
+  },[expanded]);
   useEffect(()=>{
-    let active=true;
-    let map:LeafletMap|undefined;
+    const el=host.current;
+    if(!el)return;
+    let disposed=false;
     let observer:ResizeObserver|undefined;
-    const points=JSON.parse(coordinates) as Point[];
-    setTileError(false);
+    const data=JSON.parse(coordinates) as Point[];
+    if(!data.length)return;
+    setFailed(false);
     void import("leaflet").then(L=>{
-      if(!active||!container.current)return;
-      map=L.map(container.current,{scrollWheelZoom:false});
-      const base=L.tileLayer(tileUrl,{maxZoom:19,attribution,referrerPolicy:"strict-origin-when-cross-origin"});
-      base.on("tileerror",()=>setTileError(true));
-      base.on("tileload",()=>setTileError(false));
-      base.addTo(map);
-      const groups={samples:L.layerGroup(),plots:L.layerGroup()};
-      const coincident=new Map<string,Point[]>();
-      for(const point of points){
-        const key=`${point.plot}:${point.latitude}:${point.longitude}`;
-        const records=coincident.get(key);
-        if(records)records.push(point);
-        else coincident.set(key,[point]);
-      }
-      for(const records of coincident.values()){
-        const [point]=records;
-        const position:LatLngTuple=[point.latitude,point.longitude];
-        const count=records.length;
-        const groupLabel=point.plot?"parcelas":"muestras";
-        const title=count===1?point.label:`${count} ${groupLabel} en este punto`;
-        const size=count>1?24:point.plot?16:20;
-        const icon=L.divIcon({className:`soil-map-pin ${point.color?"soil-map-colored ":""}${point.plot?"soil-map-parcel":"soil-map-sample"}`,iconSize:[size,size],html:point.color?'<span style="display:block;width:100%;height:100%;border-radius:50%;background:'+point.color+'">'+(count>1?String(count):"")+'</span>':count>1?String(count):""});
-        const popup=document.createElement("div");
-        const name=document.createElement("strong");name.textContent=title;popup.append(name);
-        const location=document.createElement("p");location.textContent=`${point.latitude}, ${point.longitude}`;popup.append(location);
-        const entries=document.createElement("div");entries.className="soil-map-records";
-        for(const record of records){
-          if(!record.plot&&openRef.current){
-            const action=document.createElement("button");action.type="button";action.textContent=count===1?"Abrir análisis":record.label;
-            action.setAttribute("aria-label",`Abrir análisis ${record.label}`);
-            action.addEventListener("click",()=>openRef.current?.(record.id));entries.append(action);
-          }else if(count>1){
-            const label=document.createElement("span");label.textContent=record.label;entries.append(label);
+      if(disposed)return;
+      const map=L.map(el,{scrollWheelZoom:false,preferCanvas:true,zoomControl:false});
+      mapRef.current=map;
+      L.control.zoom({position:"topright",zoomInTitle:"Acercar",zoomOutTitle:"Alejar"}).addTo(map);
+      L.control.scale({imperial:false}).addTo(map);
+      L.tileLayer(tileUrl,{maxZoom:19,attribution,keepBuffer:1,updateWhenIdle:true,referrerPolicy:"strict-origin-when-cross-origin"})
+        .on("tileerror",()=>setFailed(true)).on("tileload",()=>setFailed(false)).addTo(map);
+      const markers=L.layerGroup().addTo(map);
+      const fit=()=>map.fitBounds(data.map(p=>[p.latitude,p.longitude]),{padding:[36,36],maxZoom:15,animate:false});
+      reset.current=fit;
+      fit();
+      // Group adjacent screen positions, including identical plot and sample coordinates.
+      function draw(){
+        markers.clearLayers();
+        type Group={x:number;y:number;items:Point[]};
+        const cells=new Map<string,Group[]>(),groups:Group[]=[];
+        const bounds=map.getBounds().pad(.2);
+        const radius=44;
+        for(const point of data){
+          if(!bounds.contains([point.latitude,point.longitude]))continue;
+          const {x,y}=map.project([point.latitude,point.longitude]);
+          const a=Math.floor(x/radius),b=Math.floor(y/radius);
+          let match:Group|undefined;
+          for(let i=a-1;i<=a+1&&!match;i++)for(let j=b-1;j<=b+1&&!match;j++){
+            match=cells.get(i+","+j)?.find(g=>Math.hypot(x-g.x,y-g.y)<radius);
           }
+          if(match){match.items.push(point);continue;}
+          const g={x,y,items:[point]},key=a+","+b;
+          cells.set(key,[...(cells.get(key)??[]),g]);groups.push(g);
         }
-        popup.append(entries);
-        L.marker(position,{icon,title,zIndexOffset:point.plot?0:1000})
-          .bindPopup(popup).addTo(groups[point.plot?"plots":"samples"]);
+        for(const {items} of groups){
+          const count=items.length,point=items[0];
+          const box=L.latLngBounds(items.map(p=>[p.latitude,p.longitude]));
+          const zoomable=count>1&&!box.getNorthEast().equals(box.getSouthWest())&&map.getZoom()<map.getMaxZoom();
+          const mixed=items.some(p=>p.plot!==point.plot);
+          const title=count===1?point.label:count+(mixed?" ubicaciones":point.plot?" parcelas":" muestras");
+          const size=count>1?36:point.plot?23:17;
+          const badge=document.createElement("span");
+          if(count>1)badge.textContent=String(count);
+          else if(point.color)badge.style.background=point.color;
+          const icon=L.divIcon({iconSize:[size,size],className:"geo-pin "+(mixed?"mixed":point.plot?"plot":"sample"),html:badge});
+          const marker=L.marker([point.latitude,point.longitude],{title,alt:title,icon,riseOnHover:true}).addTo(markers);
+          if(zoomable){
+            marker.on("click",()=>map.fitBounds(box,{maxZoom:19,padding:[35,35]}));
+            continue;
+          }
+          const popup=document.createElement("div");popup.className="geo-details";
+          const heading=document.createElement("strong");heading.textContent=title;popup.append(heading);
+          const location=document.createElement("small");
+          location.textContent=point.latitude.toFixed(5)+", "+point.longitude.toFixed(5);
+          popup.append(location);
+          const list=document.createElement("div");
+          list.className="soil-map-records";popup.append(list);
+          for(const record of items){
+            if(!record.plot&&action.current){
+              const button=document.createElement("button");
+              button.textContent=count===1?"Abrir análisis":record.label;
+              button.onclick=()=>action.current?.(record.id);list.append(button);
+            }else if(count>1){
+              const text=document.createElement("span");text.textContent=record.label;list.append(text);
+            }
+          }
+          marker.bindPopup(popup,{maxWidth:230});
+        }
       }
-      if(points.length===1)map.setView([points[0].latitude,points[0].longitude],13);
-      else map.fitBounds(points.map(point=>[point.latitude,point.longitude]),{padding:[24,24],maxZoom:15});
-      layers.current={map,groups};
-      updateLayers(layers.current,currentVisibility.current);
-      observer=new ResizeObserver(()=>map?.invalidateSize({pan:false}));
-      observer.observe(container.current);
-    }).catch(()=>{if(active)setTileError(true);});
-    return ()=>{active=false;layers.current=undefined;observer?.disconnect();map?.remove();};
+      map.on("zoomend dragend resize",draw);draw();
+      observer=new ResizeObserver(()=>map.invalidateSize({pan:false}));
+      observer.observe(el);
+    }).catch(()=>{if(!disposed)setFailed(true);});
+    return ()=>{disposed=true;observer?.disconnect();mapRef.current?.remove();mapRef.current=null;reset.current=()=>{};};
   },[coordinates]);
-  return <section className="soil-map-section">
-    <div className="soil-map-key" role="group" aria-label="Capas del mapa">
-      {controls.map(([layer,title])=><button key={layer} type="button" data-layer={layer} aria-pressed={visibility[layer]} aria-controls={mapId}
-        onClick={()=>setVisibility(previous=>({...previous,[layer]:!previous[layer]}))}>
-        <span className="soil-map-swatch" aria-hidden/>{title}<span className="soil-map-count">{counts[layer]}</span>
-      </button>)}
+  if(!valid.length)return <p>Sin coordenadas registradas.</p>;
+  return <div className={"geo-frame"+(expanded?" geo-expanded":"")}>
+    <div className="geo-toolbar">
+      {samples>0&&plots>0&&<button type="button" aria-pressed={filter==="all"} onClick={()=>setLayer("all")}>Todo</button>}
+      {samples>0&&<button type="button" disabled={!plots} aria-pressed={filter==="samples"} onClick={()=>setLayer("samples")}><i/> Muestras · {samples}</button>}
+      {plots>0&&<button type="button" disabled={!samples} aria-pressed={filter==="plots"} onClick={()=>setLayer("plots")}><i className="plot"/> Parcelas · {plots}</button>}
+      <button type="button" className="geo-reset" onClick={()=>reset.current()}>Centrar</button>
+      <button type="button" aria-pressed={expanded} onClick={()=>setExpanded(x=>!x)}>{expanded?"Reducir":"Ampliar"}</button>
     </div>
-    {counts.samples===0&&<p className="soil-map-note">Las muestras aparecen al confirmar sus coordenadas.</p>}
-    <div id={mapId} ref={container} className="soil-map" role="region" aria-label="Mapa interactivo de muestras y parcelas" />
-    {tileError&&<p role="status">No se pudo cargar el mapa base. Los puntos conservan sus coordenadas registradas.</p>}
-  </section>;
+    <div className="soil-map geo-map" ref={host} role="region" aria-label="Mapa interactivo de ubicaciones"/>
+    {failed&&<p role="status">No se pudo cargar parte del mapa base. Se conservan las coordenadas registradas.</p>}
+  </div>;
 }

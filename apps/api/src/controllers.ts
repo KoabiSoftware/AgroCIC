@@ -123,6 +123,12 @@ export class AgronomyController {
 @ApiTags('Administration') @ApiBearerAuth() @Roles('admin') @Controller('admin')
 export class AdminController {
  constructor(@Inject(SupabaseFactory) private readonly factory: SupabaseFactory) {}
+ @Get('usage') async usage(@Context() ctx:AuthRequest){return unwrap(await ctx.db.rpc('admin_usage'));}
+ @Get('users/:id/usage') async accountUsage(@Context() ctx:AuthRequest,@Param('id',uuid) id:string){
+  const data=unwrap(await ctx.db.rpc('admin_usage',{p_target:id}));
+  if(!data)throw new BadRequestException('La cuenta ya no está disponible.');
+  return data;
+ }
  @Get('users') async users(@Context() ctx:AuthRequest) {
   const [accounts,avatars,plans]=await Promise.all([ctx.db.rpc('admin_accounts'),ctx.db.rpc('admin_account_avatars'),ctx.db.rpc('admin_account_plans')]);
   const rows=unwrap<Array<{id:string}>>(accounts);

@@ -927,6 +927,22 @@ test('PostgreSQL migrations, tenant isolation, permissions and atomic workflows'
  await runSql('202612090006_apply_empty_artwork.sql');
  await runSql('202612130001_coffee_monitoring.sql');
  await runSql('202612140001_guide_reactions.sql');
+ await db.exec('alter table auth.users add column if not exists last_sign_in_at timestamptz');
+ await runSql('202612140002_account_activity.sql');
+ await t.test('Account activity is deduplicated per day and visible only to admins',async()=>{
+  for(const id of [F1,F1,AGR])await asUser(id,()=>db.query('select record_account_visit()'));
+  assert.equal((await scalar('select count(*)::int n from private.account_visits')).n,2);
+  for(const id of [F1,AGR]){
+    await assert.rejects(asUser(id,()=>db.query('select admin_usage($1)',[F1])),(e:any)=>e.code==='42501');
+    await assert.rejects(asUser(id,()=>db.query('select admin_usage()')),(e:any)=>e.code==='42501');
+  }
+  const {summary,person}=(await asUser(ADMIN,()=>db.query<any>('select admin_usage() as summary,admin_usage($1) as person',[F1]))).rows[0];
+  assert.equal(summary.days.length,14);
+  assert.ok(summary.days[13].people>=2);
+  assert.ok(person.visit);
+  assert.equal(person.points,(await scalar('select coalesce(sum(points),0)::int n from reward_ledger where user_id=$1',[F1])).n);
+  assert.ok(Array.isArray(person.plots));
+ });
  await t.test('Guide feedback keeps the favorite, stays private and requires a published guide',async()=>{
   const entry=await scalar("insert into library_entries(title,category,body,source,published,reviewed_at) values('Guía de prueba','work','Contenido de prueba','QA',true,now()) returning id");
   const save='select * from save_library_engagement($1,$2,$3,$4)';

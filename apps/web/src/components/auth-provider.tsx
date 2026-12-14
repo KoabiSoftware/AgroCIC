@@ -131,6 +131,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return ()=>window.removeEventListener("online",reload);
   }, [scope, refreshProfile]);
 
+  useEffect(()=>{
+    if(!scope.userId || scope.userId!==profile?.id)return;
+    let last=0;
+    const record=()=>{
+      if(!scope.isCurrent()||document.hidden||!navigator.onLine||Date.now()-last<60000)return;
+      last=Date.now();
+      void supabase().rpc("record_account_visit").then(({error})=>{if(error)last=0;},()=>{last=0;});
+    };
+    const events=["pointerdown","keydown","online","pageshow","focus"];
+    events.forEach(event=>window.addEventListener(event,record));
+    record();
+    return ()=>events.forEach(event=>window.removeEventListener(event,record));
+  },[scope,profile?.id]);
+
   const signOut = useCallback(async () => {
     if (!scope.isCurrent()) return;
     const result = await supabase().auth.getSession();

@@ -518,3 +518,28 @@
 .farmer-workspace .field-discovery .field-category strong{font-size:15px}
 .farmer-workspace .field-discovery .field-category small{font-size:13px}
 }
+
+.workspace .field-identity,.field-identity .profile-header{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.workspace .field-identity{justify-content:space-between;margin:0 0 14px}
+.field-identity .profile-header{flex:1 1 250px;min-width:0}
+.field-identity .profile-header>div:last-child{min-width:0;flex:1}
+.field-identity :is(h2,p){margin:0 0 4px;overflow-wrap:anywhere}
+.field-identity :is(small,p),.profile-shortcuts span{color:var(--app-muted);font-size:14px}
+.profile-shortcuts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.workspace .profile-shortcuts button{display:grid;gap:6px;text-align:left;background:var(--app-surface);border:1px solid var(--app-border);border-radius:12px;padding:16px;color:var(--app-text);overflow-wrap:anywhere}
+.profile-shortcuts strong{font-size:17px;font-weight:620}
+.workspace .profile-shortcuts button:hover{border-color:var(--app-accent)}
+.profile-panes{display:flex;gap:6px;flex-wrap:wrap;border-bottom:1px solid var(--app-border);margin:18px 0}
+.workspace .profile-panes button{border-radius:0;background:none;padding:10px 14px;min-height:44px;color:var(--app-muted);border:0;border-bottom:3px solid transparent;font-weight:520}
+.workspace .profile-panes button[aria-pressed=true]{color:var(--app-accent);border-bottom-color:currentColor;font-weight:650}
+.workspace .field-profile-grid[data-pane]{align-items:start}
+.field-profile-grid[data-pane]>.card{display:none}
+.workspace .field-profile-grid[data-pane=parcel]>.field-profile-parcel,.workspace .field-profile-grid[data-pane=personal]>.account-personal,.workspace .field-profile-grid[data-pane=plan]>.account-plan-section,.workspace .field-profile-grid[data-pane=security]>.field-profile-security{display:block;grid-column:1/-1}
+.workspace .field-profile-grid[data-pane=settings]>:is(.account-options,.farmer-offline-settings){display:block}
+.account-personal .form-stack{max-width:640px}
+.field-profile-parcel select{max-width:100%;margin:6px}
+@media(max-width:600px){
+ .workspace .profile-panes button{padding:8px;font-size:14px}
+ .profile-shortcuts strong{font-size:15px}
+ .workspace .profile-shortcuts button{padding:12px}
+}

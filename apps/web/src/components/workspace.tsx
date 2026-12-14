@@ -53,7 +53,7 @@ import { ParcelLocation } from "./parcel-location";
 import { ParcelWeather } from "./parcel-weather";
 import { CourseRewardAction, LearningProgress } from "./learning-progress";
 import { ApiRequestError } from "@/lib/scoped-request";
-import { invalidateResource, resourceKey } from "@/lib/resource-cache";
+import { cachedResource, invalidateResource, resourceKey } from "@/lib/resource-cache";
 import { createUuid } from "@/lib/uuid";
 import { listPendingRecords, prepareOfflineShell, removeOfflineParcel, removePendingRecord, saveOfflineDownload, savePendingRecord, sendFieldRecord, type PendingFieldRecord } from "@/lib/farmer-offline";
 import { supabase } from "@/lib/supabase";
@@ -137,6 +137,10 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
   const selected = crops.data?.find((c) => c.id === selectedId)??crops.data?.[0];
   const warm=useResourceWarmup();
   const activeCropId=selected?.id;
+  const navAttempt=useRef(0);
+  const [preparing,setPreparing]=useState("");
+  const [profilePane,setProfilePane]=useState("parcel");
+  useEffect(()=>{navAttempt.current++;setPreparing("");},[view,activeCropId]);
   const [pendingRecords,setPendingRecords]=useState<PendingFieldRecord[]>([]);
   const [syncing,setSyncing]=useState(false);
   const [syncError,setSyncError]=useState("");
@@ -203,9 +207,14 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
   const [olderReports,setOlderReports]=useState<{cropId:string;rows:Row[];exhausted:boolean}>();
   const [loadingOlder,setLoadingOlder]=useState(false);
   useEffect(()=>{
-    if(!activeCropId||accountPage)return;
-    const task=setTimeout(()=>warm([`/crops/${activeCropId}/reports`]),600);
+    if(!fieldAccount||accountPage)return;
+    const task=setTimeout(()=>warm(["/learning/courses","/library?q="]),200);
     return ()=>clearTimeout(task);
+  },[fieldAccount,accountPage,warm]);
+  useEffect(()=>{
+    if(!activeCropId||accountPage)return;
+    const base="/crops/"+activeCropId;
+    void warm([base+"/reports",base+"/plans"]);
   },[accountPage,activeCropId,warm]);
   const management = useResource<Row[]>(accountPage && modal?.type==="professional-access" && auth.profile && auth.profile.role !== "farmer"
     ? auth.profile.role === "admin" ? "/admin/assignments" : "/crops" : null, revision);
@@ -562,21 +571,35 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
   const sectionTitle = accountPage ? "Mi cuenta" : view === "home" && firstName ? `Hola, ${firstName}` :
     ({profile:"Perfil", reports:"Historial de reportes"} as Record<string,string>)[view] ??
     fieldSections.find((item) => item.id === view)?.title ?? "Notificaciones";
-  function goToFarmerView(section: string) {
+  function pathsFor(section:string){
+    if(section==="learning"||section==="progress")return ["/learning/courses","/progress"];
+    if(section==="notifications")return ["/notifications"];
+    if(!activeCropId)return [];
+    const base="/crops/"+activeCropId;
+    if(section==="reports")return [base+"/reports"];
+    if(section==="tasks")return [base+"/plans"];
+    if(section==="profile"||section==="home")return [base+"/summary"];
+    return [];
+  }
+  async function goToFarmerView(section: string) {
+    const attempt=++navAttempt.current;
+    setPreparing("");
     if(accountPage && section !== "profile") { router.push(`/app?section=${section}`); return; }
+    const paths=pathsFor(section);
+    // The agenda evaluates field rules, so only request it on explicit navigation.
+    if(section==="tasks"&&activeCropId)paths.push("/crops/"+activeCropId+"/agenda");
+    if(paths.some(path=>cachedResource(scope,resourceKey(auth.profile?.role,path))===undefined)){
+      setPreparing(section);
+      await warm(paths);
+      if(!scope.isCurrent()||attempt!==navAttempt.current)return;
+      setPreparing("");
+    }
     setView(section);
     setNotice("");
     setFailure("");
     window.scrollTo({ top: 0, behavior: "instant" });
   }
-  function warmField(section:string) {
-    if(section==="learning")warm(["/learning/courses","/progress"]);
-    if(section==="progress")warm(["/progress"]);
-    if(!activeCropId)return;
-    const path=`/crops/${activeCropId}`;
-    if(section==="reports")warm([`${path}/reports`]);
-    if(section==="tasks")warm([`${path}/plans`]);
-  }
+  function warmField(section:string) {void warm(pathsFor(section));}
   const content = (
     <>
       {useFarmerBar && <nav className="farmer-navigation" aria-label="Módulos del agricultor">
@@ -610,6 +633,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
             <AccountMenu logout={logout} from={embedded?"manage":"field"} onProfile={fieldExperience ? ()=>goToFarmerView("profile") : undefined}/>
           </div>
         </header>
+        {preparing&&<div className="section-progress" role="status" aria-label="Abriendo sección"/>}
         <div className="workspace-body">
           {auth.error && (
             <ErrorNotice message={auth.error} onRetry={() => { void auth.refreshProfile(); reload(); }} />
@@ -693,7 +717,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
                           <div><dt>Superficie</dt><dd>{selected.area_ha ? `${selected.area_ha} ha` : "Por completar"}</dd></div>
                         </dl>
                       </section>
-                      <button className="card field-history-link" onClick={()=>{setView("reports");window.scrollTo(0,0);}}>
+                      <button className="card field-history-link" onClick={()=>{void goToFarmerView("reports");}}>
                         <span className="list-icon"><History size={21}/></span>
                         <span><strong>Historial de reportes</strong><small>{summary.loading ? "Cargando reportes…" : lastReport ? `Última observación · ${date(lastReport.observed_at)}` : "Aún no hay reportes guardados"}</small></span>
                         <ChevronRight size={18}/>
@@ -706,7 +730,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
                       {pending.length>0 && <section className="card field-home-tasks">
                         <div className="card-header">
                           <h2>Próximas tareas</h2>
-                          <button onClick={() => setView("tasks")}>
+                          <button onClick={() => goToFarmerView("tasks")}>
                             Ver agenda <ChevronRight size={14} />
                           </button>
                         </div>
@@ -891,8 +915,8 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
           {view === "progress" && <>
             {progress.error && <ErrorNotice message={progress.error} onRetry={reload}/>}
             {courses.error && <ErrorNotice message={courses.error} onRetry={reload}/>}
-            {progress.loading && <Loading/>}
-            {progress.data && <LearningProgress data={progress.data} courses={courses.data??[]}
+            {(progress.loading||courses.loading) && <Loading/>}
+            {progress.data && !courses.loading && <LearningProgress data={progress.data} courses={courses.data??[]}
               onRedeem={course=>open("redeem-course",course)} onOpen={course=>open("course",course)}
               onCatalog={()=>goToFarmerView("learning")}/>}
           </>}
@@ -929,20 +953,25 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
             <div className="account-page-content">
               {embedded && accountPage && <div className="workspace-module-actions"><button type="button" className="button button-outline" onClick={()=>open("professional-access")}><ShieldCheck size={17}/> Acceso profesional</button></div>}
               {!embedded && auth.profile.role==="admin" && <div className="workspace-module-actions"><Link href="/panel" className="button button-outline"><ShieldCheck size={17}/> Volver a Gestionar</Link></div>}
-              {fieldExperience && <div className="farmer-profile-links" aria-label="Accesos de perfil">
-                <button type="button" className="card" onClick={()=>goToFarmerView("learning")}><GraduationCap size={20}/> Capacitaciones <ChevronRight size={17}/></button>
+              <section className="card field-identity">
+                <div className="profile-header"><AccountAvatar/><div>
+                  <h2>{userName}</h2><p>{auth.session.user.email}</p>
+                  <small>{label(auth.profile.role)} · Plan {auth.profile.modality==="premium"?"Premium":"Gratuito"}</small>
+                </div></div>
+                <button className="button button-outline" onClick={()=>setProfilePane("personal")}>Editar perfil</button>
+              </section>
+              {fieldExperience && <div className="profile-shortcuts">
+                <button onClick={()=>goToFarmerView("progress")}><strong>{progress.data?.level?.label??"Progreso"}</strong>
+                  <span>{progress.data?progress.data.points+" puntos · "+progress.data.available_coins+" monedas":"Ver mi progreso"}</span></button>
+                <button onClick={()=>goToFarmerView("learning")}><strong>Capacitaciones</strong><span>Ver cursos y canjes</span></button>
               </div>}
-              <div className="account-form-grid field-profile-grid">
+              <nav className="profile-panes" aria-label="Secciones del perfil">
+                {[[ "parcel","Mi campo"],["personal","Mis datos"],["settings","Preferencias"],["plan","Mi plan"],["security","Seguridad"]].map(([id,name])=>
+                  <button key={id} aria-pressed={profilePane===id} onClick={()=>setProfilePane(id)}>{name}</button>)}
+              </nav>
+              <div className="account-form-grid field-profile-grid" data-pane={profilePane}>
                 <section className="card account-personal">
-                  <div className="field-card-title"><UserRound size={21} aria-hidden="true"/><h2>Datos personales</h2></div>
-                  <div className="profile-header">
-                    <AccountAvatar />
-                    <div>
-                      <h3>{userName}</h3>
-                      <p>{auth.session.user.email}</p>
-                      <span className="badge">{label(auth.profile.role)}</span>
-                    </div>
-                  </div>
+                  <h2>Datos personales</h2>
                   <form
                     className="form-stack"
                     onSubmit={(e) => {
@@ -980,9 +1009,10 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
                     </button>
                   </form>
                 </section>
+                {!selected&&<section className="card field-profile-parcel">{crops.loading?<Loading/>:<><h2>Mi campo</h2><p>Aún no tienes una parcela activa.</p><button className="button button-green" onClick={addParcel}>Registrar parcela</button></>}</section>}
                 {selected && <section className="card field-profile-parcel">
                   <div className="field-card-title"><Sprout size={21} aria-hidden="true"/><h2>Mi parcela</h2></div>
-                  <h3>{selected.name}</h3>
+                  {(crops.data?.length??0)>1?<label>Parcela activa<select value={selected.id} onChange={e=>rememberCrop(e.target.value)}>{crops.data?.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>:<h3>{selected.name}</h3>}
                   <dl>
                     <div><dt>Cultivo</dt><dd>{selected.crop_type?.name || "Por confirmar"}</dd></div>
                     <div><dt>Etapa</dt><dd>{label(selected.stage)}</dd></div>
@@ -990,7 +1020,8 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
                   </dl>
                   {fieldExperience && <div className="form-actions field-profile-actions">
                     <button type="button" className="button button-outline" onClick={()=>{goToFarmerView("home");requestAnimationFrame(()=>document.getElementById("biblioteca")?.scrollIntoView());}}>Biblioteca</button>
-                    <button type="button" className="button button-danger" onClick={()=>open("delete-parcel",selected)}><Trash2 size={16} aria-hidden="true"/> Eliminar parcela</button>
+                    <button className="button button-outline" type="button" onClick={()=>goToFarmerView("reports")}>Historial de reportes</button>
+                    <button className="button button-green" type="button" onClick={()=>goToFarmerView("tasks")}>Ver tareas</button>
                   </div>}
                 </section>}
                 {fieldExperience && <section className="card farmer-offline-settings">
@@ -1003,7 +1034,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
                   {syncError&&<ErrorNotice message={syncError}/>}
                   {pendingRecords.length>0&&<ul className="list-stack">{pendingRecords.map(record=><li key={record.id} className="list-row"><span className="list-copy">{record.body.title}</span><strong>Pendiente</strong></li>)}</ul>}
                 </section>}
-                <section className="card">
+                <section className="card account-options">
                   <div className="field-card-title"><Settings2 size={21} aria-hidden="true"/><h2>Preferencias</h2></div>
                   <form
                     className="form-stack"
@@ -1083,6 +1114,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
                       if(error) throw error;
                     },"Revisa tu correo para cambiar tu contraseña.",false)}>Cambiar contraseña</button>
                     <button type="button" className="button button-outline" onClick={logout}><LogOut size={16}/> Cerrar sesión</button>
+                    {fieldExperience&&selected&&<button type="button" className="button button-danger" onClick={()=>open("delete-parcel",selected)}>Eliminar parcela · {selected.name}</button>}
                     <button type="button" className="button button-danger" onClick={()=>open("delete-account")}><Trash2 size={17}/> Eliminar mi cuenta</button>
                   </div>
                 </section>
