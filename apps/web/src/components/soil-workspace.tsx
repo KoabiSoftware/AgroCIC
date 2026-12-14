@@ -117,7 +117,7 @@ export function SoilWorkspace() {
           {["Muestra","Localidad","Parcela","Muestreo","Institución","Tipo","Revisión","Ubicación","Actualización"].map(label=><th key={label}>{label}</th>)}
         </tr></thead><tbody>{list.data?.rows.map(row=><tr key={row.id}>
           <td><button type="button" onClick={()=>open(row.id)}>{row.sample_code??row.id.slice(0,8)}</button></td>
-          <td>{localityLabel(row.location)||"Pendiente"}</td><td>{row.crop?.name??"—"}</td><td>{row.sampled_on??"—"}</td><td>{row.source??"—"}</td>
+          <td>{localityLabel(row.location)||"Pendiente"}</td><td>{row.crop?.name??"—"}</td><td>{row.sampled_on?row.sampled_on.split("-").reverse().join("/"):"—"}</td><td>{row.source??"—"}</td>
           <td>{row.sample_type==="own"?"Propio":row.retired_at?"Referencia retirada":row.reference_authorized_at?"Referencia habilitada":row.review_status==="validated"?"Solo consulta":"Referencia"}</td><td><span className="ag-state" data-live={row.review_status==="validated"}>{statuses[row.review_status]}</span></td>
           <td>{row.latitude==null?"Sin punto":row.review_status==="validated"?"Registrada":"Por verificar"}</td><td>{new Date(row.updated_at).toLocaleString("es-PE")}</td>
         </tr>)}</tbody></table></div>}
@@ -147,8 +147,8 @@ function SoilSummary({data,open,showList,refresh}:{data:Row;open:(id:string)=>vo
       <SoilMap samples={data.samples} plots={data.plots} open={open} />
     </section>
     <div className="soil-pair">
-      <section><h3>Disponibilidad en {data.counts.parcels} {data.counts.parcels === 1 ? "parcela" : "parcelas"}</h3><div className="soil-chart">
-        {Object.entries(availability).map(([key,label])=><div key={key}><button type="button" aria-pressed={availabilityFilter===key} onClick={()=>setAvailabilityFilter(value=>value===key?"":key)}>{label} · {data.availability[key]}</button><progress aria-label={label} value={data.availability[key]} max={Math.max(1,data.counts.parcels)} /></div>)}
+      <section><h3>Análisis disponibles en {data.counts.parcels} {data.counts.parcels === 1 ? "parcela" : "parcelas"}</h3>{!data.counts.parcels&&<p>Aún no tienes parcelas asignadas. Cuando recibas una asignación, podrás consultar sus análisis aquí.</p>}<div className="soil-chart">
+        {data.counts.parcels>0&&Object.entries(availability).map(([key,label])=><div key={key}><button type="button" aria-pressed={availabilityFilter===key} onClick={()=>setAvailabilityFilter(value=>value===key?"":key)}>{label} · {data.availability[key]}</button><progress aria-label={label} value={data.availability[key]} max={Math.max(1,data.counts.parcels)} /></div>)}
       </div>{availabilityFilter && <ul>{data.plots.filter((row:Row)=>row.soil_status===availabilityFilter || availabilityFilter==="pending"&&["pending_criteria","missing_data"].includes(row.soil_status)).map((row:Row)=><li key={row.id}>{row.name} · {row.location_label??"Localidad pendiente"}</li>)}</ul>}</section>
       <section><h3>Muestras por localidad</h3><div className="soil-chart">
         {(Object.entries(data.localities) as [string,{label:string;count:number}][]).map(([id,row])=><div key={id}>{row.label} · {row.count}<progress aria-label={row.label} value={row.count} max={Math.max(1,data.counts.validated+data.counts.pending+data.counts.draft)} /></div>)}
@@ -156,6 +156,7 @@ function SoilSummary({data,open,showList,refresh}:{data:Row;open:(id:string)=>vo
     </div>
 
     <details><summary>Altitud comprobada de las parcelas</summary>
+      {!data.plots.length&&<p>No hay parcelas para actualizar.</p>}
       {error&&<p role="alert">{error}</p>}
       {data.plots.map((row:Row)=><form key={row.id} onSubmit={event=>{
         event.preventDefault();const fields=new FormData(event.currentTarget);setError("");

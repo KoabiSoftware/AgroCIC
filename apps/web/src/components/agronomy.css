@@ -102,3 +102,30 @@
  .agronomy-desk .soil-stats span{font-size:12px}
  .agronomy-desk .ag-intro .soil-inline,.agronomy-desk .ag-intro button{width:100%;flex:1 1 100%}
 }
+
+.agronomy-desk .ag-guides .ag-gallery article{padding:0}
+.agronomy-desk .ag-gallery .ag-cover{border-radius:0;background:var(--app-raised)}
+.agronomy-desk .ag-samples td:nth-child(4){white-space:nowrap}
+.agronomy-desk .soil-map .soil-map-colored{background:transparent;border:2px solid white;box-shadow:0 1px 5px #0007;color:white}
+.agronomy-desk .ag-map>.soil-inline{justify-content:space-between;font-size:13px}
+.agronomy-desk .ag-map>.soil-inline label{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.agronomy-desk .ag-map>.soil-inline select{width:auto}
+.agronomy-desk .ag-map>.soil-inline span:first-of-type{margin-inline-end:auto;color:var(--app-muted)}
+.agronomy-desk .ag-map .soil-map-key{margin:10px 0 14px}
+.agronomy-desk .ag-map .soil-map-key button[data-layer=samples][aria-pressed=true]{background:var(--app-orange-soft);color:var(--app-text)}
+.agronomy-desk .soil-workspace nav.ag-tabs button:not(.button-green){border:0;border-radius:10px 10px 0 0;background:transparent;border-bottom:3px solid transparent;min-height:46px}
+.agronomy-desk .soil-workspace nav.ag-tabs button:not(.button-green):is(:hover,[aria-pressed=true]){border-bottom-color:var(--ag-green);background:var(--ag-wash)}
+@media(max-width:760px){
+ .agronomy-desk .ag-samples,.agronomy-desk .ag-samples tbody{display:grid;min-width:0;gap:14px}
+ .agronomy-desk .ag-samples thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ .agronomy-desk .ag-samples tbody tr{display:grid;grid-template-columns:1fr auto;gap:8px;padding:12px;border:1px solid var(--ag-line);border-radius:14px}
+ .agronomy-desk .soil-table .ag-samples td{border:0;padding:0;grid-column:1/-1;overflow-wrap:anywhere;font-size:13px}
+ .agronomy-desk .soil-table .ag-samples td:first-child{grid-column:1;position:static;align-self:center;background:none}
+ .agronomy-desk .soil-table .ag-samples td:nth-child(7){grid-column:2;grid-row:1;align-self:center}
+ .agronomy-desk .ag-samples td:nth-child(2){font-weight:650}
+ .agronomy-desk .ag-samples td:nth-child(3):before{content:"Parcela · "}
+ .agronomy-desk .ag-samples td:nth-child(4):before{content:"Muestreo · "}
+ .agronomy-desk .ag-samples td:nth-child(8):before{content:"Ubicación · "}
+ .agronomy-desk .ag-samples td:nth-child(9):before{content:"Actualización · "}
+ .agronomy-desk .ag-samples td:nth-child(9){color:var(--app-muted)}
+}

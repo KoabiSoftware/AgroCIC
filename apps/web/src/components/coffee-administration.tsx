@@ -143,7 +143,7 @@ export function GuideAdministration({admin}:{admin:boolean}) {
       {library.loading&&<p role="status">Cargando biblioteca…</p>}
       {!library.loading&&matches?.length===0&&<p className="card">No hay guías para esta selección.</p>}
       <div className="ag-gallery">{matches?.map(row=><article key={row.id}>
-        <div className="ag-cover">{cover(row)?<img src={cover(row)} alt={row.title}/>:<BookOpen size={38}/>}
+        <div className="ag-cover">{cover(row)?<img loading="lazy" src={cover(row)} alt={row.title}/>:<BookOpen size={38}/>}
           <span className="ag-state" data-live={row.published}>{row.published?"Publicada":"Borrador"}</span></div>
         <div><small>{categories[row.category]} · {row.stages?.length?row.stages.map(label).join(", "):"Todas las etapas"}</small>
           <h3>{row.title}</h3><p>{row.classification||row.body}</p>
@@ -156,6 +156,8 @@ export function GuideAdministration({admin}:{admin:boolean}) {
         const image = fields.get("image_file");
         const gallery = fields.getAll("gallery").filter((file):file is File=>file instanceof File && file.size>0);
         if ((entry?.gallery_paths?.length??0)+gallery.length>5) throw new Error("La galería admite hasta cinco fotos adicionales.");
+        if([image,...gallery].some(f=>f instanceof File&&f.size>10*1024*1024))throw new Error("Cada foto debe pesar como máximo 10 MB.");
+        if(!String(body.title??"").trim()||!String(body.body??"").trim()||!String(body.source??"").trim())throw new Error("Completa el título, la descripción y la fuente antes de guardar.");
         const attachments = gallery.length>0 || (image instanceof File && image.size>0);
         const draft = attachments ? {...body,published:false} : body;
         const saved = entry ? await patch<Row>(`/admin/library/${entry.id}`,draft) : await post<Row>("/admin/library",draft);
@@ -195,7 +197,7 @@ export function GuideAdministration({admin}:{admin:boolean}) {
         <label>Clasificación específica<input name="classification" maxLength={160} defaultValue={entry?.classification}/></label>
         </fieldset>
         <fieldset disabled={busy}><legend>2 · Fotos de campo</legend>
-          <label>Portada<input type="file" name="image_file" accept="image/jpeg,image/png,image/webp" onChange={e=>previewFiles(e.target.form!)}/></label>
+          <label>Foto de portada<input type="file" name="image_file" accept="image/jpeg,image/png,image/webp" onChange={e=>previewFiles(e.target.form!)}/></label>
           <label>Galería adicional ({entry?.gallery_paths?.length||0} de 5)<input type="file" name="gallery" multiple accept="image/jpeg,image/png,image/webp" onChange={e=>previewFiles(e.target.form!)}/></label>
           <small>JPG, PNG o WebP de hasta 10 MB por imagen. La portada se puede reemplazar.</small>
         </fieldset>

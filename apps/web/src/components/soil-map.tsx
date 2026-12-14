@@ -40,7 +40,7 @@ export function SoilMap({samples,plots,open}:{samples:Row[];plots:Row[];open?:(i
   if(!data.length)return <p>No hay puntos confirmados para estos filtros.</p>;
   const plotCount=data.filter(point=>point.plot).length;
   return <><h3>Mapa de muestras y parcelas</h3><div className="soil-inline"><label>Mostrar en el mapa<select value={field} onChange={e=>setField(e.target.value)}><option value="">Todos los puntos</option>{Object.entries(metrics).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
-  {field&&<><span>Incluye puntos por verificar · gris sin dato</span>
+  {field&&<><span>{result.loading?"Cargando valores…":values.length?values.length+" con datos · gris sin dato":"Sin datos para esta selección"}{result.data?.some(row=>row.status==="Por verificar"&&samples.some(s=>s.id===row.id))?" · Incluye muestras por verificar":""}</span>
   {(numbers.length?[...new Set([lo,hi])]:categories).map(v=><span key={String(v)}><b style={{color:color(v)}}>● </b>{String(v)}</span>)}</>}
   {result.error&&<p role="alert">{result.error}</p>}</div>
   <SoilMapView coordinates={JSON.stringify(data)} counts={{samples:data.length-plotCount,plots:plotCount}} open={open} /></>;
@@ -87,7 +87,7 @@ function SoilMapView({coordinates,counts,open}:{coordinates:string;counts:Record
         const groupLabel=point.plot?"parcelas":"muestras";
         const title=count===1?point.label:`${count} ${groupLabel} en este punto`;
         const size=count>1?24:point.plot?16:20;
-        const icon=L.divIcon({className:`soil-map-pin ${point.plot?"soil-map-parcel":"soil-map-sample"}`,iconSize:[size,size],html:point.color?'<span style="display:block;width:100%;height:100%;border-radius:50%;background:'+point.color+'">'+(count>1?String(count):"")+'</span>':count>1?String(count):""});
+        const icon=L.divIcon({className:`soil-map-pin ${point.color?"soil-map-colored ":""}${point.plot?"soil-map-parcel":"soil-map-sample"}`,iconSize:[size,size],html:point.color?'<span style="display:block;width:100%;height:100%;border-radius:50%;background:'+point.color+'">'+(count>1?String(count):"")+'</span>':count>1?String(count):""});
         const popup=document.createElement("div");
         const name=document.createElement("strong");name.textContent=title;popup.append(name);
         const location=document.createElement("p");location.textContent=`${point.latitude}, ${point.longitude}`;popup.append(location);

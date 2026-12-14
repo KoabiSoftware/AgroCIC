@@ -61,6 +61,12 @@ export function SoilLibrary({revision,refresh}:{revision:number;refresh:()=>void
  </>;
 }
 
+function observationText(answers:Row) {
+ const fields:Record<string,string>={soil_condition:"Suelo",rain:"Lluvia",vigor:"Vigor",leaf_color:"Hojas",apparent_health:"Salud",incident_type:"Incidencia"};
+ const values:Record<string,string>={dry:"seco",moist:"húmedo",wet:"mojado",waterlogged:"encharcado",low:"bajo",medium:"medio",high:"alto",yes:"sí",no:"no",yellowish:"amarillentas",light_green:"verdes claras",dark_green:"verdes oscuras",poor:"mala",good:"buena",fair:"regular",pest:"plaga",disease:"enfermedad",other:"otra"};
+ return Object.entries(answers).filter(([key])=>key in fields).map(([key,v])=>[fields[key],values[v]??String(v).replaceAll("_"," ")].join(" ")).join(" · ") || "Observación registrada";
+}
+
 export function GuidanceHistory({revision}:{revision:number}){
  const log=useResource<Row[]>("/agronomy/guidance",revision);
  return <section><h2>Seguimiento de parcelas</h2>
@@ -73,7 +79,7 @@ export function GuidanceHistory({revision}:{revision:number}){
    {r.rule&&<p>{r.rule} · versión {r.version}</p>}
    <p>{e.activities.length} labores recientes · {r.dry_count} reportes de suelo seco · {e.method||"Sin método aplicable"}</p>
    {e.soil&&<p>Referencia regional · pH {e.soil.ph??"—"} · CIC {e.soil.cec??"—"} meq/100 g</p>}
-   {e.history.map((h:Row,i:number)=><p key={i}>{new Date(h.at).toLocaleDateString("es-PE")} · {Object.values(h.answers).join(" · ")}</p>)}
+   {e.history.map((h:Row,i:number)=><p key={i}>{new Date(h.at).toLocaleDateString("es-PE")} · {observationText(h.answers)}</p>)}
   </details>)}
  </section>;
 }

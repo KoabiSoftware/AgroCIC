@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
+import 'package:flutter_tts/flutter_tts.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -39,25 +40,25 @@ class _GuideGalleryState extends State<GuideGallery> {
     final entry = widget.entry;
     Widget remote(String url) => Image.network(
       url,
-      height: 180,
+      height: 235,
       fit: BoxFit.contain,
       errorBuilder: (_, _, _) => const Text('No se pudo abrir la ilustración.'),
     );
     final images = <Widget>[
       if (entry['image_bytes'] case final String bytes)
-        Image.memory(base64Decode(bytes), height: 180, fit: BoxFit.contain)
+        Image.memory(base64Decode(bytes), height: 235, fit: BoxFit.contain)
       else if (entry['image_url'] case final String url)
         remote(url)
       else if (entry['image'] case final String asset)
         Image.asset(
           'assets/images/$asset',
-          height: 180,
+          height: 235,
           fit: BoxFit.contain,
           errorBuilder: (_, _, _) => const SizedBox.shrink(),
         ),
       if (entry['gallery_bytes'] case final List gallery)
         for (final bytes in gallery.whereType<String>())
-          Image.memory(base64Decode(bytes), height: 180, fit: BoxFit.contain)
+          Image.memory(base64Decode(bytes), height: 235, fit: BoxFit.contain)
       else if (entry['gallery_urls'] case final List gallery)
         for (final url in gallery.whereType<String>()) remote(url),
     ];
@@ -67,7 +68,10 @@ class _GuideGalleryState extends State<GuideGallery> {
       children: [
         Semantics(
           label: 'Ilustración ${current + 1} de ${entry['title']}',
-          child: images[current],
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(20),
+            child: SizedBox(width: double.infinity, child: images[current]),
+          ),
         ),
         if (images.length > 1)
           Row(
@@ -488,9 +492,29 @@ class _ParcelServicePageState extends State<ParcelServicePage> {
           Surface(
             padding: EdgeInsets.zero,
             child: ListTile(
-              leading: Icon(
-                _guideIcon(entry),
-                color: context.agroColors.accent,
+              leading: ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: SizedBox.square(
+                  dimension: 54,
+                  child:
+                      entry['image_bytes'] is String
+                          ? Image.memory(
+                            base64Decode(entry['image_bytes']),
+                            fit: BoxFit.cover,
+                            cacheWidth: 160,
+                          )
+                          : entry['image_url'] is String
+                          ? Image.network(
+                            entry['image_url'],
+                            fit: BoxFit.cover,
+                            cacheWidth: 160,
+                            errorBuilder: (_, _, _) => Icon(_guideIcon(entry)),
+                          )
+                          : Icon(
+                            _guideIcon(entry),
+                            color: context.agroColors.accent,
+                          ),
+                ),
               ),
               title: Text(
                 stringOf(entry['title']),
@@ -635,6 +659,103 @@ class _GuideDetailsPage extends StatefulWidget {
 
 class _GuideDetailsPageState extends State<_GuideDetailsPage> {
   late Json engagement = widget.engagement;
+  bool occurs = false;
+  bool playing = false;
+  FlutterTts? voice;
+
+  @override
+  void dispose() {
+    voice?.stop();
+    super.dispose();
+  }
+
+  Future<void> listen() async {
+    final entry = widget.entry;
+    final speaker = voice ??= FlutterTts();
+    void stopped() {
+      if (mounted) setState(() => playing = false);
+    }
+
+    try {
+      if (playing) {
+        await speaker.stop();
+        stopped();
+        return;
+      }
+      setState(() => playing = true);
+      speaker.setCompletionHandler(stopped);
+      speaker.setCancelHandler(stopped);
+      speaker.setErrorHandler((_) {
+        stopped();
+      });
+      await speaker.setLanguage('es-PE');
+      if (!mounted || !playing) return;
+      final text = [
+        entry['title'],
+        entry['classification'],
+        entry['symptoms'],
+        entry['body'],
+      ].whereType<String>().join('. ');
+      if (await speaker.speak(text) != 1) stopped();
+    } catch (_) {
+      stopped();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('No se pudo iniciar la lectura.')),
+        );
+      }
+    }
+  }
+
+  Future<void> shareGuide() async {
+    final e = widget.entry;
+    final text = [
+      '🌱 ${e['title']} · AgroCIC',
+      e['classification'],
+      e['symptoms'],
+      e['body'],
+      e['source'],
+    ].whereType<String>().where((s) => s.trim().isNotEmpty).join('\n\n');
+    XFile? image;
+    try {
+      final bytes =
+          e['image_bytes'] is String
+              ? base64Decode(e['image_bytes'])
+              : e['image_url'] is String
+              ? (await Dio(
+                BaseOptions(
+                  connectTimeout: const Duration(seconds: 5),
+                  receiveTimeout: const Duration(seconds: 5),
+                ),
+              ).get<List<int>>(
+                e['image_url'],
+                options: Options(responseType: ResponseType.bytes),
+              )).data
+              : null;
+      if (bytes != null && bytes.isNotEmpty) {
+        image = XFile.fromData(
+          Uint8List.fromList(bytes),
+          mimeType: 'image/webp',
+          name: 'AgroCIC.webp',
+        );
+      }
+    } catch (_) {
+      /* The text is also shareable without the cover. */
+    }
+    if (!mounted) return;
+    try {
+      await SharePlus.instance.share(
+        ShareParams(text: text, files: image == null ? null : [image]),
+      );
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('No se pudo compartir la guía.')),
+        );
+      }
+    }
+  }
+
   bool busy = false;
 
   Future<void> save(Future<Json?> Function() operation) async {
@@ -672,13 +793,7 @@ class _GuideDetailsPageState extends State<_GuideDetailsPage> {
         IconButton(
           tooltip: 'Compartir guía',
           icon: const Icon(Icons.share_outlined),
-          onPressed:
-              () => SharePlus.instance.share(
-                ShareParams(
-                  text:
-                      '$title\n${stringOf(entry['symptoms'], stringOf(entry['body']))}\n${entry['source']}',
-                ),
-              ),
+          onPressed: shareGuide,
         ),
       ],
       child: ListView(
@@ -690,9 +805,64 @@ class _GuideDetailsPageState extends State<_GuideDetailsPage> {
           ),
           smallGap,
           GuideGallery(entry: entry),
+          smallGap,
+          Wrap(
+            spacing: 8,
+            children: [
+              TextButton.icon(
+                onPressed: listen,
+                icon: Icon(
+                  playing
+                      ? Icons.stop_circle_outlined
+                      : Icons.volume_up_outlined,
+                ),
+                label: Text(playing ? 'Detener' : 'Escuchar'),
+              ),
+              TextButton.icon(
+                onPressed: shareGuide,
+                icon: const Icon(Icons.share_outlined),
+                label: const Text('Compartir'),
+              ),
+            ],
+          ),
+          if (widget.canReport && category != 'work')
+            Surface(
+              child: Column(
+                children: [
+                  SwitchListTile.adaptive(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Ocurre en mi parcela'),
+                    subtitle: Text(
+                      occurs
+                          ? 'Confirma el reporte para guardarlo en tu historial.'
+                          : 'Abre un reporte con esta guía.',
+                    ),
+                    value: occurs,
+                    onChanged: (v) => setState(() => occurs = v),
+                  ),
+                  if (occurs)
+                    PrimaryButton(
+                      'Completar reporte',
+                      orange: false,
+                      onPressed: () {
+                        voice?.stop();
+                        pushPage(
+                          context,
+                          ReportFormPage(
+                            kind:
+                                category == 'deficiency' ? 'crop' : 'incident',
+                            initialTitle: title,
+                            libraryEntryId: stringOf(entry['id']),
+                          ),
+                        );
+                      },
+                    ),
+                ],
+              ),
+            ),
           if (symptoms.isNotEmpty) ...[
             gap,
-            const SectionTitle('Síntomas'),
+            SectionTitle(category == 'work' ? 'Pasos de la labor' : 'Síntomas'),
             for (final symptom in symptoms)
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
@@ -703,23 +873,11 @@ class _GuideDetailsPageState extends State<_GuideDetailsPage> {
           Text(stringOf(entry['body'])),
           if (stringOf(entry['source']).isNotEmpty) ...[
             smallGap,
-            Text('Fuente técnica · ${entry['source']}'),
-          ],
-          gap,
-          if (widget.canReport && category != 'work') ...[
-            PrimaryButton(
-              'Ocurre en mi parcela',
-              onPressed:
-                  () => pushPage(
-                    context,
-                    ReportFormPage(
-                      kind: category == 'deficiency' ? 'crop' : 'incident',
-                      initialTitle: title,
-                      libraryEntryId: stringOf(entry['id']),
-                    ),
-                  ),
+            ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              title: const Text('Fuentes y créditos'),
+              children: [SelectableText(stringOf(entry['source']))],
             ),
-            smallGap,
           ],
           gap,
           const Text('¿Te ayudó esta ficha?'),
