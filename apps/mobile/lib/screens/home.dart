@@ -43,16 +43,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       label: 'Aplicar',
     ),
     NavigationDestination(
-      icon: Icon(
-        Icons.smart_display_rounded,
-        color: Color(0xffe83932),
-        size: 28,
-      ),
-      selectedIcon: Icon(
-        Icons.smart_display_rounded,
-        color: Color(0xffe83932),
-        size: 28,
-      ),
+      icon: Icon(Icons.smart_display_outlined),
+      selectedIcon: Icon(Icons.smart_display_rounded),
       label: 'Cursos',
       tooltip: 'Capacitaciones',
     ),

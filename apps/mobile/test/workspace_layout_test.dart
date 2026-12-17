@@ -83,6 +83,34 @@ class DelayedAgendaApi extends CatalogApi {
   }
 }
 
+const _sampleCourses = [
+  {
+    'id': 'course-one',
+    'title': 'Manejo de sombra',
+    'teacher': 'Equipo técnico',
+    'description': 'Cómo mejorar el crecimiento de las plantas de café.',
+    'image': 'cafe.webp',
+    'locked': false,
+  },
+  {
+    'id': 'course-two',
+    'title': 'Uso de herramientas',
+    'teacher': 'Escuela de campo',
+    'image': 'tools.webp',
+    'locked': true,
+    'coin_cost': 25,
+    'coins_needed': 0,
+  },
+  {
+    'id': 'course-three',
+    'title': 'Cuidado del suelo',
+    'image': 'soil.webp',
+    'locked': true,
+    'coin_cost': 60,
+    'coins_needed': 8,
+  },
+];
+
 class RefreshApi extends CatalogApi {
   RefreshApi(super.auth);
   final calls = <String>[];
@@ -275,19 +303,22 @@ void main() {
       expect(find.byTooltip('Editar perfil'), findsOneWidget);
       expect(find.text('Plan Gratuito').hitTestable(), findsOneWidget);
       checkBar(4);
-      api.courses = [
-        {
-          'id': 'course-one',
-          'title': 'Manejo de sombra',
-          'image': 'cafe.webp',
-          'locked': false,
-        },
-      ];
+      api.courses = _sampleCourses;
       state.refreshLearning();
       await tester.pumpAndSettle();
       await changeTab('Cursos');
       checkBar(2);
       expect(find.text('Manejo de sombra'), findsOneWidget);
+      expect(find.text('60 monedas · te faltan 8'), findsOneWidget);
+      expect(find.text('Canjear por 25 monedas').hitTestable(), findsOneWidget);
+      await tester.tap(find.byTooltip('Buscar capacitaciones'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'escuela');
+      await tester.pumpAndSettle();
+      expect(find.text('Uso de herramientas'), findsOneWidget);
+      expect(find.text('Manejo de sombra'), findsNothing);
+      await tester.tap(find.byTooltip('Cerrar búsqueda'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Manejo de sombra'));
       await tester.pumpAndSettle();
       expect(find.text('Tu capacitación'), findsOneWidget);
@@ -395,7 +426,7 @@ void main() {
         final state = LayoutAppState(
           client,
           await SharedPreferences.getInstance(),
-          apiOverride: CatalogApi(client.auth),
+          apiOverride: RefreshApi(client.auth)..courses = _sampleCourses,
         );
         state.loading = false;
         state.profile = {'full_name': 'Ana Torres Fernández', 'role': 'farmer'};

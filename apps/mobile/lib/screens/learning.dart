@@ -47,17 +47,24 @@ class _CoursesTabState extends State<CoursesTab> {
       builder: (data, reload) {
         final offline = data is Map && data['offline'] == true;
         final courses = offline ? <Json>[] : asList(data);
+        void downloads() => pushPage(context, const CourseDownloadsPage());
         final results =
-            courses
-                .where(
-                  (course) => [
-                    course['title'],
-                    course['description'],
-                    course['teacher'],
-                    course['institution'],
-                  ].whereType<String>().join(' ').toLowerCase().contains(query),
-                )
-                .toList();
+            query.isEmpty
+                ? courses
+                : courses
+                    .where(
+                      (course) => [
+                            course['title'],
+                            course['description'],
+                            course['teacher'],
+                            course['institution'],
+                          ]
+                          .whereType<String>()
+                          .join(' ')
+                          .toLowerCase()
+                          .contains(query),
+                    )
+                    .toList();
         return ListView(
           padding:
               widget.standalone ? fieldPagePadding : fieldTabPadding(context),
@@ -84,12 +91,12 @@ class _CoursesTabState extends State<CoursesTab> {
                         }),
                     icon: Icon(searching ? Icons.close : Icons.search),
                   ),
-                IconButton(
-                  tooltip: 'Capacitaciones descargadas',
-                  icon: const Icon(Icons.download_for_offline_outlined),
-                  onPressed:
-                      () => pushPage(context, const CourseDownloadsPage()),
-                ),
+                if (courses.isNotEmpty)
+                  IconButton(
+                    tooltip: 'Capacitaciones descargadas',
+                    icon: const Icon(Icons.download_for_offline_outlined),
+                    onPressed: downloads,
+                  ),
               ],
             ),
             if (searching) ...[
@@ -111,6 +118,7 @@ class _CoursesTabState extends State<CoursesTab> {
               ActionRow(
                 icon: Icons.edit_note,
                 title: 'Gestionar capacitaciones',
+                compact: true,
                 onTap: () async {
                   await pushPage(context, const TrainingAdminPage());
                   if (mounted) state.refreshLearning();
@@ -119,47 +127,33 @@ class _CoursesTabState extends State<CoursesTab> {
               smallGap,
             ],
             if (courses.isEmpty) ...[
-              gap,
-              Surface(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 24),
-                  child: Column(
-                    children: [
-                      CircleAvatar(
-                        radius: 34,
-                        backgroundColor: context.agroColors.softGreen,
-                        child: Icon(
-                          Icons.video_library_outlined,
-                          color: context.agroColors.accent,
-                          size: 32,
-                        ),
-                      ),
-                      gap,
-                      Text(
-                        offline
-                            ? 'Sin conexión al catálogo.'
-                            : 'No hay capacitaciones disponibles por el momento.',
-                        textAlign: TextAlign.center,
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                      smallGap,
-                      Text(
-                        offline
-                            ? 'Puedes ver los cursos que guardaste en este dispositivo.'
-                            : 'Aquí verás los nuevos cursos cuando se publiquen.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(color: context.agroColors.muted),
-                      ),
-                      gap,
-                      OutlinedButton.icon(
-                        onPressed:
-                            () =>
-                                pushPage(context, const CourseDownloadsPage()),
-                        icon: const Icon(Icons.download_rounded),
-                        label: const Text('Mis descargas'),
-                      ),
-                    ],
+              smallGap,
+              FieldCover(
+                asset: 'cafe.webp',
+                minHeight: 112,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 235),
+                  child: Text(
+                    offline
+                        ? 'Sin conexión al catálogo.'
+                        : 'No hay capacitaciones disponibles por el momento.',
+                    style: const TextStyle(
+                      fontSize: 17,
+                      height: 1.3,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
+                ),
+              ),
+              smallGap,
+              Tooltip(
+                message: 'Capacitaciones descargadas',
+                child: ActionRow(
+                  compact: true,
+                  title: 'Mis descargas',
+                  subtitle: 'Ver cursos sin conexión',
+                  icon: Icons.download_for_offline_outlined,
+                  onTap: downloads,
                 ),
               ),
             ] else ...[
@@ -173,8 +167,7 @@ class _CoursesTabState extends State<CoursesTab> {
                 ),
               for (final course in results) ...[
                 smallGap,
-                _CourseCard(course: course),
-                gap,
+                _CourseCard(key: ValueKey(course['id']), course: course),
               ],
             ],
             smallGap,
@@ -192,7 +185,7 @@ class _CoursesTabState extends State<CoursesTab> {
 }
 
 class _CourseCard extends StatelessWidget {
-  const _CourseCard({required this.course});
+  const _CourseCard({super.key, required this.course});
   final Json course;
   @override
   Widget build(BuildContext context) {
@@ -203,69 +196,94 @@ class _CourseCard extends StatelessWidget {
       course['institution'],
     ].whereType<String>().where((s) => s.trim().isNotEmpty).join(' · ');
     final title = stringOf(course['title'], 'Capacitación');
-    final video = youtubeVideoId(stringOf(course['youtube_url'])) != null;
+    final description = stringOf(course['description']).trim();
+    final colors = context.agroColors;
+
     Future<void> open() async {
       await pushPage(context, CourseDetailPage(id: stringOf(course['id'])));
       if (context.mounted) state.refreshLearning();
     }
 
+    final reward = CourseRewardAction(
+      compact: true,
+      course: course,
+      onChange: state.refreshLearning,
+      onOpen: open,
+    );
     return Surface(
-      padding: EdgeInsets.zero,
+      padding: const EdgeInsets.all(10),
       onTap: locked ? null : open,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      child: Row(
         children: [
-          Stack(
-            alignment: Alignment.center,
-            children: [
-              LearningCover(
-                title: title,
-                url: stringOf(course['youtube_url']),
-                image: stringOf(course['image'], 'farmer.webp'),
-              ),
-              if (locked || !video)
+          SizedBox(
+            width: (MediaQuery.sizeOf(context).width * .28).clamp(84.0, 132.0),
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                LearningCover(
+                  title: title,
+                  url: stringOf(course['youtube_url']),
+                  image: stringOf(course['image'], 'farmer.webp'),
+                  thumbnail: true,
+                ),
                 CircleAvatar(
-                  radius: 22,
-                  backgroundColor: const Color(0xb3000000),
+                  radius: 15,
+                  backgroundColor: const Color(0xad000000),
                   child: Icon(
-                    locked ? Icons.lock_outline : Icons.play_arrow_rounded,
+                    locked
+                        ? Icons.lock_outline_rounded
+                        : Icons.play_arrow_rounded,
                     color: Colors.white,
-                    size: 29,
+                    size: locked ? 16 : 22,
+                    semanticLabel: locked ? 'Bloqueada' : null,
                   ),
                 ),
-            ],
+              ],
+            ),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+          const SizedBox(width: 12),
+          Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   title,
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w800,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    height: 1.24,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
                 if (teacher.isNotEmpty) ...[
                   const SizedBox(height: 4),
                   Text(
                     teacher,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      color: context.agroColors.muted,
-                      fontSize: 13,
+                      color: colors.accent,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                 ],
-                if (stringOf(course['description']).trim().isNotEmpty) ...[
-                  smallGap,
-                  TrainingDescription(text: stringOf(course['description'])),
-                ],
                 if (locked) ...[
-                  smallGap,
-                  CourseRewardAction(
-                    course: course,
-                    onChange: state.refreshLearning,
-                    onOpen: open,
+                  const SizedBox(height: 4),
+                  DefaultTextStyle.merge(
+                    style: TextStyle(color: colors.muted, fontSize: 13),
+                    child: reward,
+                  ),
+                ] else if (description.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    description,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: colors.muted,
+                      fontSize: 13,
+                      height: 1.3,
+                    ),
                   ),
                 ],
               ],

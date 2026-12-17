@@ -68,11 +68,13 @@ class LearningCover extends StatelessWidget {
     this.url = '',
     this.image,
     this.playable = false,
+    this.thumbnail = false,
   });
   final String title;
   final String url;
   final String? image;
   final bool playable;
+  final bool thumbnail;
 
   @override
   Widget build(BuildContext context) {
@@ -97,8 +99,8 @@ class LearningCover extends StatelessWidget {
               errorBuilder: (_, __, ___) => local,
             )
             : local;
-    final thumbnail = AspectRatio(
-      aspectRatio: 16 / 9,
+    final preview = AspectRatio(
+      aspectRatio: thumbnail ? 4 / 3 : 16 / 9,
       child: Stack(
         fit: StackFit.expand,
         children: [
@@ -114,28 +116,29 @@ class LearningCover extends StatelessWidget {
                   (context, child, frame, sync) =>
                       frame == null && !sync ? fallback : child,
             ),
-            Center(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: context.agroColors.action,
-                  borderRadius: BorderRadius.all(Radius.circular(12)),
-                ),
-                child: Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 15, vertical: 6),
-                  child: Icon(
-                    Icons.play_arrow_rounded,
-                    color: context.agroColors.onAction,
-                    size: 29,
+            if (!thumbnail)
+              Center(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: context.agroColors.action,
+                    borderRadius: BorderRadius.all(Radius.circular(12)),
+                  ),
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 15, vertical: 6),
+                    child: Icon(
+                      Icons.play_arrow_rounded,
+                      color: context.agroColors.onAction,
+                      size: 29,
+                    ),
                   ),
                 ),
               ),
-            ),
           ],
         ],
       ),
     );
     return ClipRRect(
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(thumbnail ? 12 : 16),
       child:
           id != null && playable
               ? Semantics(
@@ -148,10 +151,10 @@ class LearningCover extends StatelessWidget {
                           builder: (_) => _LearningVideo(id: id, title: title),
                         ),
                       ),
-                  child: thumbnail,
+                  child: preview,
                 ),
               )
-              : thumbnail,
+              : preview,
     );
   }
 }

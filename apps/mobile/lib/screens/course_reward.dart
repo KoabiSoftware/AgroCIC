@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../core/api.dart';
 import '../core/app_state.dart';
 import '../core/models.dart';
+import '../core/theme.dart';
 import '../widgets/ui.dart';
 
 class CourseRewardAction extends StatefulWidget {
@@ -12,10 +13,12 @@ class CourseRewardAction extends StatefulWidget {
     required this.course,
     required this.onChange,
     required this.onOpen,
+    this.compact = false,
   });
   final Json course;
   final VoidCallback onChange;
   final VoidCallback onOpen;
+  final bool compact;
 
   @override
   State<CourseRewardAction> createState() => _CourseRewardActionState();
@@ -69,6 +72,25 @@ class _CourseRewardActionState extends State<CourseRewardAction> {
     if (needed > 0) return Text('$cost monedas · te faltan $needed');
     if (cost == 0) return const Text('Capacitación bloqueada');
     return FilledButton(
+      style:
+          widget.compact
+              ? FilledButton.styleFrom(
+                minimumSize: const Size(0, 34),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
+                ),
+                backgroundColor: context.agroColors.softGreen,
+                foregroundColor: context.agroColors.accent,
+                textStyle: Theme.of(context).textTheme.labelMedium?.copyWith(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              )
+              : null,
       onPressed: busy ? null : () => redeem(cost),
       child: Text(busy ? 'Procesando…' : 'Canjear por $cost monedas'),
     );
