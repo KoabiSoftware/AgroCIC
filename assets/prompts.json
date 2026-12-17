@@ -40,11 +40,11 @@
     },
     {
       "name": "logo-launcher",
-      "prompt": "Use case: logo-brand. Create the isolated FLAT AgroCIC launcher foreground from the large emblem on the LEFT of the second reference; the first reference confirms the precise AG brand geometry. Produce ONLY the flat colored graphic, with true transparent background in its exterior and all openings, square source canvas. Reproduce the left sample's interlocking uppercase A and G in bold green, tall coffee leaf and stem at left, exactly three red coffee berries, rising amber sun behind the wide bright green leaf sweeping right as the A crossbar, and the curved dark green ground underline with a narrow lime highlight. Match the silhouette, relative sizes, proportions, overlap, and leaf directions of that supplied left emblem. Keep vector-clean edges and restrained tonal shading like the left sample, no shiny 3D bevels. No cream tile, backgrounds, mockup, phone, shadows outside the mark, lettering other than the intertwined AG, or padding decoration. Center and leave an even transparent margin."
+      "source": "Emblema blanco y dorado sobre fondo transparente, adaptado del icono proporcionado por AgroCIC."
     },
     {
       "name": "logo-mark",
-      "source": "Primera imagen proporcionada por el propietario de AgroCIC. Se ajustaron el tamaño y el margen transparente para usarla en las interfaces."
+      "source": "Logo completo en verde y café, adaptado de la referencia proporcionada por AgroCIC."
     }
   ]
 }

@@ -160,23 +160,23 @@ textarea {
 }
 .brand {
   display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  white-space: nowrap;
-  letter-spacing: -1.4px;
-  font-size: 26px;
-  font-weight: 800;
-  line-height: 1;
-}
-.brand .brand-mark {
-  width: 39px;
-  height: 39px;
   flex: none;
-  background: url('/images/logo-mark.webp') center / contain no-repeat;
+  align-items: center;
+  vertical-align: middle;
 }
-.brand-dark {
-  color: var(--white);
+.brand-mark {
+  display: block;
+  height: var(--logo-height, 66px);
+  aspect-ratio: 1276 / 906;
+  background: url('/images/logo-mark.webp?v=2') center / contain no-repeat;
 }
+:is(.landing .footer, .preview-sidebar, .setup-card) .brand-mark,
+[data-appearance="dark"] :is(.workspace, .loading-page, .auth-layout, .premium-checkout) .brand-mark {
+  background-image: url('/images/logo-launcher.webp?v=2');
+}
+.footer .brand { --logo-height: 72px; }
+.preview-sidebar .brand { --logo-height: 48px; }
+.loading-page .brand { --logo-height: 94px; }
 .section {
   width: min(1160px, calc(100% - 80px));
   margin: 0 auto;
@@ -325,10 +325,6 @@ textarea {
   letter-spacing: -0.7px;
   margin: 0 1px 17px;
   gap: 5px;
-}
-.preview-sidebar .brand .brand-mark {
-  width: 27px;
-  height: 27px;
 }
 .preview-sidebar > div {
   display: flex;
@@ -1163,10 +1159,6 @@ textarea {
   font-size: 21px;
   letter-spacing: -0.9px;
 }
-.footer .brand .brand-mark {
-  width: 29px;
-  height: 29px;
-}
 .footer-divider {
   height: 22px;
   width: 1px;
@@ -1528,10 +1520,6 @@ textarea {
   font-size: 25px;
   padding: 0 8px;
   margin-bottom: 43px;
-}
-.workspace-sidebar > .brand .brand-mark {
-  width: 36px;
-  height: 36px;
 }
 .workspace-sidebar .sidebar-title {
   font-size: 10px;
@@ -2596,10 +2584,6 @@ textarea {
   .floating-header .brand {
     font-size: 24px;
   }
-  .floating-header .brand .brand-mark {
-    width: 33px;
-    height: 33px;
-  }
   .header-actions {
     margin-left: auto;
   }
@@ -2666,10 +2650,6 @@ textarea {
   .preview-sidebar .brand {
     font-size: 16px;
     letter-spacing: -0.6px;
-  }
-  .preview-sidebar .brand .brand-mark {
-    width: 22px;
-    height: 22px;
   }
   .preview-sidebar > div {
     padding: 8px 5px;
@@ -2985,9 +2965,6 @@ textarea {
   .footer .brand {
     font-size: 19px;
   }
-  .footer .brand .brand-mark {
-    width: 27px;
-  }
   .auth-layout {
     grid-template-columns: 1fr 1fr;
   }
@@ -3072,10 +3049,6 @@ textarea {
   .floating-header .brand {
     font-size: 21px;
     letter-spacing: -1px;
-  }
-  .floating-header .brand .brand-mark {
-    width: 29px;
-    height: 29px;
   }
   .header-actions .button {
     font-size: 11px;

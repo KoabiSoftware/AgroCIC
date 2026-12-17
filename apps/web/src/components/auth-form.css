@@ -11,7 +11,7 @@
   min-height: 42px; margin-bottom: 12px;
 }
 .auth-compact .auth-topbar .brand { color: inherit; font-size: 20px; }
-.auth-compact .auth-topbar .brand-mark { width: 31px; height: 31px; }
+.auth-compact .auth-topbar .brand { --logo-height: 54px; }
 .auth-compact .auth-topbar-actions { display: flex; align-items: center; gap: 12px; }
 .auth-compact .auth-back { position: static; min-height: 40px; color: #425c42; font-size: .85rem; }
 .auth-compact .auth-shell {

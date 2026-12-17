@@ -17,36 +17,19 @@ class Brand extends StatelessWidget {
   const Brand({super.key, this.small = false});
   final bool small;
   @override
-  Widget build(BuildContext context) => FittedBox(
-    fit: BoxFit.scaleDown,
-    alignment: Alignment.centerLeft,
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Image.asset(
-          'assets/images/logo-mark.webp',
-          width: small ? 32 : 44,
-          height: small ? 32 : 44,
-          fit: BoxFit.contain,
-          errorBuilder:
-              (_, __, ___) => Icon(
-                Icons.eco,
-                color: context.agroColors.accent,
-                size: small ? 30 : 40,
-              ),
-        ),
-        const SizedBox(width: 7),
-        Text(
-          'AgroCIC',
-          style: TextStyle(
-            fontSize: small ? 23 : 29,
-            fontWeight: FontWeight.w800,
-            letterSpacing: -1,
-          ),
-        ),
-      ],
-    ),
-  );
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return Image.asset(
+      dark
+          ? 'assets/images/logo-launcher.webp'
+          : 'assets/images/logo-mark.webp',
+      width: small ? 72 : 132,
+      height: small ? 48 : 96,
+      fit: BoxFit.contain,
+      semanticLabel: 'AgroCIC',
+      errorBuilder: (_, __, ___) => const Text('AgroCIC'),
+    );
+  }
 }
 
 const fieldInset = 10.0;
@@ -771,15 +754,7 @@ class AgroLoading extends StatelessWidget {
   Widget build(BuildContext context) => Center(
     child: Column(
       mainAxisSize: MainAxisSize.min,
-      children: [
-        Image.asset(
-          'assets/images/logo-mark.webp',
-          width: 62,
-          height: 62,
-          semanticLabel: 'AgroCIC',
-        ),
-        const Text('Cargando…'),
-      ],
+      children: [const Brand(), smallGap, const Text('Cargando…')],
     ),
   );
 }

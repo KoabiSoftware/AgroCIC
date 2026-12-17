@@ -6,12 +6,7 @@ export function Brand({
   dark?: boolean;
   linked?: boolean;
 }) {
-  const body = (
-    <>
-      <span className="brand-mark" aria-hidden="true" />
-      <span>AgroCIC</span>
-    </>
-  );
+  const body = <span className="brand-mark" role="img" aria-label="AgroCIC" />;
   return linked ? (
     <Link
       className={`brand ${dark ? "brand-dark" : ""}`}

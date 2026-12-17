@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { Brand } from "./brand";
 import { usePathname } from "next/navigation";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { configured, supabase } from "@/lib/supabase";
@@ -99,7 +100,7 @@ export function PlatformStatusProvider({children}:{children:ReactNode}) {
   if(privatePage&&settings?.maintenance&&auth.profile?.role!=="admin") {
     if(auth.loading||(auth.session&&!auth.profile&&!auth.error)) return <div className="loading-page"><Loading page /></div>;
     return <main className="loading-page site-maintenance-view">
-      <img src="/images/logo-mark.webp" alt="AgroCIC" />
+      <Brand linked={false} />
       <h1>Plataforma en mantenimiento</h1>
       <p>{settings.maintenance_message||defaultMaintenanceMessage}</p>
       <Link className="button button-outline" href="/">Volver a la portada</Link>

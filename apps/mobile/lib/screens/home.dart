@@ -308,20 +308,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                if (sidebarExpanded) ...[
-                                  Image.asset(
-                                    'assets/images/logo-mark.webp',
-                                    width: 30,
-                                    height: 30,
-                                  ),
-                                  const SizedBox(width: 8),
-                                  const Text(
-                                    'AgroCIC',
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.w800,
-                                    ),
-                                  ),
-                                ],
+                                if (sidebarExpanded) const Brand(small: true),
                                 IconButton(
                                   tooltip:
                                       sidebarExpanded

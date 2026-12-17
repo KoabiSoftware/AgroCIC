@@ -1,6 +1,7 @@
 "use client";
 import "./workspace-layout.css";
 import Link from "next/link";
+import { Brand } from "./brand";
 import { useCallback, useEffect, useState, useRef, ReactNode } from "react";
 import { X, AlertCircle, Leaf, RefreshCw, Sprout, BriefcaseBusiness } from "lucide-react";
 import { useAuth } from "./auth-provider";
@@ -90,7 +91,7 @@ export function ErrorNotice({
 export function Loading({page=false}:{page?:boolean}={}) {
   return page ? (
     <div className="loading-inline agro-loading" role="status">
-      <img src="/images/logo-mark.webp" alt="AgroCIC" />
+      <Brand linked={false} />
       <span>Cargando…</span>
     </div>
   ) : (

@@ -12,7 +12,7 @@ export const metadata: Metadata = {
   description:
     "Gestiona tus cultivos, organiza las labores de tu parcela y acompaña cada decisión con información. Una cuenta, todos tus cultivos.",
   applicationName: "AgroCIC",
-  icons: { icon: "/images/logo-mark.webp", apple: "/apple-touch-icon.png" },
+  icons: { icon: "/favicon.ico?v=2", apple: "/apple-touch-icon.png?v=2" },
 };
 export default function RootLayout({
   children,

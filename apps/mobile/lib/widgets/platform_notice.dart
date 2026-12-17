@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../core/platform_status.dart';
 import '../core/app_state.dart';
+import 'ui.dart' show Brand;
 
 class PremiumAccessNotice extends StatefulWidget {
   const PremiumAccessNotice({super.key, required this.state});
@@ -88,12 +89,7 @@ class MaintenanceNotice extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Image.asset(
-                'assets/images/logo-mark.webp',
-                width: 72,
-                height: 72,
-                semanticLabel: 'AgroCIC',
-              ),
+              const Brand(),
               const SizedBox(height: 16),
               Text(
                 'Plataforma en mantenimiento',
