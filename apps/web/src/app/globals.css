@@ -164,18 +164,25 @@ textarea {
   align-items: center;
   vertical-align: middle;
 }
+.brand-icon {
+  display: block;
+  width: var(--brand-icon-size, 34px);
+  aspect-ratio: 1;
+  border-radius: 24%;
+  background: url("/apple-touch-icon.png?v=2") center / contain no-repeat;
+}
 .brand-mark {
   display: block;
   height: var(--logo-height, 66px);
   aspect-ratio: 1276 / 906;
   background: url('/agrocic-color.webp') center / contain no-repeat;
 }
-:is(.landing .footer, .preview-sidebar, .setup-card) .brand-mark,
+:is(.landing .footer, .setup-card) .brand-mark,
 [data-appearance="dark"] :is(.workspace, .loading-page, .auth-layout, .premium-checkout) .brand-mark {
   background-image: url('/agrocic-light.webp');
 }
 .footer .brand { --logo-height: 72px; }
-.preview-sidebar .brand { --logo-height: 48px; }
+.preview-sidebar .brand { --brand-icon-size: 30px; }
 .loading-page .brand { --logo-height: 94px; }
 .section {
   width: min(1160px, calc(100% - 80px));

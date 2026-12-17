@@ -58,7 +58,7 @@ export function SidebarToggle({open,toggle}:{open:boolean;toggle:()=>void}) {
 }
 
 export function SidebarHeader({open,toggle}:{open:boolean;toggle:()=>void}) {
-  return <div className="sidebar-heading"><Brand dark /><SidebarToggle open={open} toggle={toggle}/></div>;
+  return <div className="sidebar-heading"><Brand compact /><SidebarToggle open={open} toggle={toggle}/></div>;
 }
 
 const sidebarViewport="(max-width: 900px)";

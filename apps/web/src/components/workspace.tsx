@@ -613,7 +613,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
   const content = (
     <>
       {useFarmerBar && <nav className="farmer-navigation" aria-label="Módulos del agricultor">
-        <div className="farmer-navigation-brand"><Brand dark linked={false} /><SidebarToggle open={sidebar.open} toggle={sidebar.toggle} /></div>
+        <div className="farmer-navigation-brand"><Brand compact linked={false} /><SidebarToggle open={sidebar.open} toggle={sidebar.toggle} /></div>
         {farmerDestinations.map(item=><button type="button" key={item.id} aria-current={item.views.includes(view)?"page":undefined} aria-label={item.title} title={item.title}
           onFocus={()=>warmField(item.id)} onPointerEnter={()=>warmField(item.id)} onClick={()=>goToFarmerView(item.id)}>
           <span><item.icon size={21} aria-hidden="true"/></span><strong>{item.title}</strong>

@@ -463,11 +463,8 @@
     box-shadow: none;
   }
   .farmer-navigation-brand { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 4px 1px 14px; }
-  .farmer-navigation-brand .brand { font-size: 1.14rem; gap: 5px; min-width: 0; }
-  .farmer-navigation-brand .brand { --logo-height: 54px; }
   .farmer-navigation-brand .sidebar-toggle { flex: none; width: 32px; height: 32px; padding: 0; }
   .farmer-app-layout.sidebar-collapsed .farmer-navigation-brand { flex-direction: column; }
-  .farmer-app-layout.sidebar-collapsed .farmer-navigation-brand .brand > span:last-child,
   .farmer-app-layout.sidebar-collapsed .farmer-navigation > button strong { display: none; }
   .farmer-app-layout.sidebar-collapsed .farmer-navigation > button { grid-template-columns: 1fr; justify-items: center; padding-inline: 0; }
   .farmer-navigation > button {
