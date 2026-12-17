@@ -52,7 +52,11 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   ];
 
   late final _header = _WorkspaceHeader(selectTab);
-  int tab = 0;
+  final _selectedTab = ValueNotifier<int>(0);
+  int get tab => _selectedTab.value;
+  late final _bottomBar = RepaintBoundary(
+    child: _WorkspaceNavigation(_selectedTab, selectTab),
+  );
   int applyVisits = 0;
   bool sidebarExpanded = true;
 
@@ -81,7 +85,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     unawaited(recordVisit());
     if (tab == index) return;
     setState(() {
-      tab = index;
+      _selectedTab.value = index;
       if (index == 1) applyVisits++;
     });
   }
@@ -131,6 +135,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _selectedTab.dispose();
     TaskReminders.instance.deepLink.removeListener(openReminder);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
@@ -366,35 +371,43 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                             ),
                 child: const Icon(Icons.photo_camera_outlined, size: 28),
               ),
-      bottomNavigationBar:
-          showSidebar
-              ? null
-              : SafeArea(
-                minimum: const EdgeInsets.fromLTRB(
-                  fieldInset,
-                  0,
-                  fieldInset,
-                  5,
-                ),
-                child: Center(
-                  heightFactor: 1,
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 640),
-                    child: Material(
-                      borderRadius: BorderRadius.circular(26),
-                      clipBehavior: Clip.antiAlias,
-                      elevation: 0,
-                      color: context.agroColors.surface,
-                      child: NavigationBar(
-                        height: compactHome ? 61 : null,
-                        selectedIndex: tab,
-                        onDestinationSelected: selectTab,
-                        destinations: destinations,
-                      ),
-                    ),
+      bottomNavigationBar: showSidebar ? null : _bottomBar,
+    );
+  }
+}
+
+class _WorkspaceNavigation extends StatelessWidget {
+  const _WorkspaceNavigation(this.selected, this.selectTab);
+  final ValueNotifier<int> selected;
+  final ValueChanged<int> selectTab;
+  @override
+  Widget build(BuildContext context) {
+    final compactHome = MediaQuery.sizeOf(context).width < _compactHomeWidth;
+    return SafeArea(
+      minimum: const EdgeInsets.fromLTRB(fieldInset, 0, fieldInset, 5),
+      child: Center(
+        heightFactor: 1,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 640),
+          child: Material(
+            borderRadius: BorderRadius.circular(26),
+            clipBehavior: Clip.antiAlias,
+            elevation: 0,
+            color: context.agroColors.surface,
+            child: ValueListenableBuilder<int>(
+              valueListenable: selected,
+              builder:
+                  (_, tab, _) => NavigationBar(
+                    height: compactHome ? 61 : null,
+                    animationDuration: const Duration(milliseconds: 160),
+                    selectedIndex: tab,
+                    onDestinationSelected: selectTab,
+                    destinations: _AppShellState.destinations,
                   ),
-                ),
-              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

@@ -104,7 +104,7 @@ class RefreshFixture extends LayoutAppState {
 
 void main() {
   testWidgets(
-    'Pull on a short guide page refreshes all tabs and keeps the header',
+    'One navigation bar stays on the main tabs and is covered by detail routes and global refresh',
     (tester) async {
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1;
@@ -145,19 +145,43 @@ void main() {
       );
       await tester.pumpAndSettle();
       final header = tester.widget<AppBar>(find.byType(AppBar));
-      for (final name in ['Aplicar', 'Progreso', 'Perfil', 'Inicio']) {
-        await tester.tap(
-          find.descendant(
-            of: find.byType(NavigationBar),
-            matching: find.text(name),
-          ),
-        );
+      final bar = find.byType(NavigationBar);
+      final original = tester.element(bar);
+      final bounds = tester.getRect(bar);
+      void checkBar(int index) {
+        expect(bar, findsOneWidget);
+        expect(tester.element(bar), same(original));
+        expect(tester.getRect(bar), bounds);
+        expect(tester.widget<NavigationBar>(bar).selectedIndex, index);
+      }
+
+      Future<void> changeTab(String name) async {
+        await tester.tap(find.descendant(of: bar, matching: find.text(name)));
         await tester.pumpAndSettle();
+      }
+
+      for (final (name, index) in [
+        ('Aplicar', 1),
+        ('Progreso', 2),
+        ('Perfil', 3),
+        ('Inicio', 0),
+      ]) {
+        await changeTab(name);
+        checkBar(index);
         expect(tester.widget<AppBar>(find.byType(AppBar)), same(header));
       }
       await tester.ensureVisible(find.text('Guías de campo'));
+      await tester.pumpAndSettle();
+      final beforePush = tester.widget<NavigationBar>(bar);
+      final position = tester.getTopLeft(find.text('Guías de campo'));
       await tester.tap(find.text('Guías de campo'));
       await tester.pumpAndSettle();
+      expect(bar, findsNothing);
+      expect(find.byType(BackButton), findsOneWidget);
+      expect(
+        tester.element(find.byType(NavigationBar, skipOffstage: false)),
+        same(original),
+      );
       api.calls.clear();
       await tester.drag(
         find.text('Plagas y enfermedades'),
@@ -182,6 +206,26 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Ficha general de prueba'), findsOneWidget);
       expect(find.text('Ficha de prueba en crecimiento'), findsNothing);
+      expect(bar, findsNothing);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Plagas y enfermedades'), findsOneWidget);
+      expect(bar, findsNothing);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      checkBar(0);
+      expect(tester.widget<NavigationBar>(bar), same(beforePush));
+      expect(tester.getTopLeft(find.text('Guías de campo')), position);
+      await changeTab('Perfil');
+      checkBar(3);
+      await tester.tap(find.byTooltip('Notificaciones'));
+      await tester.pumpAndSettle();
+      expect(find.text('Tus notificaciones'), findsOneWidget);
+      expect(bar, findsNothing);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Editar perfil'), findsOneWidget);
+      checkBar(3);
       await tester.pumpWidget(const SizedBox.shrink());
       state.dispose();
       await tester.runAsync(() => client.dispose());
