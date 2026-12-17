@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -8,6 +9,7 @@ import 'package:youtube_player_iframe/youtube_player_iframe.dart';
 import '../core/api.dart';
 import '../core/app_state.dart';
 import '../core/models.dart';
+import '../core/theme.dart';
 import '../widgets/learning_media.dart';
 import '../widgets/realtime_body.dart';
 import '../widgets/ui.dart';
@@ -69,6 +71,31 @@ class CourseDetailPage extends StatelessWidget {
   }
 }
 
+// Use an unauthenticated client. A network failure must not block the player.
+Future<bool> youtubeExternalOnly(String id, {Dio? client}) async {
+  final http = client ?? Dio();
+  try {
+    final response = await http
+        .get<String>(
+          'https://www.youtube.com/oembed',
+          queryParameters: {
+            'url': 'https://www.youtube.com/watch?v=$id',
+            'format': 'json',
+          },
+          options: Options(
+            responseType: ResponseType.plain,
+            validateStatus: (_) => true,
+          ),
+        )
+        .timeout(const Duration(seconds: 3));
+    return response.statusCode == 401;
+  } catch (_) {
+    return false;
+  } finally {
+    if (client == null) http.close(force: true);
+  }
+}
+
 class _CourseVideo extends StatefulWidget {
   const _CourseVideo({
     super.key,
@@ -98,20 +125,72 @@ class _CourseVideoState extends State<_CourseVideo> {
   bool _saving = false;
   String? _message;
 
-  void _play() {
+  late final String _videoId = youtubeVideoId(widget.url)!;
+  bool _external = false;
+  bool _checking = false;
+  bool _playerFailed = false;
+  late final Future<void> _availability;
+
+  @override
+  void initState() {
+    super.initState();
+    _availability = youtubeExternalOnly(_videoId).then((external) {
+      if (mounted && external) setState(() => _external = true);
+    });
+  }
+
+  Future<void> _openYoutube() async {
+    try {
+      if (await launchUrl(
+        Uri.https('www.youtube.com', '/watch', {'v': _videoId}),
+        mode: LaunchMode.externalApplication,
+      )) {
+        return;
+      }
+    } catch (_) {
+      // The device might not have an app or browser for this link.
+    }
+    if (mounted) {
+      showMessage(context, 'No se pudo abrir YouTube en este dispositivo.');
+    }
+  }
+
+  Future<void> _play() async {
+    if (_external) return _openYoutube();
+    if (_checking || _player != null) return;
+    setState(() => _checking = true);
+    await _availability;
+    if (!mounted) return;
+    setState(() => _checking = false);
+    if (_external) return;
+    _playerFailed = false;
+    _message = null;
+    _state = null;
     final player = YoutubePlayerController.fromVideoId(
-      videoId: youtubeVideoId(widget.url)!,
+      videoId: _videoId,
       autoPlay: true,
-      params: const YoutubePlayerParams(showFullscreenButton: true),
+      params: mobileYoutubeParams,
     );
+    _player = player;
     _subscription = player.listen((value) {
-      if (!mounted) return;
+      if (!mounted || _player != player) return;
       if (value.hasError) {
-        setState(
-          () =>
-              _message =
-                  'Este video no está disponible en AgroCIC. Consulta al administrador.',
-        );
+        _releasePlayer();
+        setState(() {
+          _external = const {
+            YoutubeError.notEmbeddable,
+            YoutubeError.sameAsNotEmbeddable,
+            YoutubeError.sameAsNotEmbeddable2,
+          }.contains(value.error);
+          _playerFailed = !_external;
+          _message =
+              _external
+                  ? null
+                  : value.error == YoutubeError.videoNotFound
+                  ? 'El video es privado o ya no está disponible.'
+                  : 'No se pudo reproducir el video. Revisa tu conexión o ábrelo en YouTube.';
+        });
+        return;
       }
       if (_state == value.playerState) return;
       _state = value.playerState;
@@ -122,7 +201,6 @@ class _CourseVideoState extends State<_CourseVideo> {
     _timer = Timer.periodic(const Duration(milliseconds: 2500), (_) {
       if (_state == PlayerState.playing) unawaited(_record());
     });
-    setState(() => _player = player);
   }
 
   Future<void> _record({bool ended = false}) async {
@@ -137,7 +215,12 @@ class _CourseVideoState extends State<_CourseVideo> {
     try {
       final duration = await player.duration;
       final position = await player.currentTime;
-      if (!mounted || duration <= 0 || !position.isFinite) return;
+      if (!mounted ||
+          _player != player ||
+          duration <= 0 ||
+          !position.isFinite) {
+        return;
+      }
       final result = asJson(
         await api.post('/learning/courses/${widget.course}/watch', {
           'youtube_url': widget.url,
@@ -146,7 +229,7 @@ class _CourseVideoState extends State<_CourseVideo> {
           'ended': ended,
         }),
       );
-      if (mounted) {
+      if (mounted && _player == player) {
         setState(() {
           _finished = result['finished'] == true;
           _message =
@@ -156,7 +239,7 @@ class _CourseVideoState extends State<_CourseVideo> {
         });
       }
     } catch (_) {
-      if (mounted) {
+      if (mounted && _player == player) {
         setState(
           () =>
               _message =
@@ -195,11 +278,17 @@ class _CourseVideoState extends State<_CourseVideo> {
     }
   }
 
-  @override
-  void dispose() {
+  void _releasePlayer() {
     _timer?.cancel();
     _subscription?.cancel();
     _player?.close();
+    _player = null;
+    _pendingEnd = false;
+  }
+
+  @override
+  void dispose() {
+    _releasePlayer();
     super.dispose();
   }
 
@@ -214,6 +303,22 @@ class _CourseVideoState extends State<_CourseVideo> {
           onTap: _play,
           child: LearningCover(title: 'Reproducir video', url: widget.url),
         ),
+      smallGap,
+      if (_external) ...[
+        FilledButton.icon(
+          onPressed: _openYoutube,
+          icon: const Icon(Icons.open_in_new_rounded, size: 19),
+          label: const Text('Ver en YouTube'),
+        ),
+        smallGap,
+        Text(
+          _finished || _marked
+              ? 'Este video solo se puede ver en YouTube.'
+              : 'Este video solo se puede ver en YouTube. AgroCIC no puede registrar el avance fuera de la app.',
+          style: TextStyle(color: context.agroColors.muted, fontSize: 13),
+        ),
+      ] else if (_checking)
+        const LinearProgressIndicator(),
       if (_message case final message?)
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 10),
@@ -221,24 +326,26 @@ class _CourseVideoState extends State<_CourseVideo> {
         ),
       if (_marked)
         const Text('Visto')
-      else ...[
-        if (!_finished)
-          const Text(
-            'Termina de ver el video aquí para poder marcarlo como visto.',
-          ),
+      else if (_finished)
         FilledButton(
-          onPressed: _finished && !_saving ? _mark : null,
+          onPressed: _saving ? null : _mark,
           child: const Text('Marcar como visto'),
+        )
+      else if (!_external && !_playerFailed && !_checking)
+        const Text(
+          'Al terminar el video en AgroCIC podrás marcarlo como visto.',
         ),
-      ],
-      if (_player != null)
-        TextButton(
-          onPressed:
-              () => launchUrl(
-                Uri.parse(widget.url),
-                mode: LaunchMode.externalApplication,
-              ),
-          child: const Text('Abrir en YouTube'),
+      if (!_external && (_player != null || _playerFailed))
+        Wrap(
+          alignment: WrapAlignment.center,
+          children: [
+            if (_playerFailed)
+              TextButton(onPressed: _play, child: const Text('Reintentar')),
+            TextButton(
+              onPressed: _openYoutube,
+              child: const Text('Abrir en YouTube'),
+            ),
+          ],
         ),
     ],
   );

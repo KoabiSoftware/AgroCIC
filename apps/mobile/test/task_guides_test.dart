@@ -205,16 +205,14 @@ void main() {
     };
     await tester.pumpWidget(screen(const Scaffold(body: WorkTab())));
     await tester.pumpAndSettle();
-    await tester.drag(find.byType(Scrollable).first, const Offset(0, -350));
-    await tester.pumpAndSettle();
     expect(find.text('Inspección QA'), findsOneWidget);
-    expect(find.text('Comenzar'), findsOneWidget);
+    expect(find.text('Ver instrucciones').hitTestable(), findsOneWidget);
     expect(
       find.text('Hay tareas que requieren revisión individual del agrónomo.'),
       findsOneWidget,
     );
     expect(find.text('Hoy no tienes tareas programadas'), findsNothing);
-    await tester.tap(find.text('Comenzar'));
+    await tester.tap(find.text('Ver instrucciones'));
     await tester.pumpAndSettle();
     expect(find.text('Guía técnica · Versión 2'), findsOneWidget);
   });

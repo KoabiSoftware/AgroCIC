@@ -7,6 +7,12 @@ import '../core/field_images.dart';
 import '../core/app_state.dart';
 import 'package:provider/provider.dart';
 
+// The local WebView must identify the app that embeds the player.
+const mobileYoutubeParams = YoutubePlayerParams(
+  origin: 'https://io.agrocic.app',
+  showFullscreenButton: true,
+);
+
 class TrainingDescription extends StatefulWidget {
   const TrainingDescription({super.key, required this.text});
   final String text;
@@ -173,7 +179,7 @@ class _LearningVideoState extends State<_LearningVideo> {
   late final controller = YoutubePlayerController.fromVideoId(
     videoId: widget.id,
     autoPlay: true,
-    params: const YoutubePlayerParams(showFullscreenButton: true),
+    params: mobileYoutubeParams,
   );
 
   @override

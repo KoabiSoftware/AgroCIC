@@ -948,7 +948,8 @@ class RecordSavedPage extends StatelessWidget {
 }
 
 class ReportsPage extends StatefulWidget {
-  const ReportsPage({super.key});
+  const ReportsPage({super.key, this.forReview = false});
+  final bool forReview;
   @override
   State<ReportsPage> createState() => _ReportsPageState();
 }
@@ -993,7 +994,8 @@ class _ReportsPageState extends State<ReportsPage> {
     final state = context.read<AppState>();
     final cropId = state.selectedCropId!;
     return AgroPage(
-      title: 'Historial de reportes',
+      title:
+          widget.forReview ? 'Consultar al agrónomo' : 'Historial de reportes',
       child: RemoteBody(
         key: ValueKey((cropId, context.watch<AppState>().recordsRevision)),
         keepData: true,
@@ -1023,7 +1025,10 @@ class _ReportsPageState extends State<ReportsPage> {
           final reports =
               dated.where((report) {
                 final statusMatches =
-                    filter == 'all' || report['status'] == filter;
+                    filter == 'all' ||
+                    report['status'] == filter ||
+                    (filter == 'review_requested' &&
+                        report['status'] == 'in_review');
                 final searchable =
                     '${report['title'] ?? ''} ${report['notes'] ?? ''}'
                         .toLowerCase();
@@ -1035,43 +1040,64 @@ class _ReportsPageState extends State<ReportsPage> {
             children: [
               const CropContext(),
               gap,
-              Wrap(
-                spacing: 8,
-                children: [
-                  OutlinedButton.icon(
-                    onPressed: () async {
-                      final date = await showDatePicker(
-                        context: context,
-                        initialDate: day ?? DateTime.now(),
-                        firstDate: DateTime(2000),
-                        lastDate: DateTime.now(),
-                      );
-                      if (date != null && mounted) setState(() => day = date);
-                    },
-                    icon: const Icon(Icons.calendar_today_outlined),
-                    label: Text(day == null ? 'Consultar un día' : dayKey!),
-                  ),
-                  if (day != null)
-                    TextButton(
-                      onPressed: () => setState(() => day = null),
-                      child: const Text('Todas las fechas'),
-                    ),
-                ],
-              ),
-              TextField(
-                onChanged: (value) => setState(() => query = value),
-                decoration: const InputDecoration(
-                  prefixIcon: Icon(Icons.search),
-                  labelText: 'Buscar reporte',
+              if (widget.forReview) ...[
+                ActionRow(
+                  icon: Icons.add_a_photo_outlined,
+                  title: 'Reportar un problema',
+                  subtitle: 'Registra lo que ves en esta parcela',
+                  onTap: () async {
+                    await pushPage(
+                      context,
+                      const ReportFormPage(kind: 'incident'),
+                    );
+                    if (context.mounted) reload();
+                  },
                 ),
-              ),
-              smallGap,
+                gap,
+                const Text(
+                  'Elige un reporte y solicita una revisión. Cuando el agrónomo responda, abre ese reporte para leer su respuesta.',
+                ),
+                gap,
+              ] else ...[
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    OutlinedButton.icon(
+                      onPressed: () async {
+                        final date = await showDatePicker(
+                          context: context,
+                          initialDate: day ?? DateTime.now(),
+                          firstDate: DateTime(2000),
+                          lastDate: DateTime.now(),
+                        );
+                        if (date != null && mounted) setState(() => day = date);
+                      },
+                      icon: const Icon(Icons.calendar_today_outlined),
+                      label: Text(day == null ? 'Consultar un día' : dayKey!),
+                    ),
+                    if (day != null)
+                      TextButton(
+                        onPressed: () => setState(() => day = null),
+                        child: const Text('Todas las fechas'),
+                      ),
+                  ],
+                ),
+                TextField(
+                  onChanged: (value) => setState(() => query = value),
+                  decoration: const InputDecoration(
+                    prefixIcon: Icon(Icons.search),
+                    labelText: 'Buscar reporte',
+                  ),
+                ),
+                smallGap,
+              ],
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 child: Row(
                   children:
                       {
                             'all': 'Todos',
+                            if (widget.forReview) 'saved': 'Por solicitar',
                             'review_requested': 'En seguimiento',
                             'reviewed': 'Revisados',
                           }.entries
@@ -1097,7 +1123,9 @@ class _ReportsPageState extends State<ReportsPage> {
                           ? 'Sin registro'
                           : 'Aún no hay reportes aquí',
                   message:
-                      'Tus próximas observaciones aparecerán en este historial.',
+                      widget.forReview
+                          ? 'Aquí aparecerán tus reportes cuando se sincronicen.'
+                          : 'Tus próximas observaciones aparecerán en este historial.',
                 ),
               for (final report in reports) ...[
                 Surface(
@@ -1148,6 +1176,15 @@ class _ReportsPageState extends State<ReportsPage> {
                         dateLabel(report['observed_at']),
                         style: TextStyle(color: context.agroColors.muted),
                       ),
+                      if (widget.forReview && report['status'] == 'saved') ...[
+                        smallGap,
+                        _RequestReview(
+                          key: ValueKey(report['id']),
+                          id: stringOf(report['id']),
+                          title: stringOf(report['title']),
+                          reload: reload,
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -1175,6 +1212,72 @@ class _ReportsPageState extends State<ReportsPage> {
       ),
     );
   }
+}
+
+class _RequestReview extends StatefulWidget {
+  const _RequestReview({
+    super.key,
+    required this.id,
+    required this.title,
+    required this.reload,
+  });
+  final String id;
+  final String title;
+  final VoidCallback reload;
+  @override
+  State<_RequestReview> createState() => _RequestReviewState();
+}
+
+class _RequestReviewState extends State<_RequestReview> {
+  bool busy = false;
+  bool sent = false;
+  Future<void> request() async {
+    if (busy || sent) return;
+    final state = context.read<AppState>();
+    final crop = state.selectedCropId;
+    final epoch = state.api.sessionEpoch;
+    setState(() => busy = true);
+    try {
+      final confirmed = await confirmAction(
+        context,
+        title: 'Solicitar revisión',
+        message:
+            '¿Quieres que un agrónomo revise el reporte «${widget.title}» de esta parcela?',
+        confirm: 'Enviar solicitud',
+      );
+      if (!mounted ||
+          !confirmed ||
+          epoch != state.api.sessionEpoch ||
+          crop != state.selectedCropId) {
+        return;
+      }
+      await state.api.post('/reports/${widget.id}/request-review');
+      if (!mounted ||
+          epoch != state.api.sessionEpoch ||
+          crop != state.selectedCropId) {
+        return;
+      }
+      setState(() => sent = true);
+      showMessage(
+        context,
+        'Revisión solicitada. Podrás ver la respuesta en este reporte.',
+      );
+      widget.reload();
+    } catch (failure) {
+      if (mounted) showMessage(context, errorMessage(failure));
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      sent
+          ? const Text('Revisión solicitada')
+          : OutlinedButton(
+            onPressed: busy ? null : request,
+            child: Text(busy ? 'Enviando…' : 'Solicitar revisión'),
+          );
 }
 
 class ReportDetailPage extends StatelessWidget {
@@ -1231,7 +1334,6 @@ class ReportDetailPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = context.read<AppState>();
-    final api = state.api;
     return AgroPage(
       title: 'Tu observación',
       child: RemoteBody(
@@ -1467,22 +1569,10 @@ class ReportDetailPage extends StatelessWidget {
                 gap,
               ],
               if (report['status'] == 'saved')
-                PrimaryButton(
-                  'Solicitar revisión',
-                  orange: true,
-                  onPressed: () async {
-                    try {
-                      await api.post('/reports/$id/request-review');
-                      if (context.mounted) {
-                        showMessage(context, 'Revisión solicitada.');
-                        reload();
-                      }
-                    } catch (failure) {
-                      if (context.mounted) {
-                        showMessage(context, errorMessage(failure));
-                      }
-                    }
-                  },
+                _RequestReview(
+                  id: id,
+                  title: stringOf(report['title']),
+                  reload: reload,
                 ),
               gap,
               ActionRow(

@@ -453,12 +453,30 @@ class _WorkspaceNavigation extends StatelessWidget {
                             backgroundColor: Colors.transparent,
                             elevation: 0,
                             height: compact ? 66 : 70,
+                            indicatorColor: Colors.transparent,
                             animationDuration: const Duration(
                               milliseconds: 160,
                             ),
                             selectedIndex: tab,
                             onDestinationSelected: selectTab,
-                            destinations: _AppShellState.destinations,
+                            destinations: [
+                              for (final item in _AppShellState.destinations)
+                                NavigationDestination(
+                                  icon: item.icon,
+                                  label: item.label,
+                                  tooltip: item.tooltip,
+                                  selectedIcon: Container(
+                                    width: 42,
+                                    height: 30,
+                                    alignment: Alignment.center,
+                                    decoration: ShapeDecoration(
+                                      shape: const StadiumBorder(),
+                                      color: colors.softGreen,
+                                    ),
+                                    child: item.selectedIcon ?? item.icon,
+                                  ),
+                                ),
+                            ],
                           ),
                     ),
                   ),

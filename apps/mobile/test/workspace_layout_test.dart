@@ -74,10 +74,26 @@ class LayoutAppState extends AppState {
 class DelayedAgendaApi extends CatalogApi {
   DelayedAgendaApi(super.auth);
   final agenda = Completer<Object>();
+  final requests = <String>[];
+  @override
+  Future<dynamic> post(String path, [Map<String, dynamic>? body]) async {
+    requests.add(path);
+    return {};
+  }
 
   @override
   Future<dynamic> get(String path) {
     if (path == '/crops/crop-0/agenda') return agenda.future;
+    if (path == '/crops/crop-0/reports') {
+      return Future.value([
+        {
+          'id': 'report-1',
+          'title': 'Suelo seco',
+          'status': requests.isEmpty ? 'saved' : 'review_requested',
+        },
+        {'id': 'report-2', 'title': 'Poco vigor', 'status': 'in_review'},
+      ]);
+    }
     if (path == '/crops/crop-0/plans') return Future.value([]);
     return super.get(path);
   }
@@ -384,7 +400,15 @@ void main() {
       await switchTo('Aplicar');
       expect(find.text('Revisar parcela guardada'), findsOneWidget);
       api.agenda.complete({
+        'guidance': {'task_id': 'locked-task', 'note': 'Revisa el cultivo.'},
         'tasks': [
+          {
+            'id': 'locked-task',
+            'title': 'Tarea futura',
+            'due_at': '2026-12-28',
+            'status': 'pending',
+            'blocked_reason': 'Disponible desde el 2026-12-28',
+          },
           {
             'id': 'fresh-task',
             'title': 'Revisar parcela actualizada',
@@ -395,6 +419,24 @@ void main() {
       });
       await tester.pumpAndSettle();
       expect(find.text('Revisar parcela actualizada'), findsOneWidget);
+      expect(find.text('Ver instrucciones'), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.text('Revisar parcela actualizada')).dy,
+        lessThan(tester.getTopLeft(find.text('Tarea futura')).dy),
+      );
+      await tester.tap(find.text('Consultar al agrónomo'));
+      await tester.pumpAndSettle();
+      expect(find.text('Reportar un problema'), findsOneWidget);
+      expect(find.text('Solicitar revisión'), findsOneWidget);
+      await tester.tap(find.text('Solicitar revisión'));
+      await tester.pumpAndSettle();
+      expect(api.requests, isEmpty);
+      await tester.tap(find.text('Enviar solicitud'));
+      await tester.pumpAndSettle();
+      expect(api.requests, ['/reports/report-1/request-review']);
+      expect(find.text('Solicitar revisión'), findsNothing);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
       await tester.pumpWidget(const SizedBox.shrink());
       state.dispose();
     },

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -335,143 +336,173 @@ class _AuthPageState extends State<AuthPage> {
     final access = mode == AuthMode.login || mode == AuthMode.register;
     final colors = context.agroColors;
     return Scaffold(
+      backgroundColor: colors.surface,
       body: SafeArea(
+        top: keyboard,
         child: LayoutBuilder(
           builder: (context, box) {
             final compact =
                 box.maxHeight < 700 ||
                 MediaQuery.textScalerOf(context).scale(16) > 19;
-            return Center(
-              child: SingleChildScrollView(
-                keyboardDismissBehavior:
-                    ScrollViewKeyboardDismissBehavior.onDrag,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: fieldInset,
-                  vertical: 12,
-                ),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 452),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (!keyboard || Navigator.canPop(context))
-                        Stack(
+            final top = keyboard ? 0.0 : MediaQuery.paddingOf(context).top;
+            final photoHeight =
+                keyboard
+                    ? (Navigator.canPop(context) ? 48.0 : 0.0)
+                    : (box.maxHeight - (compact ? 480 : 488)).clamp(
+                      top + 76,
+                      354.0 + top,
+                    );
+            final overlap = keyboard ? 0.0 : 24.0;
+            return SingleChildScrollView(
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              child: Stack(
+                children: [
+                  if (!keyboard)
+                    AnnotatedRegion<SystemUiOverlayStyle>(
+                      value: SystemUiOverlayStyle.light.copyWith(
+                        statusBarColor: Colors.transparent,
+                      ),
+                      child: Image.asset(
+                        'assets/images/auth-coffee-sunrise.webp',
+                        width: double.infinity,
+                        height: photoHeight + overlap,
+                        fit: BoxFit.cover,
+                        alignment: const Alignment(0, -.15),
+                        excludeFromSemantics: true,
+                      ),
+                    ),
+                  if (Navigator.canPop(context))
+                    Positioned(
+                      top: top + (keyboard ? 0 : 6),
+                      left: fieldInset,
+                      child: BackButton(
+                        style: IconButton.styleFrom(
+                          backgroundColor: colors.surface,
+                          foregroundColor: colors.text,
+                        ),
+                      ),
+                    ),
+                  Padding(
+                    padding: EdgeInsets.only(top: photoHeight),
+                    child: Container(
+                      constraints: BoxConstraints(
+                        minHeight: (box.maxHeight - photoHeight).clamp(
+                          0.0,
+                          double.infinity,
+                        ),
+                      ),
+                      decoration: BoxDecoration(
+                        color: colors.surface,
+                        borderRadius: BorderRadius.vertical(
+                          top: Radius.circular(overlap),
+                        ),
+                      ),
+                      alignment: Alignment.center,
+                      padding: EdgeInsets.symmetric(
+                        horizontal: compact ? 16 : 20,
+                        vertical: keyboard ? 8 : (compact ? 16 : 24),
+                      ),
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 452),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            if (!keyboard)
-                              ClipRRect(
-                                borderRadius: BorderRadius.circular(24),
-                                child: Image.asset(
-                                  'assets/images/auth-coffee-sunrise.webp',
-                                  width: double.infinity,
-                                  height: compact ? 94 : 146,
-                                  fit: BoxFit.cover,
-                                  alignment: const Alignment(0, -.15),
-                                  excludeFromSemantics: true,
+                            if (!keyboard) ...[
+                              Text(
+                                title,
+                                textAlign: TextAlign.center,
+                                style: Theme.of(
+                                  context,
+                                ).textTheme.headlineSmall?.copyWith(
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: -.5,
+                                  height: 1.15,
                                 ),
                               ),
-                            if (Navigator.canPop(context))
-                              Padding(
-                                padding: const EdgeInsets.all(6),
-                                child: BackButton(
-                                  style: IconButton.styleFrom(
-                                    backgroundColor: colors.surface,
-                                    foregroundColor: colors.text,
-                                  ),
+                              if (!access) ...[
+                                smallGap,
+                                Text(
+                                  mode == AuthMode.forgot
+                                      ? 'Te enviaremos un enlace para crear una contraseña nueva.'
+                                      : 'Usa una contraseña de al menos 8 caracteres.',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(color: colors.muted),
                                 ),
-                              ),
-                          ],
-                        ),
-                      if (!keyboard) ...[
-                        SizedBox(height: compact ? 12 : 20),
-                        Text(
-                          title,
-                          textAlign: TextAlign.center,
-                          style: Theme.of(
-                            context,
-                          ).textTheme.headlineSmall?.copyWith(
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: -.5,
-                            height: 1.15,
-                          ),
-                        ),
-                        if (!access) ...[
-                          smallGap,
-                          Text(
-                            mode == AuthMode.forgot
-                                ? 'Te enviaremos un enlace para crear una contraseña nueva.'
-                                : 'Usa una contraseña de al menos 8 caracteres.',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(color: colors.muted),
-                          ),
-                        ],
-                        SizedBox(height: compact ? 14 : 20),
-                      ],
-                      if (access) ...[
-                        Material(
-                          color: colors.elevated,
-                          borderRadius: BorderRadius.circular(18),
-                          child: Padding(
-                            padding: const EdgeInsets.all(4),
-                            child: Row(
-                              children: [
-                                for (final entry in const [
-                                  (AuthMode.login, 'Iniciar sesión'),
-                                  (AuthMode.register, 'Crear cuenta'),
-                                ])
-                                  Expanded(
-                                    child: Semantics(
-                                      selected: entry.$1 == mode,
-                                      child: TextButton(
-                                        style: TextButton.styleFrom(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 6,
-                                            vertical: 10,
-                                          ),
-                                          minimumSize: const Size(0, 44),
-                                          tapTargetSize:
-                                              MaterialTapTargetSize.shrinkWrap,
-                                          backgroundColor:
-                                              entry.$1 == mode
-                                                  ? colors.surface
-                                                  : Colors.transparent,
-                                          foregroundColor:
-                                              entry.$1 == mode
-                                                  ? colors.accent
-                                                  : colors.muted,
-                                          shape: RoundedRectangleBorder(
-                                            borderRadius: BorderRadius.circular(
-                                              14,
+                              ],
+                              SizedBox(height: compact ? 14 : 20),
+                            ],
+                            if (access) ...[
+                              Material(
+                                color: colors.elevated,
+                                borderRadius: BorderRadius.circular(18),
+                                child: Padding(
+                                  padding: const EdgeInsets.all(4),
+                                  child: Row(
+                                    children: [
+                                      for (final entry in const [
+                                        (AuthMode.login, 'Iniciar sesión'),
+                                        (AuthMode.register, 'Crear cuenta'),
+                                      ])
+                                        Expanded(
+                                          child: Semantics(
+                                            selected: entry.$1 == mode,
+                                            child: TextButton(
+                                              style: TextButton.styleFrom(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                      horizontal: 6,
+                                                      vertical: 10,
+                                                    ),
+                                                minimumSize: const Size(0, 44),
+                                                tapTargetSize:
+                                                    MaterialTapTargetSize
+                                                        .shrinkWrap,
+                                                backgroundColor:
+                                                    entry.$1 == mode
+                                                        ? colors.surface
+                                                        : Colors.transparent,
+                                                foregroundColor:
+                                                    entry.$1 == mode
+                                                        ? colors.accent
+                                                        : colors.muted,
+                                                shape: RoundedRectangleBorder(
+                                                  borderRadius:
+                                                      BorderRadius.circular(14),
+                                                ),
+                                              ),
+                                              onPressed:
+                                                  busy
+                                                      ? null
+                                                      : () =>
+                                                          selectMode(entry.$1),
+                                              child: Text(
+                                                entry.$2,
+                                                textAlign: TextAlign.center,
+                                                style: TextStyle(
+                                                  fontWeight:
+                                                      entry.$1 == mode
+                                                          ? FontWeight.w800
+                                                          : FontWeight.w500,
+                                                ),
+                                              ),
                                             ),
                                           ),
                                         ),
-                                        onPressed:
-                                            busy
-                                                ? null
-                                                : () => selectMode(entry.$1),
-                                        child: Text(
-                                          entry.$2,
-                                          textAlign: TextAlign.center,
-                                          style: TextStyle(
-                                            fontWeight:
-                                                entry.$1 == mode
-                                                    ? FontWeight.w800
-                                                    : FontWeight.w500,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
+                                    ],
                                   ),
-                              ],
-                            ),
-                          ),
+                                ),
+                              ),
+                              gap,
+                            ],
+
+                            accessForm(context),
+                          ],
                         ),
-                        gap,
-                      ],
-                      accessForm(context),
-                    ],
+                      ),
+                    ),
                   ),
-                ),
+                ],
               ),
             );
           },

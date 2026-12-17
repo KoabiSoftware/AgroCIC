@@ -31,7 +31,7 @@ class ParcelBanner extends StatelessWidget {
     final caption = [
       type,
       stage,
-      if (isOverview && area != null) area,
+      if (area != null) area else if (!isOverview) 'Superficie por completar',
     ].join(' · ');
     return ClipRRect(
       borderRadius: BorderRadius.circular(16),
@@ -72,14 +72,6 @@ class ParcelBanner extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (!isOverview)
-                  Text(
-                    caption,
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: compact ? 12 : null,
-                    ),
-                  ),
                 Align(
                   alignment: Alignment.centerLeft,
                   child: PopupMenuButton<String>(
@@ -116,14 +108,13 @@ class ParcelBanner extends StatelessWidget {
                     ),
                   ),
                 ),
-                if (isOverview)
-                  Text(
-                    caption,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w600,
-                    ),
+                Text(
+                  caption,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w600,
                   ),
+                ),
                 _BannerLine(
                   icon: Icons.place_outlined,
                   text: stringOf(
@@ -132,12 +123,6 @@ class ParcelBanner extends StatelessWidget {
                   ),
                   compact: compact,
                 ),
-                if (!isOverview)
-                  _BannerLine(
-                    icon: Icons.crop_free,
-                    text: area ?? 'Superficie por completar',
-                    compact: compact,
-                  ),
                 if (onAdd case final add?) ...[
                   SizedBox(height: compact ? 5 : 8),
                   Align(
