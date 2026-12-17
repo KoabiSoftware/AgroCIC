@@ -49,7 +49,7 @@ import { ExpandableDescription, LearningCover, useLearningRevision, useTableRevi
 import { CourseVideoField } from "./course-video-field";
 import { uploadSignedFile } from "@/lib/signed-upload";
 import { Row, Crop, CropType, date, label } from "@/lib/types";
-import { AccountMenu, PersonAvatar, SidebarHeader, useSidebar } from "./account-menu";
+import { AccountMenu, PersonAvatar, SidebarBrand, SidebarHeader, useSidebar } from "./account-menu";
 import { AppearanceButton } from "./appearance";
 import { CourseResourcePicker, CourseResources } from "./course-resources";
 import { LandingAdmin } from "./landing-admin";
@@ -525,6 +525,7 @@ function ProfessionalPanelSession({ initialModule,initialSection,accountPage }:P
         <WorkspaceModules active={fieldSection!==null?"field":view==="dashboard"&&!accountPage?"dashboard":"manage"}
           dashboard={sectionButton(entries[0])} onOpenField={()=>openFieldSection("home")} field={fieldNavigation} manage={sections} compact={!sidebar.open}
           onExpand={()=>{setRevealManagement(true);sidebar.expand();}} />
+        <SidebarBrand />
       </aside>
       {accountPage ? (
         <Workspace accountPage embedded />

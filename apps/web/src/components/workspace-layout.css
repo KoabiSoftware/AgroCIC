@@ -6,12 +6,18 @@ html:has(.workspace) { scrollbar-width: thin; scrollbar-color: var(--app-control
   border:1px solid var(--dark-line); border-radius:15px;
 }
 .sidebar-heading { display:flex; align-items:center; justify-content:space-between; gap:5px; margin:0 0 12px; min-height:38px; }
-.sidebar-heading .brand { width:38px; height:38px; justify-content:center; border-radius:12px; }
+.sidebar-heading > span { padding-inline-start:9px; font-weight:700; color:var(--app-text); }
+.workspace-sidebar .sidebar-modules { padding-bottom:10px; }
+.sidebar-signature {
+  display:flex; flex:none; justify-content:center; align-items:center;
+  margin-top:auto; padding-top:12px; border-top:1px solid var(--app-border); --logo-height:46px;
+}
 .sidebar-heading .sidebar-toggle { flex:none; width:32px; height:32px; padding:0; display:grid; place-items:center; background:var(--app-raised); border-color:var(--app-border); color:var(--app-text); }
 .sidebar-heading .sidebar-toggle:hover { color:var(--brand-highlight); }
 .workspace.sidebar-collapsed > .workspace-sidebar { padding-inline:6px; }
 .workspace.sidebar-collapsed .sidebar-heading { flex-direction:column; justify-content:center; gap:6px; }
-.workspace.sidebar-collapsed .sidebar-heading .brand { --brand-icon-size: 32px; }
+.workspace.sidebar-collapsed .sidebar-heading > span { display:none; }
+.workspace.sidebar-collapsed .sidebar-signature { --logo-height:30px; padding-top:8px; }
 .workspace.sidebar-collapsed .sidebar-title,
 .workspace.sidebar-collapsed .sidebar-label,.workspace.sidebar-collapsed .sidebar-module-chevron { display:none; }
 .workspace.sidebar-collapsed .sidebar-module { display:grid; }
@@ -212,7 +218,7 @@ html:has(.workspace) { scrollbar-width: thin; scrollbar-color: var(--app-control
   .workspace.sidebar-collapsed { grid-template-columns: minmax(50px,64px) minmax(0,1fr); }
   .workspace.sidebar-collapsed > .workspace-sidebar { padding-inline:2px; margin-inline:4px 0; }
   .workspace.sidebar-collapsed .sidebar-heading { gap:1px; }
-  .workspace.sidebar-collapsed .sidebar-heading .brand { --brand-icon-size: 26px; width:32px; height:32px; }
+  .workspace.sidebar-collapsed .sidebar-signature { --logo-height:24px; }
   .workspace.sidebar-collapsed .sidebar-heading .sidebar-toggle { width:26px; height:27px; }
   .workspace.sidebar-expanded { grid-template-columns:minmax(0,1fr); }
   .workspace.sidebar-expanded > .workspace-sidebar { display:flex; position:fixed; top:8px; left:8px; margin:0; width:min(76vw,280px); z-index:9; height:calc(100dvh - 16px); box-shadow:8px 0 30px #0006; overflow:hidden; }

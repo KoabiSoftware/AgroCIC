@@ -164,25 +164,17 @@ textarea {
   align-items: center;
   vertical-align: middle;
 }
-.brand-icon {
-  display: block;
-  width: var(--brand-icon-size, 34px);
-  aspect-ratio: 1;
-  border-radius: 24%;
-  background: url("/apple-touch-icon.png?v=2") center / contain no-repeat;
-}
 .brand-mark {
   display: block;
   height: var(--logo-height, 66px);
   aspect-ratio: 1276 / 906;
   background: url('/agrocic-color.webp') center / contain no-repeat;
 }
-:is(.landing .footer, .setup-card) .brand-mark,
+:is(.landing .footer, .preview-sidebar, .setup-card) .brand-mark,
 [data-appearance="dark"] :is(.workspace, .loading-page, .auth-layout, .premium-checkout) .brand-mark {
   background-image: url('/agrocic-light.webp');
 }
 .footer .brand { --logo-height: 72px; }
-.preview-sidebar .brand { --brand-icon-size: 30px; }
 .loading-page .brand { --logo-height: 94px; }
 .section {
   width: min(1160px, calc(100% - 80px));
@@ -326,12 +318,6 @@ textarea {
   display: flex;
   flex-direction: column;
   gap: 4px;
-}
-.preview-sidebar .brand {
-  font-size: 20px;
-  letter-spacing: -0.7px;
-  margin: 0 1px 17px;
-  gap: 5px;
 }
 .preview-sidebar > div {
   display: flex;
@@ -1523,11 +1509,6 @@ textarea {
   flex-direction: column;
   background: var(--app-surface);
 }
-.workspace-sidebar > .brand {
-  font-size: 25px;
-  padding: 0 8px;
-  margin-bottom: 43px;
-}
 .workspace-sidebar .sidebar-title {
   font-size: 10px;
   color: var(--app-muted);
@@ -2553,10 +2534,6 @@ textarea {
   .workspace-sidebar {
     padding: 26px 13px;
   }
-  .workspace-sidebar > .brand {
-    font-size: 23px;
-    padding: 0 5px;
-  }
   .workspace-topbar {
     padding: 21px 26px;
   }
@@ -2587,9 +2564,6 @@ textarea {
   }
   .floating-header nav {
     display: none;
-  }
-  .floating-header .brand {
-    font-size: 24px;
   }
   .header-actions {
     margin-left: auto;
@@ -2653,10 +2627,6 @@ textarea {
   .preview-sidebar {
     width: 125px;
     padding: 14px 8px;
-  }
-  .preview-sidebar .brand {
-    font-size: 16px;
-    letter-spacing: -0.6px;
   }
   .preview-sidebar > div {
     padding: 8px 5px;
@@ -3052,10 +3022,6 @@ textarea {
     min-height: 57px;
     padding: 8px 11px 8px 14px;
     gap: 12px;
-  }
-  .floating-header .brand {
-    font-size: 21px;
-    letter-spacing: -1px;
   }
   .header-actions .button {
     font-size: 11px;

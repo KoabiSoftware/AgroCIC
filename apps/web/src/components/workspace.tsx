@@ -47,7 +47,7 @@ import { SetupNotice } from "./auth-form";
 import { ExpandableDescription, LearningCover, useLearningRevision } from "./learning-media";
 import { TrainingVideo } from "./training-video";
 import { UploadedTrainingVideo } from "./uploaded-training-video";
-import { AccountAvatar, AccountMenu, SidebarToggle, useSidebar } from "./account-menu";
+import { AccountAvatar, AccountMenu, SidebarBrand, SidebarHeader, useSidebar } from "./account-menu";
 import { AccountPlans, ParcelLimitNotice, type ParcelLimitCode } from "./account-plans";
 import { ParcelLocation } from "./parcel-location";
 import { ParcelWeather } from "./parcel-weather";
@@ -613,11 +613,12 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
   const content = (
     <>
       {useFarmerBar && <nav className="farmer-navigation" aria-label="Módulos del agricultor">
-        <div className="farmer-navigation-brand"><Brand compact linked={false} /><SidebarToggle open={sidebar.open} toggle={sidebar.toggle} /></div>
+        <SidebarHeader open={sidebar.open} toggle={sidebar.toggle} />
         {farmerDestinations.map(item=><button type="button" key={item.id} aria-current={item.views.includes(view)?"page":undefined} aria-label={item.title} title={item.title}
           onFocus={()=>warmField(item.id)} onPointerEnter={()=>warmField(item.id)} onClick={()=>goToFarmerView(item.id)}>
           <span><item.icon size={21} aria-hidden="true"/></span><strong>{item.title}</strong>
         </button>)}
+        <SidebarBrand />
       </nav>}
       <main className="workspace-main">
         <header className="workspace-topbar">

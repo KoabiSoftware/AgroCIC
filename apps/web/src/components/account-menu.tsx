@@ -50,7 +50,7 @@ export function AccountMenu({logout,from="field",onProfile}:{logout:()=>void;fro
   </details>;
 }
 
-export function SidebarToggle({open,toggle}:{open:boolean;toggle:()=>void}) {
+function SidebarToggle({open,toggle}:{open:boolean;toggle:()=>void}) {
   return <button type="button" className="icon-button sidebar-toggle" onClick={toggle} aria-expanded={open}
     title={open?"Colapsar barra lateral":"Expandir barra lateral"} aria-label={open?"Colapsar barra lateral":"Expandir barra lateral"}>
     {open?<ChevronsLeft size={18}/>:<ChevronsRight size={18}/>}
@@ -58,7 +58,16 @@ export function SidebarToggle({open,toggle}:{open:boolean;toggle:()=>void}) {
 }
 
 export function SidebarHeader({open,toggle}:{open:boolean;toggle:()=>void}) {
-  return <div className="sidebar-heading"><Brand compact /><SidebarToggle open={open} toggle={toggle}/></div>;
+  return (
+    <div className="sidebar-heading">
+      <span>Menú</span>
+      <SidebarToggle open={open} toggle={toggle} />
+    </div>
+  );
+}
+
+export function SidebarBrand() {
+  return <div className="sidebar-signature"><Brand /></div>;
 }
 
 const sidebarViewport="(max-width: 900px)";

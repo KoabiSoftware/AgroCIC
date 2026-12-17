@@ -83,7 +83,7 @@ function DashboardPreview() {
       aria-label="Vista de ejemplo de la plataforma"
     >
       <aside className="preview-sidebar">
-        <Brand compact linked={false} />
+        <span className="preview-menu-title">Menú</span>
         {[
           [LayoutDashboard, "Resumen"],
           [MapPin, "Parcelas"],
@@ -99,9 +99,9 @@ function DashboardPreview() {
             </div>
           );
         })}
-        <span className="preview-sidebar-note">
-          Un espacio para cada cultivo.
-        </span>
+        <div className="preview-sidebar-note">
+          <Brand linked={false} />
+        </div>
       </aside>
       <div className="preview-main">
         <div className="preview-heading">
@@ -269,14 +269,16 @@ export default function Landing() {
 
   return (
     <main className="landing" ref={landing}>
-      <link rel="preload" as="image" href="/apple-touch-icon.png?v=2" fetchPriority="high" />
+      <link rel="preload" as="image" href="/agrocic-color.webp" fetchPriority="high" />
       <span className="header-sentinel" aria-hidden="true" />
       <a className="skip-link" href="#contenido">
         Saltar al contenido
       </a>
+      <div className="landing-logo">
+        <Brand />
+      </div>
       <header className="floating-header">
         <span className="header-progress" aria-hidden="true"><span /></span>
-        <Brand compact />
         <nav aria-label="Navegación principal">
           <a href="#plataforma" aria-current={activeSection === "plataforma" ? "location" : undefined}>Plataforma</a>
           <a href="#como-funciona" aria-current={activeSection === "como-funciona" ? "location" : undefined}>Cómo funciona</a>
