@@ -269,6 +269,7 @@ export default function Landing() {
 
   return (
     <main className="landing" ref={landing}>
+      <link rel="preload" as="image" href="/agrocic-color.webp" fetchPriority="high" />
       <span className="header-sentinel" aria-hidden="true" />
       <a className="skip-link" href="#contenido">
         Saltar al contenido

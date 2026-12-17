@@ -69,6 +69,10 @@ for (const size of [192,512]) {
 await sharp(rounded).resize(48).png().toFile(path.join(web,'favicon.png'));
 await sharp(square).resize(180).removeAlpha().png().toFile(path.join(site,'apple-touch-icon.png'));
 
+// Keep the header lightweight on mobile connections.
+await sharp(interfaceMark).resize(320).webp({quality:92}).toFile(path.join(site,'agrocic-color.webp'));
+await sharp(mark).resize(280).webp({quality:92}).toFile(path.join(site,'agrocic-light.webp'));
+
 // PNG-compressed ICO entries for Windows shortcuts, installers and browsers.
 async function ico(sizes) {
   const header = Buffer.alloc(6 + 16 * sizes.length);

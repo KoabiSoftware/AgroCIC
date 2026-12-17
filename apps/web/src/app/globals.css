@@ -168,11 +168,11 @@ textarea {
   display: block;
   height: var(--logo-height, 66px);
   aspect-ratio: 1276 / 906;
-  background: url('/images/logo-mark.webp?v=2') center / contain no-repeat;
+  background: url('/agrocic-color.webp') center / contain no-repeat;
 }
 :is(.landing .footer, .preview-sidebar, .setup-card) .brand-mark,
 [data-appearance="dark"] :is(.workspace, .loading-page, .auth-layout, .premium-checkout) .brand-mark {
-  background-image: url('/images/logo-launcher.webp?v=2');
+  background-image: url('/agrocic-light.webp');
 }
 .footer .brand { --logo-height: 72px; }
 .preview-sidebar .brand { --logo-height: 48px; }
