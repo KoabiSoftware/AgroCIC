@@ -278,6 +278,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     );
     return Scaffold(
       appBar: _header,
+      extendBody: !showSidebar,
       body: SafeArea(
         bottom: false,
         child:
@@ -381,32 +382,81 @@ class _WorkspaceNavigation extends StatelessWidget {
   final ValueChanged<int> selectTab;
   @override
   Widget build(BuildContext context) {
-    final compactHome = MediaQuery.sizeOf(context).width < _compactHomeWidth;
-    return SafeArea(
-      minimum: const EdgeInsets.fromLTRB(fieldInset, 0, fieldInset, 5),
-      child: Center(
-        heightFactor: 1,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 640),
-          child: Material(
-            borderRadius: BorderRadius.circular(26),
-            clipBehavior: Clip.antiAlias,
-            elevation: 0,
-            color: context.agroColors.surface,
-            child: ValueListenableBuilder<int>(
-              valueListenable: selected,
-              builder:
-                  (_, tab, _) => NavigationBar(
-                    height: compactHome ? 61 : null,
-                    animationDuration: const Duration(milliseconds: 160),
-                    selectedIndex: tab,
-                    onDestinationSelected: selectTab,
-                    destinations: _AppShellState.destinations,
-                  ),
+    final compact = MediaQuery.sizeOf(context).width < _compactHomeWidth;
+    final colors = context.agroColors;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    const shape = StadiumBorder();
+    // Keep scrolling text from showing through the gap below the pill.
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: IgnorePointer(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    colors.background.withValues(alpha: 0),
+                    colors.background.withValues(alpha: .84),
+                    colors.background,
+                  ],
+                  stops: const [0, .27, .74],
+                ),
+              ),
             ),
           ),
         ),
-      ),
+        SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(fieldInset, 20, fieldInset, 12),
+            child: Center(
+              heightFactor: 1,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 640),
+                child: DecoratedBox(
+                  decoration: ShapeDecoration(
+                    shape: shape,
+                    shadows: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: dark ? .42 : .15),
+                        blurRadius: 18,
+                        offset: const Offset(0, 4),
+                      ),
+                      const BoxShadow(color: Color(0x10000000), blurRadius: 5),
+                    ],
+                  ),
+                  child: Material(
+                    color: dark ? colors.elevated : colors.surface,
+                    shape: StadiumBorder(
+                      side: BorderSide(
+                        color: colors.border.withValues(alpha: dark ? 1 : .75),
+                      ),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: ValueListenableBuilder<int>(
+                      valueListenable: selected,
+                      builder:
+                          (_, tab, _) => NavigationBar(
+                            backgroundColor: Colors.transparent,
+                            elevation: 0,
+                            height: compact ? 66 : 70,
+                            animationDuration: const Duration(
+                              milliseconds: 160,
+                            ),
+                            selectedIndex: tab,
+                            onDestinationSelected: selectTab,
+                            destinations: _AppShellState.destinations,
+                          ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -603,7 +653,7 @@ class _HomeTabState extends State<HomeTab> {
     final crop = state.crop;
     if (crop == null) {
       return ListView(
-        padding: fieldPagePadding,
+        padding: fieldTabPadding(context),
         children: [
           if (state.error != null) ...[
             ErrorPanel(state.error!, onRetry: state.refresh),
@@ -731,7 +781,7 @@ class _HomeTabState extends State<HomeTab> {
     return LayoutBuilder(
       builder: (context, constraints) {
         return ListView(
-          padding: fieldTabPadding,
+          padding: fieldTabPadding(context),
           children: [
             ParcelBanner(
               crop: crop,

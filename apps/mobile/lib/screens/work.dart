@@ -232,7 +232,7 @@ class WorkTab extends StatelessWidget {
     final cropId = state.selectedCropId;
     if (cropId == null) {
       return ListView(
-        padding: fieldTabPadding,
+        padding: fieldTabPadding(context),
         children: [
           if (state.error != null)
             ErrorPanel(state.error!, onRetry: state.refresh),
@@ -265,7 +265,7 @@ class WorkTab extends StatelessWidget {
       revision: state.recordsRevision + refreshRevision,
       initialData: previewPlans,
       loadingView: ListView(
-        padding: fieldTabPadding,
+        padding: fieldTabPadding(context),
         children: [
           if (state.crop case final parcel?)
             ParcelBanner(
@@ -369,7 +369,7 @@ class WorkTab extends StatelessWidget {
                       ).compareTo(stringOf(b['due_at'], '9999')),
                     );
               return ListView(
-                padding: fieldTabPadding,
+                padding: fieldTabPadding(context),
                 children: [
                   if (state.crop case final parcel?)
                     ParcelBanner(

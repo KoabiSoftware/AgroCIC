@@ -71,7 +71,7 @@ class ProfileTab extends StatelessWidget {
             : DateTime.now().difference(lastRecord).inDays.clamp(0, 99999);
 
     return ListView(
-      padding: fieldTabPadding,
+      padding: fieldTabPadding(context),
       children: [
         FieldCover(
           asset: 'field-aerial.webp',

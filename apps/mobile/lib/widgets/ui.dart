@@ -51,7 +51,17 @@ class Brand extends StatelessWidget {
 
 const fieldInset = 10.0;
 const fieldPagePadding = EdgeInsets.fromLTRB(fieldInset, 10, fieldInset, 24);
-const fieldTabPadding = EdgeInsets.fromLTRB(fieldInset, 8, fieldInset, 24);
+// With extendBody the Scaffold reports the complete floating bar and
+// the system gesture inset here. Leave the last action clear of both.
+EdgeInsets fieldTabPadding(BuildContext context) {
+  final bottom = MediaQuery.paddingOf(context).bottom;
+  return EdgeInsets.fromLTRB(
+    fieldInset,
+    8,
+    fieldInset,
+    bottom > 0 ? bottom : 24,
+  );
+}
 
 class FieldCover extends StatelessWidget {
   const FieldCover({

@@ -50,7 +50,7 @@ class ProgressTab extends StatelessWidget {
                 ? ((points - floor) / (target - floor)).clamp(0.0, 1.0)
                 : 1.0;
         return ListView(
-          padding: fieldTabPadding,
+          padding: fieldTabPadding(context),
           children: [
             FieldCover(
               asset: 'hero-farm.webp',

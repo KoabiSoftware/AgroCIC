@@ -36,6 +36,9 @@ void main() {
     ) async {
       tester.view.physicalSize = Size(width, 844);
       tester.view.devicePixelRatio = 1;
+      final bottomInset = width == 390 ? 24.0 : 0.0;
+      tester.view.padding = FakeViewPadding(bottom: bottomInset);
+      addTearDown(tester.view.resetPadding);
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
       SharedPreferences.setMockInitialValues({});
@@ -129,6 +132,32 @@ void main() {
         expect(find.text('Deficiencias de nutrientes'), findsOneWidget);
         expect(find.byTooltip('Buscar guías'), findsOneWidget);
         expect(find.byTooltip('Guías favoritas'), findsOneWidget);
+        final bar = find.byType(NavigationBar);
+        final bounds = tester.getRect(bar);
+        expect(bounds.left, greaterThan(0));
+        expect(width - bounds.right, closeTo(bounds.left, .01));
+        expect(844 - bottomInset - bounds.bottom, greaterThanOrEqualTo(10));
+        expect(
+          find.ancestor(
+            of: bar,
+            matching: find.byWidgetPredicate(
+              (widget) => widget is Material && widget.shape is StadiumBorder,
+            ),
+          ),
+          findsOneWidget,
+        );
+        final list =
+            find
+                .descendant(
+                  of: find.byType(HomeTab),
+                  matching: find.byType(ListView),
+                )
+                .first;
+        await tester.drag(list, const Offset(0, -600));
+        await tester.pumpAndSettle();
+        expect(tester.getRect(bar), bounds);
+        expect(tester.getBottomLeft(link).dy, lessThan(bounds.top));
+        expect(link.hitTestable(), findsOneWidget);
       }
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
