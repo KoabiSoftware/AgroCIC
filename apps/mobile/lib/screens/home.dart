@@ -14,12 +14,15 @@ import '../widgets/parcel_banner.dart';
 import '../widgets/ui.dart';
 import 'crops.dart';
 import 'profile.dart';
+import 'learning.dart';
 import 'parcel_services.dart';
 import 'progress.dart';
 import 'reports.dart';
 import 'work.dart';
 
 const _compactHomeWidth = 640.0;
+
+enum _Section { home, apply, courses, progress, profile }
 
 class AppShell extends StatefulWidget {
   const AppShell({super.key});
@@ -38,6 +41,20 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       icon: Icon(Icons.event_note_outlined),
       selectedIcon: Icon(Icons.event_note),
       label: 'Aplicar',
+    ),
+    NavigationDestination(
+      icon: Icon(
+        Icons.smart_display_rounded,
+        color: Color(0xffe83932),
+        size: 28,
+      ),
+      selectedIcon: Icon(
+        Icons.smart_display_rounded,
+        color: Color(0xffe83932),
+        size: 28,
+      ),
+      label: 'Cursos',
+      tooltip: 'Capacitaciones',
     ),
     NavigationDestination(
       icon: Icon(Icons.insights_outlined),
@@ -84,9 +101,10 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   void selectTab(int index) {
     unawaited(recordVisit());
     if (tab == index) return;
+    FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
       _selectedTab.value = index;
-      if (index == 1) applyVisits++;
+      if (index == _Section.apply.index) applyVisits++;
     });
   }
 
@@ -253,10 +271,11 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     final compactHome = width < _compactHomeWidth;
     final showSidebar = width >= 1024;
     final tabs = [
-      HomeTab(onOpenApply: () => selectTab(1)),
+      HomeTab(onOpenApply: () => selectTab(_Section.apply.index)),
       WorkTab(refreshRevision: applyVisits),
-      const ProgressTab(),
-      ProfileTab(onProgress: () => selectTab(2)),
+      const CoursesTab(),
+      ProgressTab(onCourses: () => selectTab(_Section.courses.index)),
+      ProfileTab(onProgress: () => selectTab(_Section.progress.index)),
     ];
     final content = IndexedStack(
       key: ValueKey(state.userId),
@@ -352,7 +371,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                 : content,
       ),
       floatingActionButton:
-          tab != 0 || compactHome
+          tab != _Section.home.index || compactHome
               ? null
               : FloatingActionButton(
                 tooltip: 'Reportar con foto',
@@ -495,7 +514,7 @@ class _WorkspaceHeader extends StatelessWidget implements PreferredSizeWidget {
         if (width < 350)
           IconButton(
             tooltip: 'Ver progreso, $coins monedas',
-            onPressed: () => selectTab(2),
+            onPressed: () => selectTab(_Section.progress.index),
             icon: Icon(
               Icons.monetization_on_outlined,
               color: context.agroColors.orange,
@@ -505,7 +524,7 @@ class _WorkspaceHeader extends StatelessWidget implements PreferredSizeWidget {
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 12),
             child: TextButton.icon(
-              onPressed: () => selectTab(2),
+              onPressed: () => selectTab(_Section.progress.index),
               icon: Icon(
                 Icons.monetization_on_outlined,
                 size: 18,
@@ -549,7 +568,7 @@ class _WorkspaceHeader extends StatelessWidget implements PreferredSizeWidget {
           tooltip: 'Mi cuenta',
           onSelected: (action) {
             if (action == 'profile') {
-              selectTab(3);
+              selectTab(_Section.profile.index);
             } else {
               signOutFromWorkspace(context);
             }

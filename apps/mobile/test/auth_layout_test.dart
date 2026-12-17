@@ -13,7 +13,7 @@ void main() {
     testWidgets(
       'welcome and authentication layouts fit ${width.toInt()}px and enlarged text',
       (tester) async {
-        tester.view.physicalSize = Size(width, 844);
+        tester.view.physicalSize = Size(width, width == 320 ? 640 : 844);
         tester.view.devicePixelRatio = 1;
         addTearDown(tester.view.resetPhysicalSize);
         addTearDown(tester.view.resetDevicePixelRatio);
@@ -50,6 +50,40 @@ void main() {
             );
             await tester.pumpAndSettle();
             expect(tester.takeException(), isNull);
+            if (screen is WelcomePage) {
+              expect(find.text('AgroCIC'), findsNothing);
+              expect(find.text('Iniciar sesión'), findsOneWidget);
+              expect(find.text('Crear cuenta'), findsOneWidget);
+            }
+            if (screen is AuthPage && width == 320 && scale == 1) {
+              await tester.showKeyboard(find.byType(EditableText).last);
+              tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+              await tester.pumpAndSettle();
+              expect(tester.takeException(), isNull);
+              expect(find.byType(Image), findsNothing);
+              tester.view.resetViewInsets();
+              await tester.pumpAndSettle();
+            }
+            if (screen is AuthPage &&
+                screen.mode == AuthMode.login &&
+                width == 390 &&
+                scale == 1) {
+              final fields = find.byType(EditableText);
+              await tester.enterText(fields.first, 'sample@example.org');
+              await tester.enterText(fields.last, 'example');
+              await tester.tap(find.text('Crear cuenta'));
+              await tester.pumpAndSettle();
+              expect(find.byType(Checkbox), findsOneWidget);
+              expect(find.text('sample@example.org'), findsOneWidget);
+              expect(
+                tester.widget<EditableText>(fields.last).controller.text,
+                isEmpty,
+              );
+              await tester.tap(find.text('Iniciar sesión'));
+              await tester.pumpAndSettle();
+              expect(find.byType(Checkbox), findsNothing);
+              expect(find.text('Olvidé mi contraseña'), findsOneWidget);
+            }
             await tester.pumpWidget(const SizedBox.shrink());
           }
         }

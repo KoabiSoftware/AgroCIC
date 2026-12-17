@@ -107,7 +107,7 @@ class FieldCover extends StatelessWidget {
   );
 }
 
-/// Only the four main tabs own this gesture. Detail routes use normal scrolling.
+/// Only the main tabs own this gesture. Detail routes use normal scrolling.
 class TabRefresh extends StatelessWidget {
   const TabRefresh({super.key, required this.child});
   final Widget child;

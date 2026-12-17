@@ -86,9 +86,11 @@ class DelayedAgendaApi extends CatalogApi {
 class RefreshApi extends CatalogApi {
   RefreshApi(super.auth);
   final calls = <String>[];
+  List<Map<String, dynamic>> courses = [];
   @override
   Future<dynamic> get(String path) async {
     calls.add(path.split('?').first);
+    if (path == '/learning/courses') return courses;
     return super.get(path);
   }
 }
@@ -104,7 +106,7 @@ class RefreshFixture extends LayoutAppState {
 
 void main() {
   testWidgets(
-    'Pull is bounded and global only on the four main tabs, with a stable bar and full-screen guides',
+    'Pull is bounded and global only on the five main tabs, with a stable bar and full-screen guides',
     (tester) async {
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1;
@@ -180,12 +182,20 @@ void main() {
       expect(state.count, 0);
       for (final (name, index) in [
         ('Aplicar', 1),
-        ('Progreso', 2),
-        ('Perfil', 3),
+        ('Cursos', 2),
+        ('Progreso', 3),
+        ('Perfil', 4),
         ('Inicio', 0),
       ]) {
         await changeTab(name);
         checkBar(index);
+        if (name == 'Cursos') {
+          expect(
+            find.text('No hay capacitaciones disponibles por el momento.'),
+            findsOneWidget,
+          );
+          expect(find.byTooltip('Capacitaciones descargadas'), findsOneWidget);
+        }
         expect(tester.widget<AppBar>(find.byType(AppBar)), same(header));
         expect(indicator, findsOneWidget);
         api.calls.clear();
@@ -255,15 +265,36 @@ void main() {
       await tester.pageBack();
       await tester.pumpAndSettle();
       await changeTab('Perfil');
-      checkBar(3);
+      checkBar(4);
       await tester.tap(find.byTooltip('Notificaciones'));
       await tester.pumpAndSettle();
       expect(find.text('Tus notificaciones'), findsOneWidget);
       expect(bar, findsNothing);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-      expect(find.text('Editar perfil'), findsOneWidget);
-      checkBar(3);
+      expect(find.byTooltip('Editar perfil'), findsOneWidget);
+      expect(find.text('Plan Gratuito').hitTestable(), findsOneWidget);
+      checkBar(4);
+      api.courses = [
+        {
+          'id': 'course-one',
+          'title': 'Manejo de sombra',
+          'image': 'cafe.webp',
+          'locked': false,
+        },
+      ];
+      state.refreshLearning();
+      await tester.pumpAndSettle();
+      await changeTab('Cursos');
+      checkBar(2);
+      expect(find.text('Manejo de sombra'), findsOneWidget);
+      await tester.tap(find.text('Manejo de sombra'));
+      await tester.pumpAndSettle();
+      expect(find.text('Tu capacitación'), findsOneWidget);
+      expect(bar, findsNothing);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      checkBar(2);
       await tester.pumpWidget(const SizedBox.shrink());
       state.dispose();
       await tester.runAsync(() => client.dispose());

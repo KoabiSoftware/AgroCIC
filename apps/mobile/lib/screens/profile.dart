@@ -14,7 +14,6 @@ import '../core/theme.dart';
 import '../widgets/ui.dart';
 import 'auth.dart';
 import 'crops.dart';
-import 'learning.dart';
 import 'parcel_services.dart';
 import 'reports.dart';
 import 'work.dart' show TaskReminderSettingsPage;
@@ -27,7 +26,27 @@ class ProfileAvatar extends StatelessWidget {
   Widget build(BuildContext context) {
     final profile = context.watch<AppState>().profile;
     final avatarUrl = profile['avatar_url'];
-    final fallback = Icon(Icons.person_outline, size: size * .52);
+    final initials =
+        stringOf(profile['full_name'])
+            .trim()
+            .split(RegExp(r'\s+'))
+            .where((s) => s.isNotEmpty)
+            .take(2)
+            .map((s) => s.characters.first)
+            .join()
+            .toUpperCase();
+    final fallback =
+        initials.isEmpty
+            ? Icon(Icons.person_outline, size: size * .52)
+            : Text(
+              initials,
+              style: TextStyle(
+                color: context.agroColors.accent,
+                fontSize: size * .36,
+                fontWeight: FontWeight.w800,
+              ),
+              textScaler: TextScaler.noScaling,
+            );
     return Container(
       width: size,
       height: size,
@@ -70,226 +89,317 @@ class ProfileTab extends StatelessWidget {
             ? null
             : DateTime.now().difference(lastRecord).inDays.clamp(0, 99999);
 
+    final premium = state.profile['modality'] == 'premium';
+    final until = DateTime.tryParse(stringOf(state.profile['premium_until']));
+    final role = switch (state.profile['role']) {
+      'admin' => 'Administrador',
+      'agronomist' => 'Agrónomo',
+      _ => 'Agricultor',
+    };
+    final colors = context.agroColors;
+    final theme = Theme.of(context).textTheme;
     return ListView(
       padding: fieldTabPadding(context),
       children: [
-        FieldCover(
-          asset: 'field-aerial.webp',
-          minHeight: 140,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
+        Material(
+          color: const Color(0xff103d30),
+          borderRadius: BorderRadius.circular(23),
+          clipBehavior: Clip.antiAlias,
+          child: Ink.image(
+            image: const AssetImage('assets/images/field-aerial.webp'),
+            fit: BoxFit.cover,
+            child: Ink(
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    Color(0xf907352c),
+                    Color(0xc214503a),
+                    Color(0x93123828),
+                  ],
+                ),
+              ),
+              child: Column(
                 children: [
-                  const CircleAvatar(
-                    radius: 31,
-                    backgroundColor: Colors.white,
-                    child: ProfileAvatar(size: 58),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 20, 12, 16),
+                    child: Row(
                       children: [
-                        Text(
-                          name,
-                          style: const TextStyle(
-                            fontSize: 21,
-                            height: 1.17,
-                            fontWeight: FontWeight.w800,
+                        const CircleAvatar(
+                          radius: 32,
+                          backgroundColor: Colors.white,
+                          child: ProfileAvatar(size: 60),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                name,
+                                style: const TextStyle(
+                                  fontSize: 21,
+                                  fontWeight: FontWeight.w800,
+                                  height: 1.16,
+                                  color: Colors.white,
+                                ),
+                              ),
+                              const SizedBox(height: 5),
+                              Text(
+                                role,
+                                style: const TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w500,
+                                  color: Color(0xffd9f6ca),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                        const SizedBox(height: 4),
-                        Text(
-                          switch (state.profile['role']) {
-                            'admin' => 'Administrador',
-                            'agronomist' => 'Agrónomo',
-                            _ => 'Agricultor',
-                          },
-                          style: const TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w500,
+                        IconButton(
+                          tooltip: 'Editar perfil',
+                          icon: const Icon(Icons.edit_outlined, size: 20),
+                          style: IconButton.styleFrom(
+                            foregroundColor: Colors.white,
+                            backgroundColor: Colors.white.withValues(
+                              alpha: .18,
+                            ),
                           ),
+                          onPressed:
+                              () => pushPage(context, const EditProfilePage()),
                         ),
                       ],
+                    ),
+                  ),
+                  Ink(
+                    color: const Color(0x8803251e),
+                    child: InkWell(
+                      onTap: onProgress,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          vertical: 15,
+                          horizontal: 8,
+                        ),
+                        child: Row(
+                          children: [
+                            for (final fact in [
+                              ('Parcelas', state.crops.length),
+                              (
+                                'Reportes',
+                                asJson(state.progress['totals'])['reports'] ??
+                                    '—',
+                              ),
+                              ('Puntos', state.progress['points'] ?? 0),
+                            ]) ...[
+                              if (fact.$1 != 'Parcelas')
+                                const SizedBox(
+                                  height: 32,
+                                  child: VerticalDivider(
+                                    color: Colors.white24,
+                                    width: 1,
+                                  ),
+                                ),
+                              Expanded(
+                                child: Column(
+                                  children: [
+                                    Text(
+                                      '${fact.$2}',
+                                      style: TextStyle(
+                                        color:
+                                            fact.$1 == 'Puntos'
+                                                ? const Color(0xffdbfa99)
+                                                : Colors.white,
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 22,
+                                        height: 1.1,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      fact.$1,
+                                      textAlign: TextAlign.center,
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
                     ),
                   ),
                 ],
               ),
-              smallGap,
-              FilledButton.icon(
-                style: FilledButton.styleFrom(
-                  backgroundColor: Colors.white,
-                  foregroundColor: const Color(0xff174533),
-                  minimumSize: const Size(0, 42),
-                ),
-                onPressed: () => pushPage(context, const EditProfilePage()),
-                icon: const Icon(Icons.edit_outlined, size: 17),
-                label: const Text('Editar perfil'),
-              ),
-            ],
+            ),
           ),
         ),
-        smallGap,
+        const SizedBox(height: 12),
         Surface(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 14),
-          onTap: onProgress,
+          color: premium ? colors.softOrange : colors.softGreen,
+          onTap: () => pushPage(context, const ModalityPage()),
           child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              for (final fact in [
-                ('Parcelas', state.crops.length),
-                (
-                  'Reportes',
-                  asJson(state.progress['totals'])['reports'] ?? '—',
+              CircleAvatar(
+                radius: 23,
+                backgroundColor: colors.surface,
+                child: Icon(
+                  premium
+                      ? Icons.workspace_premium_rounded
+                      : Icons.credit_card_rounded,
+                  color: premium ? colors.orange : colors.accent,
                 ),
-                ('Puntos', state.progress['points'] ?? 0),
-              ])
-                Expanded(
-                  child: Column(
-                    children: [
-                      Text(
-                        '${fact.$2}',
-                        style: Theme.of(context).textTheme.titleLarge,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      premium ? 'Plan Premium' : 'Plan Gratuito',
+                      style: theme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w800,
                       ),
-                      Text(
-                        fact.$1,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: context.agroColors.muted,
-                          fontSize: 13,
-                        ),
-                      ),
-                    ],
-                  ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      premium && until != null
+                          ? 'Vigente hasta el ${dateLabel(until.toIso8601String())}'
+                          : 'Ver planes y beneficios',
+                      style: TextStyle(color: colors.muted, fontSize: 13),
+                    ),
+                  ],
                 ),
+              ),
+              Icon(Icons.chevron_right_rounded, color: colors.text),
             ],
           ),
         ),
         if (state.queue.count > 0)
-          TextButton(
+          TextButton.icon(
             onPressed: () => pushPage(context, const SyncPage()),
-            child: Text('${state.queue.count} pendientes de sincronizar'),
+            icon: const Icon(Icons.cloud_upload_outlined),
+            label: Text('${state.queue.count} pendientes de sincronizar'),
           ),
         ResponsiveSections(
           first: [
             if (state.crop case final crop?) ...[
-              const SectionTitle('Mi parcela'),
-              Surface(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      stringOf(crop['name']),
-                      style: Theme.of(context).textTheme.titleMedium,
+              Row(
+                children: [
+                  const Expanded(child: SectionTitle('Mi parcela')),
+                  if (state.crops.length > 1)
+                    PopupMenuButton<String>(
+                      tooltip: 'Cambiar parcela',
+                      initialValue: state.selectedCropId,
+                      onSelected: state.selectCrop,
+                      itemBuilder:
+                          (_) => [
+                            for (final c in state.crops)
+                              PopupMenuItem(
+                                value: stringOf(c['id']),
+                                child: Text(stringOf(c['name'])),
+                              ),
+                          ],
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              'Cambiar',
+                              style: TextStyle(
+                                color: colors.accent,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            Icon(Icons.expand_more, color: colors.accent),
+                          ],
+                        ),
+                      ),
                     ),
-                    gap,
-                    for (final fact in [
-                      (
-                        'Cultivo',
-                        stringOf(
-                          asJson(crop['crop_type'])['name'],
-                          'Por confirmar',
-                        ),
+                ],
+              ),
+              Surface(
+                padding: EdgeInsets.zero,
+                child: Column(
+                  children: [
+                    ListTile(
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 6,
                       ),
-                      ('Etapa', stageLabels[crop['stage']] ?? 'Por confirmar'),
-                      (
-                        'Último reporte',
-                        switch (days) {
-                          null => 'Sin reportes',
-                          0 => 'Hoy',
-                          1 => 'Hace 1 día',
-                          _ => 'Hace $days días',
-                        },
+                      onTap: () => pushPage(context, const CropOverviewPage()),
+                      leading: ClipRRect(
+                        borderRadius: BorderRadius.circular(13),
+                        child: CropTypeImage(crop: crop, height: 52, width: 52),
                       ),
-                    ])
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: Text('${fact.$1} · ${fact.$2}'),
+                      title: Text(
+                        stringOf(crop['name']),
+                        style: theme.titleMedium,
                       ),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        OutlinedButton(
-                          onPressed:
-                              () =>
-                                  pushPage(context, const ParcelServicePage()),
-                          child: const Text('Guías de campo'),
-                        ),
-                        if (state.crops.length > 1)
-                          DropdownButton<String>(
-                            value: state.selectedCropId,
-                            isExpanded: true,
-                            items: [
-                              for (final c in state.crops)
-                                DropdownMenuItem(
-                                  value: stringOf(c['id']),
-                                  child: Text(
-                                    stringOf(c['name']),
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                            ],
-                            onChanged: (id) {
-                              if (id != null) state.selectCrop(id);
-                            },
+                      subtitle: Text(
+                        [
+                          stringOf(
+                            asJson(crop['crop_type'])['name'],
+                            'Cultivo',
                           ),
-                      ],
+                          stageLabels[crop['stage']] ?? 'Etapa por confirmar',
+                        ].join(' · '),
+                      ),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                    ),
+                    const Divider(height: 1, indent: 14, endIndent: 14),
+                    ListTile(
+                      onTap: () => pushPage(context, const ReportsPage()),
+                      leading: Icon(
+                        Icons.history_rounded,
+                        color: colors.accent,
+                      ),
+                      title: Text('Último reporte', style: theme.bodyMedium),
+                      trailing: Text(switch (days) {
+                        null => 'Sin reportes',
+                        0 => 'Hoy',
+                        1 => 'Ayer',
+                        _ => 'Hace $days días',
+                      }, style: TextStyle(color: colors.muted, fontSize: 13)),
                     ),
                   ],
                 ),
               ),
             ],
-            const SectionTitle('Aprendizaje y plan'),
-            ActionRow(
-              icon: Icons.school_outlined,
-              title: 'Capacitaciones',
-              subtitle: 'Ver cursos y canjes',
-              onTap: () => pushPage(context, const CoursesPage()),
-            ),
-            smallGap,
-            ActionRow(
-              icon: Icons.badge_outlined,
-              title:
-                  state.profile['modality'] == 'premium'
-                      ? 'Premium'
-                      : 'Gratuito',
-              subtitle: 'Consulta los beneficios de tu plan',
-              onTap: () => pushPage(context, const ModalityPage()),
+            const SectionTitle('Mi cuenta'),
+            const _ProfileLinks(
+              items: [
+                (Icons.tune_rounded, 'Configuración', SettingsPage()),
+                (
+                  Icons.notifications_none_rounded,
+                  'Recordatorios de tareas',
+                  TaskReminderSettingsPage(),
+                ),
+                (Icons.cloud_sync_outlined, 'Sin conexión', SyncPage()),
+              ],
             ),
           ],
           second: [
-            const SectionTitle('Preferencias y seguridad'),
-            ActionRow(
-              icon: Icons.notifications_outlined,
-              title: 'Recordatorios de tareas',
-              onTap: () => pushPage(context, const TaskReminderSettingsPage()),
-            ),
-            ActionRow(
-              icon: Icons.settings_outlined,
-              title: 'Configuración',
-              subtitle: 'Apariencia, notificaciones y acceso',
-              onTap: () => pushPage(context, const SettingsPage()),
-            ),
-            smallGap,
-            ActionRow(
-              icon: Icons.sync_outlined,
-              title: 'Sin conexión',
-              subtitle: 'Consulta tus registros pendientes de sincronizar',
-              onTap: () => pushPage(context, const SyncPage()),
-            ),
-            smallGap,
-            ActionRow(
-              icon: Icons.privacy_tip_outlined,
-              title: 'Tu información y privacidad',
-              onTap: () => pushPage(context, const PrivacyPage()),
-            ),
-            smallGap,
-            ActionRow(
-              icon: Icons.help_outline,
-              title: 'Ayuda para empezar',
-              onTap: () => pushPage(context, const HelpPage()),
+            const SectionTitle('Recursos y ayuda'),
+            const _ProfileLinks(
+              items: [
+                (
+                  Icons.menu_book_outlined,
+                  'Guías de campo',
+                  ParcelServicePage(),
+                ),
+                (
+                  Icons.shield_outlined,
+                  'Tu información y privacidad',
+                  PrivacyPage(),
+                ),
+                (Icons.help_outline_rounded, 'Ayuda para empezar', HelpPage()),
+              ],
             ),
             if (state.crop case final selected?)
               ExpansionTile(
@@ -297,9 +407,7 @@ class ProfileTab extends StatelessWidget {
                 children: [
                   TextButton(
                     onPressed: () => confirmDeleteParcel(context, selected),
-                    style: TextButton.styleFrom(
-                      foregroundColor: context.agroColors.error,
-                    ),
+                    style: TextButton.styleFrom(foregroundColor: colors.error),
                     child: Text('Eliminar parcela · ${selected['name']}'),
                   ),
                 ],
@@ -309,6 +417,36 @@ class ProfileTab extends StatelessWidget {
       ],
     );
   }
+}
+
+class _ProfileLinks extends StatelessWidget {
+  const _ProfileLinks({required this.items});
+  final List<(IconData, String, Widget)> items;
+  @override
+  Widget build(BuildContext context) => Surface(
+    padding: EdgeInsets.zero,
+    child: Column(
+      children: [
+        for (final (index, item) in items.indexed) ...[
+          if (index > 0) const Divider(height: 1, indent: 56, endIndent: 16),
+          ListTile(
+            leading: Icon(item.$1, color: context.agroColors.accent),
+            title: Text(
+              item.$2,
+              style: Theme.of(
+                context,
+              ).textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w500),
+            ),
+            trailing: Icon(
+              Icons.chevron_right_rounded,
+              color: context.agroColors.muted,
+            ),
+            onTap: () => pushPage(context, item.$3),
+          ),
+        ],
+      ],
+    ),
+  );
 }
 
 class EditProfilePage extends StatefulWidget {

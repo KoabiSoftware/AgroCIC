@@ -34,6 +34,12 @@ class AppState extends ChangeNotifier {
   String? error;
   DateTime? lastServerSync;
   int recordsRevision = 0;
+  int learningRevision = 0;
+  void refreshLearning() {
+    learningRevision++;
+    notifyListeners();
+  }
+
   Json profile = {};
   List<Json> crops = [];
   List<Json> cropTypes = [];

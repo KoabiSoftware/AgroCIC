@@ -12,7 +12,8 @@ import 'course_reward.dart';
 import 'learning.dart';
 
 class ProgressTab extends StatelessWidget {
-  const ProgressTab({super.key});
+  const ProgressTab({super.key, this.onCourses});
+  final VoidCallback? onCourses;
 
   @override
   Widget build(BuildContext context) {
@@ -20,6 +21,7 @@ class ProgressTab extends StatelessWidget {
     const catalog = '/learning/courses';
     return RealtimeBody(
       table: 'learning_revision',
+      revision: app.learningRevision,
       initialData:
           app.cachedDownload(catalog) == null
               ? null
@@ -236,12 +238,14 @@ class ProgressTab extends StatelessWidget {
                     smallGap,
                     CourseRewardAction(
                       course: course,
-                      onChange: reload,
-                      onOpen:
-                          () => pushPage(
-                            context,
-                            CourseDetailPage(id: stringOf(course['id'])),
-                          ),
+                      onChange: app.refreshLearning,
+                      onOpen: () async {
+                        await pushPage(
+                          context,
+                          CourseDetailPage(id: stringOf(course['id'])),
+                        );
+                        if (context.mounted) app.refreshLearning();
+                      },
                     ),
                   ],
                 ),
@@ -249,10 +253,12 @@ class ProgressTab extends StatelessWidget {
               smallGap,
             ],
             OutlinedButton(
-              onPressed: () async {
-                await pushPage(context, const CoursesPage());
-                if (context.mounted) reload();
-              },
+              onPressed:
+                  onCourses ??
+                  () async {
+                    await pushPage(context, const CoursesPage());
+                    if (context.mounted) reload();
+                  },
               child: const Text('Ver catálogo'),
             ),
             if (asList(progress['bonuses']).isNotEmpty)

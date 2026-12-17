@@ -13,230 +13,141 @@ import '../widgets/ui.dart';
 class WelcomePage extends StatelessWidget {
   const WelcomePage({super.key});
   @override
-  Widget build(BuildContext context) => Scaffold(
-    body: LayoutBuilder(
-      builder:
-          (context, viewport) => Stack(
-            children: [
-              Positioned(
-                top: 0,
-                left: 0,
-                right: 0,
-                height: viewport.maxHeight * .64,
-                child: Image.asset(
-                  'assets/images/farmer.webp',
-                  fit: BoxFit.cover,
-                  alignment: const Alignment(.15, -.5),
+  Widget build(BuildContext context) {
+    final colors = context.agroColors;
+    return Scaffold(
+      body: SafeArea(
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final compact =
+                box.maxHeight < 690 ||
+                MediaQuery.textScalerOf(context).scale(16) > 19;
+            final photoHeight = (box.maxHeight * (compact ? .34 : .45)).clamp(
+              140.0,
+              410.0,
+            );
+            return Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: fieldInset,
+                  vertical: 12,
                 ),
-              ),
-              Positioned.fill(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      stops: const [0, .24, .57, .76],
-                      colors: [
-                        context.agroColors.background.withValues(alpha: .2),
-                        Colors.transparent,
-                        context.agroColors.background,
-                        context.agroColors.background,
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              SafeArea(
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 600),
-                    child: LayoutBuilder(
-                      builder:
-                          (context, constraints) => SingleChildScrollView(
-                            child: ConstrainedBox(
-                              constraints: BoxConstraints(
-                                minHeight: constraints.maxHeight,
-                              ),
-                              child: Padding(
-                                padding: fieldPagePadding,
-                                child: Column(
-                                  mainAxisAlignment:
-                                      MainAxisAlignment.spaceBetween,
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
-                                  children: [
-                                    Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        const Brand(),
-                                        SizedBox(
-                                          height: (constraints.maxHeight * .30)
-                                              .clamp(135.0, 260.0),
-                                        ),
-                                        Row(
-                                          children: [
-                                            Icon(
-                                              Icons.eco_outlined,
-                                              color: context.agroColors.accent,
-                                              size: 32,
-                                            ),
-                                            SizedBox(width: 15),
-                                            Icon(
-                                              Icons.grass_outlined,
-                                              color: context.agroColors.accent,
-                                              size: 32,
-                                            ),
-                                            SizedBox(width: 15),
-                                            Icon(
-                                              Icons.spa_outlined,
-                                              color: context.agroColors.accent,
-                                              size: 32,
-                                            ),
-                                          ],
-                                        ),
-                                        gap,
-                                        Text.rich(
-                                          TextSpan(
-                                            children: [
-                                              TextSpan(text: 'Tu campo,\n'),
-                                              TextSpan(
-                                                text: 'en tus manos.',
-                                                style: TextStyle(
-                                                  color:
-                                                      context.agroColors.accent,
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                          style: Theme.of(
-                                            context,
-                                          ).textTheme.headlineLarge?.copyWith(
-                                            fontSize: (constraints.maxWidth *
-                                                    .105)
-                                                .clamp(32.0, 46.0),
-                                            height: 1.03,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 14),
-                                        Text(
-                                          'Cada cultivo, su propio espacio.',
-                                          style: TextStyle(
-                                            color: context.agroColors.muted,
-                                            fontSize: 17,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 22),
-                                        Wrap(
-                                          spacing: 9,
-                                          runSpacing: 9,
-                                          children: [
-                                            for (final entry in const [
-                                              ('Cacao', 'cacao.webp'),
-                                              ('Café', 'cafe.webp'),
-                                              ('Maíz y más', 'maiz.webp'),
-                                            ])
-                                              Container(
-                                                padding:
-                                                    const EdgeInsets.fromLTRB(
-                                                      7,
-                                                      7,
-                                                      12,
-                                                      7,
-                                                    ),
-                                                decoration: BoxDecoration(
-                                                  color:
-                                                      context
-                                                          .agroColors
-                                                          .surface,
-                                                  border: Border.all(
-                                                    color:
-                                                        context
-                                                            .agroColors
-                                                            .border,
-                                                  ),
-                                                  borderRadius:
-                                                      BorderRadius.circular(18),
-                                                ),
-                                                child: Row(
-                                                  mainAxisSize:
-                                                      MainAxisSize.min,
-                                                  children: [
-                                                    ClipOval(
-                                                      child: Image.asset(
-                                                        'assets/images/${entry.$2}',
-                                                        width: 27,
-                                                        height: 27,
-                                                        fit: BoxFit.cover,
-                                                      ),
-                                                    ),
-                                                    const SizedBox(width: 7),
-                                                    Text(
-                                                      entry.$1,
-                                                      style: const TextStyle(
-                                                        fontSize: 12,
-                                                        fontWeight:
-                                                            FontWeight.w600,
-                                                      ),
-                                                    ),
-                                                  ],
-                                                ),
-                                              ),
-                                          ],
-                                        ),
-                                        const SizedBox(height: 26),
-                                      ],
-                                    ),
-                                    Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.stretch,
-                                      children: [
-                                        PrimaryButton(
-                                          'Crear cuenta',
-                                          orange: true,
-                                          onPressed:
-                                              () => pushPage(
-                                                context,
-                                                const AuthPage(
-                                                  mode: AuthMode.register,
-                                                ),
-                                              ),
-                                        ),
-                                        const SizedBox(height: 12),
-                                        OutlinedButton(
-                                          onPressed:
-                                              () => pushPage(
-                                                context,
-                                                const AuthPage(
-                                                  mode: AuthMode.login,
-                                                ),
-                                              ),
-                                          child: const Text('Iniciar sesión'),
-                                        ),
-                                        const SizedBox(height: 19),
-                                        Text(
-                                          'Centro de Inteligencia del Cultivo',
-                                          textAlign: TextAlign.center,
-                                          style: TextStyle(
-                                            color: context.agroColors.muted,
-                                            fontSize: 12,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ],
-                                ),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 510),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Stack(
+                        alignment: Alignment.bottomCenter,
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 30),
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(28),
+                              child: Image.asset(
+                                'assets/images/farmer.webp',
+                                width: double.infinity,
+                                height: photoHeight,
+                                alignment: const Alignment(.1, -.45),
+                                fit: BoxFit.cover,
+                                excludeFromSemantics: true,
                               ),
                             ),
                           ),
-                    ),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              for (final image in const [
+                                'cacao.webp',
+                                'cafe.webp',
+                                'maiz.webp',
+                              ])
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 4,
+                                  ),
+                                  child: CircleAvatar(
+                                    radius: 32,
+                                    backgroundColor: colors.background,
+                                    child: ClipOval(
+                                      child: Image.asset(
+                                        'assets/images/$image',
+                                        width: 56,
+                                        height: 56,
+                                        fit: BoxFit.cover,
+                                        excludeFromSemantics: true,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ],
+                      ),
+                      smallGap,
+                      Text(
+                        'Cacao   ·   Café   ·   Maíz y más',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: colors.muted,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      SizedBox(height: compact ? 14 : 24),
+                      Text.rich(
+                        TextSpan(
+                          children: [
+                            const TextSpan(text: 'Tu campo,\n'),
+                            TextSpan(
+                              text: 'en tus manos.',
+                              style: TextStyle(color: colors.accent),
+                            ),
+                          ],
+                        ),
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: -1.25,
+                          height: 1.04,
+                          fontSize: compact ? 31 : 39,
+                        ),
+                      ),
+                      smallGap,
+                      Text(
+                        'Cada cultivo, su propio espacio.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: colors.muted, fontSize: 15),
+                      ),
+                      SizedBox(height: compact ? 18 : 30),
+                      PrimaryButton(
+                        'Iniciar sesión',
+                        onPressed:
+                            () => pushPage(
+                              context,
+                              const AuthPage(mode: AuthMode.login),
+                            ),
+                      ),
+                      const SizedBox(height: 10),
+                      OutlinedButton(
+                        onPressed:
+                            () => pushPage(
+                              context,
+                              const AuthPage(mode: AuthMode.register),
+                            ),
+                        child: const Text('Crear cuenta'),
+                      ),
+                    ],
                   ),
                 ),
               ),
-            ],
-          ),
-    ),
-  );
+            );
+          },
+        ),
+      ),
+    );
+  }
 }
 
 enum AuthMode { login, register, forgot, reset }
@@ -251,7 +162,7 @@ class AuthPage extends StatefulWidget {
 class _AuthPageState extends State<AuthPage> {
   StreamSubscription<AuthState>? _authEvents;
   late AuthMode mode = widget.mode;
-  final form = GlobalKey<FormState>();
+  var form = GlobalKey<FormState>();
   final name = TextEditingController();
   final email = TextEditingController();
   final password = TextEditingController();
@@ -403,145 +314,178 @@ class _AuthPageState extends State<AuthPage> {
     }
   }
 
+  void selectMode(AuthMode next) {
+    if (busy || next == mode) return;
+    FocusScope.of(context).unfocus();
+    setState(() {
+      form = GlobalKey<FormState>();
+      mode = next;
+      password.clear();
+      confirmation.clear();
+      obscure = true;
+      accepted = false;
+      error = null;
+      success = null;
+    });
+  }
+
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Brand(small: true)),
-    body: SafeArea(
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final accessMode =
-              mode == AuthMode.login || mode == AuthMode.register;
-          final split = accessMode && constraints.maxWidth >= 840;
-          return Center(
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                maxWidth: split ? 1030 : 480,
-                maxHeight: split ? 600 : constraints.maxHeight,
-              ),
-              child:
-                  split
-                      ? Padding(
-                        padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
+  Widget build(BuildContext context) {
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final access = mode == AuthMode.login || mode == AuthMode.register;
+    final colors = context.agroColors;
+    return Scaffold(
+      body: SafeArea(
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final compact =
+                box.maxHeight < 700 ||
+                MediaQuery.textScalerOf(context).scale(16) > 19;
+            return Center(
+              child: SingleChildScrollView(
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: fieldInset,
+                  vertical: 12,
+                ),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 452),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (!keyboard || Navigator.canPop(context))
+                        Stack(
                           children: [
-                            const Expanded(child: _AccessArtwork(wide: true)),
-                            const SizedBox(width: 20),
-                            Expanded(
-                              child: accessForm(context, accessMode, false),
-                            ),
+                            if (!keyboard)
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(24),
+                                child: Image.asset(
+                                  'assets/images/auth-coffee-sunrise.webp',
+                                  width: double.infinity,
+                                  height: compact ? 94 : 146,
+                                  fit: BoxFit.cover,
+                                  alignment: const Alignment(0, -.15),
+                                  excludeFromSemantics: true,
+                                ),
+                              ),
+                            if (Navigator.canPop(context))
+                              Padding(
+                                padding: const EdgeInsets.all(6),
+                                child: BackButton(
+                                  style: IconButton.styleFrom(
+                                    backgroundColor: colors.surface,
+                                    foregroundColor: colors.text,
+                                  ),
+                                ),
+                              ),
                           ],
                         ),
-                      )
-                      : accessForm(context, accessMode, accessMode),
-            ),
-          );
-        },
-      ),
-    ),
-  );
-
-  Widget accessForm(
-    BuildContext context,
-    bool accessMode,
-    bool showArtwork,
-  ) => Form(
-    key: form,
-    child: ListView(
-      padding: fieldPagePadding,
-      children: [
-        if (showArtwork) ...[
-          FieldCover(
-            asset: 'auth-coffee-sunrise.webp',
-            minHeight: 148,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: const TextStyle(
-                    fontSize: 24,
-                    height: 1.15,
-                    fontWeight: FontWeight.w800,
+                      if (!keyboard) ...[
+                        SizedBox(height: compact ? 12 : 20),
+                        Text(
+                          title,
+                          textAlign: TextAlign.center,
+                          style: Theme.of(
+                            context,
+                          ).textTheme.headlineSmall?.copyWith(
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -.5,
+                            height: 1.15,
+                          ),
+                        ),
+                        if (!access) ...[
+                          smallGap,
+                          Text(
+                            mode == AuthMode.forgot
+                                ? 'Te enviaremos un enlace para crear una contraseña nueva.'
+                                : 'Usa una contraseña de al menos 8 caracteres.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(color: colors.muted),
+                          ),
+                        ],
+                        SizedBox(height: compact ? 14 : 20),
+                      ],
+                      if (access) ...[
+                        Material(
+                          color: colors.elevated,
+                          borderRadius: BorderRadius.circular(18),
+                          child: Padding(
+                            padding: const EdgeInsets.all(4),
+                            child: Row(
+                              children: [
+                                for (final entry in const [
+                                  (AuthMode.login, 'Iniciar sesión'),
+                                  (AuthMode.register, 'Crear cuenta'),
+                                ])
+                                  Expanded(
+                                    child: Semantics(
+                                      selected: entry.$1 == mode,
+                                      child: TextButton(
+                                        style: TextButton.styleFrom(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 6,
+                                            vertical: 10,
+                                          ),
+                                          minimumSize: const Size(0, 44),
+                                          tapTargetSize:
+                                              MaterialTapTargetSize.shrinkWrap,
+                                          backgroundColor:
+                                              entry.$1 == mode
+                                                  ? colors.surface
+                                                  : Colors.transparent,
+                                          foregroundColor:
+                                              entry.$1 == mode
+                                                  ? colors.accent
+                                                  : colors.muted,
+                                          shape: RoundedRectangleBorder(
+                                            borderRadius: BorderRadius.circular(
+                                              14,
+                                            ),
+                                          ),
+                                        ),
+                                        onPressed:
+                                            busy
+                                                ? null
+                                                : () => selectMode(entry.$1),
+                                        child: Text(
+                                          entry.$2,
+                                          textAlign: TextAlign.center,
+                                          style: TextStyle(
+                                            fontWeight:
+                                                entry.$1 == mode
+                                                    ? FontWeight.w800
+                                                    : FontWeight.w500,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        gap,
+                      ],
+                      accessForm(context),
+                    ],
                   ),
                 ),
-                smallGap,
-                Text(
-                  mode == AuthMode.login
-                      ? 'Consulta tu parcela y tus tareas de hoy.'
-                      : 'Lleva el seguimiento de tus cultivos.',
-                  style: const TextStyle(fontSize: 15, height: 1.35),
-                ),
-              ],
-            ),
-          ),
-          gap,
-        ],
-        if (accessMode) ...[
-          SegmentedButton<AuthMode>(
-            style: SegmentedButton.styleFrom(
-              selectedBackgroundColor: context.agroColors.accent,
-              selectedForegroundColor: Theme.of(context).colorScheme.onPrimary,
-              minimumSize: const Size(0, 48),
-            ),
-            showSelectedIcon: false,
-            segments: const [
-              ButtonSegment(
-                value: AuthMode.login,
-                label: Text('Iniciar sesión'),
               ),
-              ButtonSegment(
-                value: AuthMode.register,
-                label: Text('Crear cuenta'),
-              ),
-            ],
-            selected: {mode},
-            onSelectionChanged:
-                busy
-                    ? null
-                    : (modes) {
-                      final selectedMode = modes.single;
-                      if (selectedMode == mode) return;
-                      setState(() {
-                        mode = selectedMode;
-                        password.clear();
-                        confirmation.clear();
-                        obscure = true;
-                        accepted = false;
-                        error = null;
-                        success = null;
-                      });
-                    },
-          ),
-          const SizedBox(height: 14),
-        ],
-        if (mode == AuthMode.forgot) ...[
-          Center(
-            child: CircleAvatar(
-              radius: 41,
-              backgroundColor: context.agroColors.elevated,
-              child: Icon(
-                Icons.mail_outline,
-                color: context.agroColors.accent,
-                size: 39,
-              ),
-            ),
-          ),
-          const SizedBox(height: 22),
-        ],
-        if (!showArtwork) ...[
-          Text(title, style: Theme.of(context).textTheme.headlineSmall),
-          smallGap,
-          Text(switch (mode) {
-            AuthMode.register => 'Después podrás agregar tus cultivos.',
-            AuthMode.forgot =>
-              'Te enviaremos un enlace para crear una contraseña nueva.',
-            AuthMode.login => 'Inicia sesión y continúa donde lo dejaste.',
-            AuthMode.reset =>
-              'Usa una contraseña única de al menos 8 caracteres.',
-          }, style: TextStyle(color: context.agroColors.muted, fontSize: 15)),
-          const SizedBox(height: 20),
-        ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget accessForm(BuildContext context) => Form(
+    key: form,
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
         if (mode == AuthMode.register)
           formField(
             'Nombre completo',
@@ -600,7 +544,7 @@ class _AuthPageState extends State<AuthPage> {
                             : 'Usa al menos 8 caracteres.')
                         : null,
           ),
-          gap,
+          if (mode == AuthMode.reset) gap,
         ],
         if (mode == AuthMode.reset)
           formField(
@@ -612,32 +556,32 @@ class _AuthPageState extends State<AuthPage> {
                         ? null
                         : 'Las contraseñas no coinciden.',
           ),
-        if (mode == AuthMode.login)
-          Align(
-            alignment: Alignment.centerRight,
-            child: TextButton(
-              onPressed:
-                  () =>
-                      pushPage(context, const AuthPage(mode: AuthMode.forgot)),
-              child: const Text('Olvidé mi contraseña'),
-            ),
-          ),
+        if (mode == AuthMode.login) gap,
         if (mode == AuthMode.register) ...[
-          CheckboxListTile(
-            value: accepted,
-            contentPadding: EdgeInsets.zero,
-            controlAffinity: ListTileControlAffinity.leading,
-            onChanged: (value) => setState(() => accepted = value ?? false),
-            title: const Text(
-              'He leído la información de privacidad.',
-              style: TextStyle(fontSize: 14),
-            ),
+          Row(
+            children: [
+              Checkbox(
+                value: accepted,
+                onChanged:
+                    busy ? null : (v) => setState(() => accepted = v ?? false),
+                semanticLabel: 'Acepto la información de privacidad',
+              ),
+              Expanded(
+                child: TextButton(
+                  style: TextButton.styleFrom(
+                    padding: EdgeInsets.zero,
+                    alignment: Alignment.centerLeft,
+                  ),
+                  onPressed: () => pushPage(context, const PrivacyPage()),
+                  child: const Text(
+                    'He leído la información de privacidad.',
+                    style: TextStyle(decoration: TextDecoration.underline),
+                  ),
+                ),
+              ),
+            ],
           ),
-          TextButton(
-            onPressed: () => pushPage(context, const PrivacyPage()),
-            child: const Text('Leer información de privacidad'),
-          ),
-          gap,
+          smallGap,
         ],
         if (error != null) ...[ErrorPanel(error!), gap],
         if (success != null) ...[
@@ -649,6 +593,17 @@ class _AuthPageState extends State<AuthPage> {
         ],
         if (!(mode == AuthMode.register && success != null))
           PrimaryButton(action, busy: busy, onPressed: submit),
+        if (mode == AuthMode.login)
+          TextButton(
+            onPressed:
+                busy
+                    ? null
+                    : () => pushPage(
+                      context,
+                      const AuthPage(mode: AuthMode.forgot),
+                    ),
+            child: const Text('Olvidé mi contraseña'),
+          ),
         if (success != null && mode == AuthMode.register) ...[
           OutlinedButton.icon(
             onPressed: busy ? null : resend,
@@ -672,57 +627,6 @@ class _AuthPageState extends State<AuthPage> {
             child: const Text('Ir a iniciar sesión'),
           ),
         ],
-      ],
-    ),
-  );
-}
-
-class _AccessArtwork extends StatelessWidget {
-  const _AccessArtwork({this.wide = false});
-  final bool wide;
-
-  @override
-  Widget build(BuildContext context) => ClipRRect(
-    borderRadius: BorderRadius.circular(24),
-    child: Stack(
-      fit: StackFit.expand,
-      children: [
-        Image.asset(
-          'assets/images/auth-coffee-sunrise.webp',
-          fit: BoxFit.cover,
-          alignment: const Alignment(.2, .1),
-          excludeFromSemantics: true,
-        ),
-        const DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              colors: [Color(0xe603291e), Color(0x3303291e)],
-            ),
-          ),
-        ),
-        Align(
-          alignment: wide ? const Alignment(-1, -.58) : Alignment.centerLeft,
-          child: Padding(
-            padding: EdgeInsets.all(wide ? 38 : 17),
-            child: Text.rich(
-              const TextSpan(
-                children: [
-                  TextSpan(text: 'El primer paso\nempieza en\n'),
-                  TextSpan(
-                    text: 'tu parcela',
-                    style: TextStyle(color: Color(0xffc3f85c)),
-                  ),
-                ],
-              ),
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: wide ? 36 : 20,
-                height: 1.06,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-          ),
-        ),
       ],
     ),
   );
