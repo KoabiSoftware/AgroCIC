@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -95,24 +97,46 @@ class FieldCover extends StatelessWidget {
   );
 }
 
-class AppRefresh extends StatelessWidget {
-  const AppRefresh({super.key, required this.child});
+/// Only the four main tabs own this gesture. Detail routes use normal scrolling.
+class TabRefresh extends StatelessWidget {
+  const TabRefresh({super.key, required this.child});
   final Widget child;
+
+  Future<void> _refresh(BuildContext context) async {
+    final app = context.read<AppState>();
+    if (app.refreshingAll || ModalRoute.of(context)?.isCurrent == false) return;
+    unawaited(context.read<PlatformStatus?>()?.refresh());
+    // A slow network must not hold the indicator over the page indefinitely.
+    await app.refreshAll().timeout(
+      const Duration(seconds: 6),
+      onTimeout: () {
+        if (context.mounted &&
+            TickerMode.valuesOf(context).enabled &&
+            ModalRoute.of(context)?.isCurrent == true) {
+          showMessage(context, 'La actualización continúa en segundo plano.');
+        }
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) => RefreshIndicator(
-    onRefresh: () async {
-      final platform = context.read<PlatformStatus?>();
-      await Future.wait([
-        context.read<AppState>().refreshAll(),
-        if (platform != null) platform.refresh(),
-      ]);
-    },
+    displacement: 30,
+    strokeWidth: 2.5,
+    triggerMode: RefreshIndicatorTriggerMode.onEdge,
+    onRefresh: () => _refresh(context),
     notificationPredicate:
-        (notice) => notice.metrics.axis == Axis.vertical && notice.depth == 0,
+        (notice) =>
+            notice.depth == 0 &&
+            notice.metrics.axisDirection == AxisDirection.down,
     child: ScrollConfiguration(
-      behavior: ScrollConfiguration.of(
-        context,
-      ).copyWith(physics: const AlwaysScrollableScrollPhysics()),
+      behavior: ScrollConfiguration.of(context).copyWith(
+        overscroll: false,
+        // Keep short lists draggable without removing their scroll boundaries.
+        physics: const ClampingScrollPhysics(
+          parent: AlwaysScrollableScrollPhysics(),
+        ),
+      ),
       child: child,
     ),
   );
@@ -177,7 +201,7 @@ class AgroPage extends StatelessWidget {
                     style: TextStyle(color: context.agroColors.muted),
                   ),
                 ),
-              Expanded(child: AppRefresh(child: child)),
+              Expanded(child: child),
             ],
           ),
         ),

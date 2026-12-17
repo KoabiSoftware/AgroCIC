@@ -199,48 +199,43 @@ class _GuideGalleryState extends State<GuideGallery> {
 
 class GuideBanners extends StatelessWidget {
   const GuideBanners({super.key});
+
   @override
   Widget build(BuildContext context) => Column(
     children: [
       for (final item in const [
-        ('pests', 'leaf-report.webp', 'Identifica señales de daño'),
-        ('deficiency', 'cafe.webp', 'Reconoce lo que le falta a tu planta'),
-        ('work', 'tools.webp', 'Aprende cada labor paso a paso'),
+        ('pests', 'leaf-report.webp'),
+        ('deficiency', 'cafe.webp'),
+        ('work', 'tools.webp'),
       ])
         Padding(
-          padding: const EdgeInsets.only(bottom: 12),
+          padding: const EdgeInsets.only(bottom: 8),
           child: FieldCover(
             asset: item.$2,
-            minHeight: 132,
+            minHeight: 70,
             onTap:
                 () => pushPage(context, ParcelServicePage(category: item.$1)),
             child: Row(
               children: [
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        _guideCategories[item.$1]!,
-                        style: const TextStyle(
-                          fontSize: 20,
-                          height: 1.16,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      smallGap,
-                      Text(
-                        item.$3,
-                        style: const TextStyle(fontSize: 13, height: 1.3),
-                      ),
-                    ],
+                  child: Text(
+                    _guideCategories[item.$1]!,
+                    style: const TextStyle(
+                      fontSize: 16,
+                      height: 1.18,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
-                const SizedBox(width: 18),
+                const SizedBox(width: 12),
                 const CircleAvatar(
-                  radius: 16,
-                  backgroundColor: Color(0x42ffffff),
-                  child: Icon(Icons.chevron_right, color: Colors.white),
+                  radius: 14,
+                  backgroundColor: Color(0x660b261b),
+                  child: Icon(
+                    Icons.chevron_right_rounded,
+                    color: Colors.white,
+                    size: 22,
+                  ),
                 ),
               ],
             ),

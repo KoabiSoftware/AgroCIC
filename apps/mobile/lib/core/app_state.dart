@@ -151,12 +151,15 @@ class AppState extends ChangeNotifier {
     unawaited(_storeGuides(actor));
   }
 
+  bool get refreshingAll => _refreshing != null;
+
   Future<void> refreshAll() {
     final actor = userId;
     if (actor == null) return Future.value();
     final epoch = api.sessionEpoch;
     bool current() => userId == actor && api.sessionEpoch == epoch;
     Future<void> run() async {
+      if (!current()) return;
       await refresh();
       if (!current() || profile.isEmpty) return;
       final crop = selectedCropId;
@@ -180,7 +183,7 @@ class AppState extends ChangeNotifier {
       ]);
     }
 
-    return _refreshing ??= run().whenComplete(() {
+    return _refreshing ??= Future<void>.microtask(run).whenComplete(() {
       if (current()) _refreshing = null;
     });
   }
@@ -268,7 +271,7 @@ class AppState extends ChangeNotifier {
       loading = profile.isEmpty;
       _watchAccountPlan(id);
     }
-    notifyListeners();
+    if (!refreshingAll || loading) notifyListeners();
     try {
       final userProfile = await api.get('/me');
       if (userId != id || _loadedUser != id || epoch != _refreshEpoch) return;
@@ -429,7 +432,7 @@ class AppState extends ChangeNotifier {
         _loadedUser == actor &&
         request == _summaryRequest) {
       summary = asJson(result);
-      if (cachedDownload('/crops/$cropId/reports') == null) {
+      if (!refreshingAll && cachedDownload('/crops/$cropId/reports') == null) {
         unawaited(
           downloaded(
             '/crops/$cropId/reports',
@@ -443,7 +446,9 @@ class AppState extends ChangeNotifier {
         );
       }
     }
-    if (userId == actor && _loadedUser == actor) notifyListeners();
+    if (userId == actor && _loadedUser == actor && !refreshingAll) {
+      notifyListeners();
+    }
   }
 
   Future<void> selectCrop(String id) async {

@@ -296,7 +296,7 @@ class WorkTab extends StatelessWidget {
             load: () async {
               try {
                 final agenda = await state.downloaded(agendaPath);
-                state.refreshTaskReminders();
+                if (!state.refreshingAll) state.refreshTaskReminders();
                 return agenda;
               } catch (error) {
                 return {

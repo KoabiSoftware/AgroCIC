@@ -98,7 +98,9 @@ void main() {
       expect(find.text('Agregar parcela'), findsOneWidget);
       expect(find.text('Completar ficha'), findsOneWidget);
       final compact = width < 640;
-      final link = find.text(compact ? 'Guías de campo' : 'Ficha del cultivo');
+      final link = find.text(
+        compact ? 'Labores del cultivo' : 'Ficha del cultivo',
+      );
       if (compact) {
         expect(find.text('Hola, Ana'), findsOneWidget);
         expect(find.text('23.5 °C'), findsOneWidget);
@@ -112,12 +114,22 @@ void main() {
       await tester.scrollUntilVisible(
         link,
         180,
-        scrollable: find.ancestor(
-          of: find.byType(ParcelBanner).first,
-          matching: find.byType(Scrollable),
-        ).first,
+        scrollable:
+            find
+                .ancestor(
+                  of: find.byType(ParcelBanner).first,
+                  matching: find.byType(Scrollable),
+                )
+                .first,
       );
       expect(link, findsOneWidget);
+      if (compact) {
+        expect(find.text('Guías de campo'), findsNothing);
+        expect(find.text('Plagas y enfermedades'), findsOneWidget);
+        expect(find.text('Deficiencias de nutrientes'), findsOneWidget);
+        expect(find.byTooltip('Buscar guías'), findsOneWidget);
+        expect(find.byTooltip('Guías favoritas'), findsOneWidget);
+      }
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
       state.dispose();

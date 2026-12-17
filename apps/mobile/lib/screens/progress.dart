@@ -49,241 +49,233 @@ class ProgressTab extends StatelessWidget {
             target > floor
                 ? ((points - floor) / (target - floor)).clamp(0.0, 1.0)
                 : 1.0;
-        return AppRefresh(
-          child: ListView(
-            padding: fieldTabPadding,
-            children: [
-              FieldCover(
-                asset: 'hero-farm.webp',
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Nivel ${level['tier'] ?? 1}',
-                                style: const TextStyle(
-                                  color: Color(0xffbaf08e),
-                                  fontWeight: FontWeight.w700,
-                                ),
+        return ListView(
+          padding: fieldTabPadding,
+          children: [
+            FieldCover(
+              asset: 'hero-farm.webp',
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Nivel ${level['tier'] ?? 1}',
+                              style: const TextStyle(
+                                color: Color(0xffbaf08e),
+                                fontWeight: FontWeight.w700,
                               ),
-                              const SizedBox(height: 4),
-                              Text(
-                                stringOf(level['label'], 'Productor inicial'),
-                                style: const TextStyle(
-                                  fontSize: 22,
-                                  height: 1.17,
-                                  fontWeight: FontWeight.w800,
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              stringOf(level['label'], 'Productor inicial'),
+                              style: const TextStyle(
+                                fontSize: 22,
+                                height: 1.17,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (target > floor) ...[
+                        const SizedBox(width: 12),
+                        SizedBox.square(
+                          dimension: 72,
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              CircularProgressIndicator(
+                                value: ratio,
+                                strokeWidth: 7,
+                                strokeCap: StrokeCap.round,
+                                color: const Color(0xffbaf08e),
+                                backgroundColor: Colors.white24,
+                                semanticsLabel: 'Avance al siguiente nivel',
+                              ),
+                              Center(
+                                child: Text(
+                                  '${(ratio * 100).floor()}%',
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 16,
+                                  ),
                                 ),
                               ),
                             ],
                           ),
                         ),
-                        if (target > floor) ...[
-                          const SizedBox(width: 12),
-                          SizedBox.square(
-                            dimension: 72,
-                            child: Stack(
-                              fit: StackFit.expand,
+                      ],
+                    ],
+                  ),
+                  gap,
+                  if (target > floor)
+                    Text(
+                      'Te faltan $remaining puntos para ${next['label'] ?? 'el siguiente nivel'}.',
+                    )
+                  else if (level['tier'] == 3)
+                    const Text('Alcanzaste el nivel más alto.'),
+                  TextButton.icon(
+                    style: TextButton.styleFrom(
+                      foregroundColor: Colors.white,
+                      padding: EdgeInsets.zero,
+                    ),
+                    onPressed: () => showProgressHelp(context),
+                    icon: const Icon(Icons.help_outline, size: 18),
+                    label: const Text('¿Cómo funciona?'),
+                  ),
+                ],
+              ),
+            ),
+            smallGap,
+            IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    child: _Balance(label: 'Puntos acumulados', value: points),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _Balance(
+                      label: 'Monedas disponibles',
+                      value: coins,
+                      coins: true,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (progress['totals'] != null) ...[
+              const SectionTitle('Mi actividad'),
+              Surface(
+                child: LayoutBuilder(
+                  builder: (context, box) {
+                    final totals = asJson(progress['totals']);
+                    return Wrap(
+                      spacing: 12,
+                      runSpacing: 18,
+                      children: [
+                        for (final fact in [
+                          ('plots', 'Parcelas'),
+                          ('reports', 'Reportes'),
+                          ('activities', 'Labores'),
+                          ('lessons', 'Lecciones'),
+                        ])
+                          SizedBox(
+                            width: (box.maxWidth - 12) / 2,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                CircularProgressIndicator(
-                                  value: ratio,
-                                  strokeWidth: 7,
-                                  strokeCap: StrokeCap.round,
-                                  color: const Color(0xffbaf08e),
-                                  backgroundColor: Colors.white24,
-                                  semanticsLabel: 'Avance al siguiente nivel',
+                                Text(
+                                  '${totals[fact.$1] ?? 0}',
+                                  style:
+                                      Theme.of(context).textTheme.headlineSmall,
                                 ),
-                                Center(
-                                  child: Text(
-                                    '${(ratio * 100).floor()}%',
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w800,
-                                      fontSize: 16,
-                                    ),
-                                  ),
+                                Text(
+                                  fact.$2,
+                                  style: TextStyle(color: colors.muted),
                                 ),
                               ],
                             ),
                           ),
-                        ],
                       ],
+                    );
+                  },
+                ),
+              ),
+            ],
+            if (asList(progress['levels']).isNotEmpty)
+              const SectionTitle('Niveles'),
+            for (final item in asList(progress['levels'])) ...[
+              Surface(
+                color: item['tier'] == level['tier'] ? colors.softGreen : null,
+                child: ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  leading: CircleAvatar(
+                    backgroundColor: colors.softGreen,
+                    child: Text(
+                      '${item['tier']}',
+                      style: TextStyle(color: colors.accent),
                     ),
-                    gap,
-                    if (target > floor)
-                      Text(
-                        'Te faltan $remaining puntos para ${next['label'] ?? 'el siguiente nivel'}.',
-                      )
-                    else if (level['tier'] == 3)
-                      const Text('Alcanzaste el nivel más alto.'),
-                    TextButton.icon(
-                      style: TextButton.styleFrom(
-                        foregroundColor: Colors.white,
-                        padding: EdgeInsets.zero,
-                      ),
-                      onPressed: () => showProgressHelp(context),
-                      icon: const Icon(Icons.help_outline, size: 18),
-                      label: const Text('¿Cómo funciona?'),
+                  ),
+                  title: Text(stringOf(item['label'])),
+                  subtitle: Text('${item['minimum_points']} puntos'),
+                  trailing:
+                      points >= (item['minimum_points'] as num? ?? 0)
+                          ? Icon(
+                            Icons.check,
+                            color: colors.accent,
+                            semanticLabel: 'Alcanzado',
+                          )
+                          : null,
+                ),
+              ),
+              smallGap,
+            ],
+            const SectionTitle('Capacitaciones para canjear'),
+            if (courses.isEmpty)
+              const Text(
+                'Las capacitaciones para canjear aparecerán aquí cuando se publiquen.',
+              ),
+            for (final course in courses) ...[
+              Surface(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      stringOf(course['title']),
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    Text(stringOf(course['description'])),
+                    smallGap,
+                    CourseRewardAction(
+                      course: course,
+                      onChange: reload,
+                      onOpen:
+                          () => pushPage(
+                            context,
+                            CourseDetailPage(id: stringOf(course['id'])),
+                          ),
                     ),
                   ],
                 ),
               ),
               smallGap,
-              IntrinsicHeight(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(
-                      child: _Balance(
-                        label: 'Puntos acumulados',
-                        value: points,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: _Balance(
-                        label: 'Monedas disponibles',
-                        value: coins,
-                        coins: true,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              if (progress['totals'] != null) ...[
-                const SectionTitle('Mi actividad'),
-                Surface(
-                  child: LayoutBuilder(
-                    builder: (context, box) {
-                      final totals = asJson(progress['totals']);
-                      return Wrap(
-                        spacing: 12,
-                        runSpacing: 18,
-                        children: [
-                          for (final fact in [
-                            ('plots', 'Parcelas'),
-                            ('reports', 'Reportes'),
-                            ('activities', 'Labores'),
-                            ('lessons', 'Lecciones'),
-                          ])
-                            SizedBox(
-                              width: (box.maxWidth - 12) / 2,
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    '${totals[fact.$1] ?? 0}',
-                                    style:
-                                        Theme.of(
-                                          context,
-                                        ).textTheme.headlineSmall,
-                                  ),
-                                  Text(
-                                    fact.$2,
-                                    style: TextStyle(color: colors.muted),
-                                  ),
-                                ],
-                              ),
-                            ),
-                        ],
-                      );
-                    },
-                  ),
-                ),
-              ],
-              if (asList(progress['levels']).isNotEmpty)
-                const SectionTitle('Niveles'),
-              for (final item in asList(progress['levels'])) ...[
-                Surface(
-                  color:
-                      item['tier'] == level['tier'] ? colors.softGreen : null,
-                  child: ListTile(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    leading: CircleAvatar(
-                      backgroundColor: colors.softGreen,
-                      child: Text(
-                        '${item['tier']}',
-                        style: TextStyle(color: colors.accent),
-                      ),
-                    ),
-                    title: Text(stringOf(item['label'])),
-                    subtitle: Text('${item['minimum_points']} puntos'),
-                    trailing:
-                        points >= (item['minimum_points'] as num? ?? 0)
-                            ? Icon(
-                              Icons.check,
-                              color: colors.accent,
-                              semanticLabel: 'Alcanzado',
-                            )
-                            : null,
-                  ),
-                ),
-                smallGap,
-              ],
-              const SectionTitle('Capacitaciones para canjear'),
-              if (courses.isEmpty)
-                const Text(
-                  'Las capacitaciones para canjear aparecerán aquí cuando se publiquen.',
-                ),
-              for (final course in courses) ...[
-                Surface(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        stringOf(course['title']),
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                      Text(stringOf(course['description'])),
-                      smallGap,
-                      CourseRewardAction(
-                        course: course,
-                        onChange: reload,
-                        onOpen:
-                            () => pushPage(
-                              context,
-                              CourseDetailPage(id: stringOf(course['id'])),
-                            ),
-                      ),
-                    ],
-                  ),
-                ),
-                smallGap,
-              ],
-              OutlinedButton(
-                onPressed: () async {
-                  await pushPage(context, const CoursesPage());
-                  if (context.mounted) reload();
-                },
-                child: const Text('Ver catálogo'),
-              ),
-              if (asList(progress['bonuses']).isNotEmpty)
-                const SectionTitle('Herramientas por nivel'),
-              for (final bonus in asList(progress['bonuses'])) ...[
-                ActionRow(
-                  icon:
-                      bonus['items'] == null
-                          ? Icons.lock_outline
-                          : Icons.checklist,
-                  title: stringOf(bonus['title']),
-                  subtitle:
-                      bonus['items'] == null
-                          ? 'Disponible en el nivel ${bonus['tier']}'
-                          : stringOf(bonus['description']),
-                  onTap:
-                      bonus['items'] == null
-                          ? null
-                          : () => showRewardBonus(context, bonus),
-                ),
-                smallGap,
-              ],
             ],
-          ),
+            OutlinedButton(
+              onPressed: () async {
+                await pushPage(context, const CoursesPage());
+                if (context.mounted) reload();
+              },
+              child: const Text('Ver catálogo'),
+            ),
+            if (asList(progress['bonuses']).isNotEmpty)
+              const SectionTitle('Herramientas por nivel'),
+            for (final bonus in asList(progress['bonuses'])) ...[
+              ActionRow(
+                icon:
+                    bonus['items'] == null
+                        ? Icons.lock_outline
+                        : Icons.checklist,
+                title: stringOf(bonus['title']),
+                subtitle:
+                    bonus['items'] == null
+                        ? 'Disponible en el nivel ${bonus['tier']}'
+                        : stringOf(bonus['description']),
+                onTap:
+                    bonus['items'] == null
+                        ? null
+                        : () => showRewardBonus(context, bonus),
+              ),
+              smallGap,
+            ],
+          ],
         );
       },
     );

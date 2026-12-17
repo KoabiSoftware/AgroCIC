@@ -70,251 +70,243 @@ class ProfileTab extends StatelessWidget {
             ? null
             : DateTime.now().difference(lastRecord).inDays.clamp(0, 99999);
 
-    return AppRefresh(
-      child: ListView(
-        padding: fieldTabPadding,
-        children: [
-          FieldCover(
-            asset: 'field-aerial.webp',
-            minHeight: 140,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    const CircleAvatar(
-                      radius: 31,
-                      backgroundColor: Colors.white,
-                      child: ProfileAvatar(size: 58),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            name,
-                            style: const TextStyle(
-                              fontSize: 21,
-                              height: 1.17,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            switch (state.profile['role']) {
-                              'admin' => 'Administrador',
-                              'agronomist' => 'Agrónomo',
-                              _ => 'Agricultor',
-                            },
-                            style: const TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                smallGap,
-                FilledButton.icon(
-                  style: FilledButton.styleFrom(
+    return ListView(
+      padding: fieldTabPadding,
+      children: [
+        FieldCover(
+          asset: 'field-aerial.webp',
+          minHeight: 140,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const CircleAvatar(
+                    radius: 31,
                     backgroundColor: Colors.white,
-                    foregroundColor: const Color(0xff174533),
-                    minimumSize: const Size(0, 42),
+                    child: ProfileAvatar(size: 58),
                   ),
-                  onPressed: () => pushPage(context, const EditProfilePage()),
-                  icon: const Icon(Icons.edit_outlined, size: 17),
-                  label: const Text('Editar perfil'),
-                ),
-              ],
-            ),
-          ),
-          smallGap,
-          Surface(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 14),
-            onTap: onProgress,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                for (final fact in [
-                  ('Parcelas', state.crops.length),
-                  (
-                    'Reportes',
-                    asJson(state.progress['totals'])['reports'] ?? '—',
-                  ),
-                  ('Puntos', state.progress['points'] ?? 0),
-                ])
+                  const SizedBox(width: 12),
                   Expanded(
                     child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          '${fact.$2}',
-                          style: Theme.of(context).textTheme.titleLarge,
+                          name,
+                          style: const TextStyle(
+                            fontSize: 21,
+                            height: 1.17,
+                            fontWeight: FontWeight.w800,
+                          ),
                         ),
+                        const SizedBox(height: 4),
                         Text(
-                          fact.$1,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: context.agroColors.muted,
-                            fontSize: 13,
+                          switch (state.profile['role']) {
+                            'admin' => 'Administrador',
+                            'agronomist' => 'Agrónomo',
+                            _ => 'Agricultor',
+                          },
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w500,
                           ),
                         ),
                       ],
                     ),
                   ),
-              ],
-            ),
+                ],
+              ),
+              smallGap,
+              FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: Colors.white,
+                  foregroundColor: const Color(0xff174533),
+                  minimumSize: const Size(0, 42),
+                ),
+                onPressed: () => pushPage(context, const EditProfilePage()),
+                icon: const Icon(Icons.edit_outlined, size: 17),
+                label: const Text('Editar perfil'),
+              ),
+            ],
           ),
-          if (state.queue.count > 0)
-            TextButton(
-              onPressed: () => pushPage(context, const SyncPage()),
-              child: Text('${state.queue.count} pendientes de sincronizar'),
-            ),
-          ResponsiveSections(
-            first: [
-              if (state.crop case final crop?) ...[
-                const SectionTitle('Mi parcela'),
-                Surface(
+        ),
+        smallGap,
+        Surface(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 14),
+          onTap: onProgress,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final fact in [
+                ('Parcelas', state.crops.length),
+                (
+                  'Reportes',
+                  asJson(state.progress['totals'])['reports'] ?? '—',
+                ),
+                ('Puntos', state.progress['points'] ?? 0),
+              ])
+                Expanded(
                   child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Text(
-                        stringOf(crop['name']),
-                        style: Theme.of(context).textTheme.titleMedium,
+                        '${fact.$2}',
+                        style: Theme.of(context).textTheme.titleLarge,
                       ),
-                      gap,
-                      for (final fact in [
-                        (
-                          'Cultivo',
-                          stringOf(
-                            asJson(crop['crop_type'])['name'],
-                            'Por confirmar',
-                          ),
+                      Text(
+                        fact.$1,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: context.agroColors.muted,
+                          fontSize: 13,
                         ),
-                        (
-                          'Etapa',
-                          stageLabels[crop['stage']] ?? 'Por confirmar',
-                        ),
-                        (
-                          'Último reporte',
-                          switch (days) {
-                            null => 'Sin reportes',
-                            0 => 'Hoy',
-                            1 => 'Hace 1 día',
-                            _ => 'Hace $days días',
-                          },
-                        ),
-                      ])
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 8),
-                          child: Text('${fact.$1} · ${fact.$2}'),
-                        ),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          OutlinedButton(
-                            onPressed:
-                                () => pushPage(
-                                  context,
-                                  const ParcelServicePage(),
-                                ),
-                            child: const Text('Guías de campo'),
-                          ),
-                          if (state.crops.length > 1)
-                            DropdownButton<String>(
-                              value: state.selectedCropId,
-                              isExpanded: true,
-                              items: [
-                                for (final c in state.crops)
-                                  DropdownMenuItem(
-                                    value: stringOf(c['id']),
-                                    child: Text(
-                                      stringOf(c['name']),
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                              ],
-                              onChanged: (id) {
-                                if (id != null) state.selectCrop(id);
-                              },
-                            ),
-                        ],
                       ),
                     ],
                   ),
                 ),
-              ],
-              const SectionTitle('Aprendizaje y plan'),
-              ActionRow(
-                icon: Icons.school_outlined,
-                title: 'Capacitaciones',
-                subtitle: 'Ver cursos y canjes',
-                onTap: () => pushPage(context, const CoursesPage()),
-              ),
-              smallGap,
-              ActionRow(
-                icon: Icons.badge_outlined,
-                title:
-                    state.profile['modality'] == 'premium'
-                        ? 'Premium'
-                        : 'Gratuito',
-                subtitle: 'Consulta los beneficios de tu plan',
-                onTap: () => pushPage(context, const ModalityPage()),
-              ),
             ],
-            second: [
-              const SectionTitle('Preferencias y seguridad'),
-              ActionRow(
-                icon: Icons.notifications_outlined,
-                title: 'Recordatorios de tareas',
-                onTap:
-                    () => pushPage(context, const TaskReminderSettingsPage()),
-              ),
-              ActionRow(
-                icon: Icons.settings_outlined,
-                title: 'Configuración',
-                subtitle: 'Apariencia, notificaciones y acceso',
-                onTap: () => pushPage(context, const SettingsPage()),
-              ),
-              smallGap,
-              ActionRow(
-                icon: Icons.sync_outlined,
-                title: 'Sin conexión',
-                subtitle: 'Consulta tus registros pendientes de sincronizar',
-                onTap: () => pushPage(context, const SyncPage()),
-              ),
-              smallGap,
-              ActionRow(
-                icon: Icons.privacy_tip_outlined,
-                title: 'Tu información y privacidad',
-                onTap: () => pushPage(context, const PrivacyPage()),
-              ),
-              smallGap,
-              ActionRow(
-                icon: Icons.help_outline,
-                title: 'Ayuda para empezar',
-                onTap: () => pushPage(context, const HelpPage()),
-              ),
-              if (state.crop case final selected?)
-                ExpansionTile(
-                  title: const Text('Administrar parcela'),
+          ),
+        ),
+        if (state.queue.count > 0)
+          TextButton(
+            onPressed: () => pushPage(context, const SyncPage()),
+            child: Text('${state.queue.count} pendientes de sincronizar'),
+          ),
+        ResponsiveSections(
+          first: [
+            if (state.crop case final crop?) ...[
+              const SectionTitle('Mi parcela'),
+              Surface(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    TextButton(
-                      onPressed: () => confirmDeleteParcel(context, selected),
-                      style: TextButton.styleFrom(
-                        foregroundColor: context.agroColors.error,
+                    Text(
+                      stringOf(crop['name']),
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    gap,
+                    for (final fact in [
+                      (
+                        'Cultivo',
+                        stringOf(
+                          asJson(crop['crop_type'])['name'],
+                          'Por confirmar',
+                        ),
                       ),
-                      child: Text('Eliminar parcela · ${selected['name']}'),
+                      ('Etapa', stageLabels[crop['stage']] ?? 'Por confirmar'),
+                      (
+                        'Último reporte',
+                        switch (days) {
+                          null => 'Sin reportes',
+                          0 => 'Hoy',
+                          1 => 'Hace 1 día',
+                          _ => 'Hace $days días',
+                        },
+                      ),
+                    ])
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Text('${fact.$1} · ${fact.$2}'),
+                      ),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        OutlinedButton(
+                          onPressed:
+                              () =>
+                                  pushPage(context, const ParcelServicePage()),
+                          child: const Text('Guías de campo'),
+                        ),
+                        if (state.crops.length > 1)
+                          DropdownButton<String>(
+                            value: state.selectedCropId,
+                            isExpanded: true,
+                            items: [
+                              for (final c in state.crops)
+                                DropdownMenuItem(
+                                  value: stringOf(c['id']),
+                                  child: Text(
+                                    stringOf(c['name']),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                            ],
+                            onChanged: (id) {
+                              if (id != null) state.selectCrop(id);
+                            },
+                          ),
+                      ],
                     ),
                   ],
                 ),
+              ),
             ],
-          ),
-        ],
-      ),
+            const SectionTitle('Aprendizaje y plan'),
+            ActionRow(
+              icon: Icons.school_outlined,
+              title: 'Capacitaciones',
+              subtitle: 'Ver cursos y canjes',
+              onTap: () => pushPage(context, const CoursesPage()),
+            ),
+            smallGap,
+            ActionRow(
+              icon: Icons.badge_outlined,
+              title:
+                  state.profile['modality'] == 'premium'
+                      ? 'Premium'
+                      : 'Gratuito',
+              subtitle: 'Consulta los beneficios de tu plan',
+              onTap: () => pushPage(context, const ModalityPage()),
+            ),
+          ],
+          second: [
+            const SectionTitle('Preferencias y seguridad'),
+            ActionRow(
+              icon: Icons.notifications_outlined,
+              title: 'Recordatorios de tareas',
+              onTap: () => pushPage(context, const TaskReminderSettingsPage()),
+            ),
+            ActionRow(
+              icon: Icons.settings_outlined,
+              title: 'Configuración',
+              subtitle: 'Apariencia, notificaciones y acceso',
+              onTap: () => pushPage(context, const SettingsPage()),
+            ),
+            smallGap,
+            ActionRow(
+              icon: Icons.sync_outlined,
+              title: 'Sin conexión',
+              subtitle: 'Consulta tus registros pendientes de sincronizar',
+              onTap: () => pushPage(context, const SyncPage()),
+            ),
+            smallGap,
+            ActionRow(
+              icon: Icons.privacy_tip_outlined,
+              title: 'Tu información y privacidad',
+              onTap: () => pushPage(context, const PrivacyPage()),
+            ),
+            smallGap,
+            ActionRow(
+              icon: Icons.help_outline,
+              title: 'Ayuda para empezar',
+              onTap: () => pushPage(context, const HelpPage()),
+            ),
+            if (state.crop case final selected?)
+              ExpansionTile(
+                title: const Text('Administrar parcela'),
+                children: [
+                  TextButton(
+                    onPressed: () => confirmDeleteParcel(context, selected),
+                    style: TextButton.styleFrom(
+                      foregroundColor: context.agroColors.error,
+                    ),
+                    child: Text('Eliminar parcela · ${selected['name']}'),
+                  ),
+                ],
+              ),
+          ],
+        ),
+      ],
     );
   }
 }

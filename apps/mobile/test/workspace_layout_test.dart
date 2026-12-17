@@ -104,7 +104,7 @@ class RefreshFixture extends LayoutAppState {
 
 void main() {
   testWidgets(
-    'One navigation bar stays on the main tabs and is covered by detail routes and global refresh',
+    'Pull is bounded and global only on the four main tabs, with a stable bar and full-screen guides',
     (tester) async {
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1;
@@ -160,6 +160,24 @@ void main() {
         await tester.pumpAndSettle();
       }
 
+      final indicator = find.byType(RefreshIndicator);
+      final list =
+          find.descendant(of: indicator, matching: find.byType(ListView)).first;
+      final scrollable =
+          find.descendant(of: list, matching: find.byType(Scrollable)).first;
+      ScrollPosition position() =>
+          tester.state<ScrollableState>(scrollable).position;
+
+      // A small tug and an ordinary scroll back to the top are not a refresh.
+      await tester.drag(list, const Offset(0, 40));
+      await tester.pumpAndSettle();
+      await tester.drag(list, const Offset(0, -220));
+      await tester.pumpAndSettle();
+      expect(position().pixels, greaterThan(0));
+      await tester.drag(list, const Offset(0, 550));
+      await tester.pumpAndSettle();
+      expect(position().pixels, 0);
+      expect(state.count, 0);
       for (final (name, index) in [
         ('Aplicar', 1),
         ('Progreso', 2),
@@ -169,26 +187,20 @@ void main() {
         await changeTab(name);
         checkBar(index);
         expect(tester.widget<AppBar>(find.byType(AppBar)), same(header));
+        expect(indicator, findsOneWidget);
+        api.calls.clear();
+        final before = state.count;
+        final pull = await tester.startGesture(tester.getCenter(list));
+        await pull.moveBy(const Offset(0, 35));
+        await tester.pump();
+        await pull.moveBy(const Offset(0, 800));
+        await tester.pump();
+        expect(position().pixels, position().minScrollExtent);
+        expect(state.count, before);
+        await pull.up();
+        await tester.pumpAndSettle();
+        expect(state.count, before + 1);
       }
-      await tester.ensureVisible(find.text('Guías de campo'));
-      await tester.pumpAndSettle();
-      final beforePush = tester.widget<NavigationBar>(bar);
-      final position = tester.getTopLeft(find.text('Guías de campo'));
-      await tester.tap(find.text('Guías de campo'));
-      await tester.pumpAndSettle();
-      expect(bar, findsNothing);
-      expect(find.byType(BackButton), findsOneWidget);
-      expect(
-        tester.element(find.byType(NavigationBar, skipOffstage: false)),
-        same(original),
-      );
-      api.calls.clear();
-      await tester.drag(
-        find.text('Plagas y enfermedades'),
-        const Offset(0, 350),
-      );
-      await tester.pumpAndSettle();
-      expect(state.count, 1);
       expect(
         api.calls,
         containsAll([
@@ -201,21 +213,47 @@ void main() {
           '/crops/crop-0/agenda',
         ]),
       );
+      expect(api.calls.where((path) => path == '/library'), hasLength(1));
+      final guide = find.text('Plagas y enfermedades');
+      await tester.ensureVisible(guide);
+      await tester.pumpAndSettle();
+      final beforePush = tester.widget<NavigationBar>(bar);
+      final guidePosition = tester.getTopLeft(guide);
+      await tester.tap(guide);
+      await tester.pumpAndSettle();
+      expect(bar, findsNothing);
+      expect(indicator, findsNothing);
+      expect(find.byType(BackButton), findsOneWidget);
+      expect(
+        tester.element(find.byType(NavigationBar, skipOffstage: false)),
+        same(original),
+      );
+      expect(find.text('Ficha de prueba en crecimiento'), findsOneWidget);
+      final beforeDetail = state.count;
+      await tester.drag(find.byType(ListView).first, const Offset(0, 400));
+      await tester.pumpAndSettle();
+      expect(state.count, beforeDetail);
       state.updateGuide('guide-any', {'favorite': true});
       await tester.tap(find.byTooltip('Ver favoritas'));
       await tester.pumpAndSettle();
       expect(find.text('Ficha general de prueba'), findsOneWidget);
       expect(find.text('Ficha de prueba en crecimiento'), findsNothing);
       expect(bar, findsNothing);
+      expect(indicator, findsNothing);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-      expect(find.text('Plagas y enfermedades'), findsOneWidget);
+      expect(guide, findsOneWidget);
       expect(bar, findsNothing);
       await tester.pageBack();
       await tester.pumpAndSettle();
       checkBar(0);
       expect(tester.widget<NavigationBar>(bar), same(beforePush));
-      expect(tester.getTopLeft(find.text('Guías de campo')), position);
+      expect(tester.getTopLeft(guide), guidePosition);
+      await tester.tap(find.byTooltip('Guías favoritas'));
+      await tester.pumpAndSettle();
+      expect(find.text('Ficha general de prueba'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
       await changeTab('Perfil');
       checkBar(3);
       await tester.tap(find.byTooltip('Notificaciones'));

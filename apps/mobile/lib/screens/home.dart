@@ -269,8 +269,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
               child: Center(
                 child: ConstrainedBox(
                   constraints: BoxConstraints(maxWidth: 1120),
-                  child:
-                      index == 1 ? AppRefresh(child: tabs[index]) : tabs[index],
+                  child: TabRefresh(child: tabs[index]),
                 ),
               ),
             ),
@@ -603,17 +602,16 @@ class _HomeTabState extends State<HomeTab> {
     final state = context.watch<AppState>();
     final crop = state.crop;
     if (crop == null) {
-      return AppRefresh(
-        child: ListView(
-          padding: fieldPagePadding,
-          children: [
-            if (state.error != null) ...[
-              ErrorPanel(state.error!, onRetry: state.refresh),
-              gap,
-            ],
-            const FirstParcel(),
+      return ListView(
+        padding: fieldPagePadding,
+        children: [
+          if (state.error != null) ...[
+            ErrorPanel(state.error!, onRetry: state.refresh),
+            gap,
           ],
-        ),
+          const FirstParcel(),
+          const _HomeGuides(),
+        ],
       );
     }
     final information = asJson(
@@ -659,33 +657,7 @@ class _HomeTabState extends State<HomeTab> {
             ],
           ),
         ),
-        SectionTitle(
-          'Descubre y reporta',
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              IconButton(
-                tooltip: 'Buscar guías',
-                icon: const Icon(Icons.search),
-                onPressed:
-                    () => pushPage(
-                      context,
-                      const ParcelServicePage(openSearch: true),
-                    ),
-              ),
-              IconButton(
-                tooltip: 'Guías favoritas',
-                icon: const Icon(Icons.star_border),
-                onPressed:
-                    () => pushPage(
-                      context,
-                      const ParcelServicePage(favoritesOnly: true),
-                    ),
-              ),
-            ],
-          ),
-        ),
-        const GuideBanners(),
+        const _HomeGuides(),
       ],
     );
     final parcelDetails = Column(
@@ -758,154 +730,143 @@ class _HomeTabState extends State<HomeTab> {
     );
     return LayoutBuilder(
       builder: (context, constraints) {
-        return AppRefresh(
-          child: ListView(
-            padding: fieldTabPadding,
-            children: [
-              ParcelBanner(
-                crop: crop,
-                parcels: state.crops,
-                onSelect: state.selectCrop,
-                onAdd: () => openCropWizard(context),
-                compact: compact,
-                footer:
-                    total > 0
-                        ? LayoutBuilder(
-                          builder: (context, constraints) {
-                            final progress = Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                Text(
-                                  'Ficha de la parcela · $completed de $total datos',
-                                  style: TextStyle(
-                                    color: Colors.white,
-                                    fontWeight: FontWeight.w700,
-                                    fontSize: compact ? 12 : null,
-                                  ),
+        return ListView(
+          padding: fieldTabPadding,
+          children: [
+            ParcelBanner(
+              crop: crop,
+              parcels: state.crops,
+              onSelect: state.selectCrop,
+              onAdd: () => openCropWizard(context),
+              compact: compact,
+              footer:
+                  total > 0
+                      ? LayoutBuilder(
+                        builder: (context, constraints) {
+                          final progress = Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Text(
+                                'Ficha de la parcela · $completed de $total datos',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: compact ? 12 : null,
                                 ),
-                                const SizedBox(height: 6),
-                                LinearProgressIndicator(
-                                  value: (completed / total).clamp(0.0, 1.0),
-                                  backgroundColor: const Color(0x58FFFFFF),
-                                  color: const Color(0xFFA0ED67),
-                                  borderRadius: BorderRadius.circular(6),
-                                  semanticsLabel:
-                                      'Datos de la parcela completados',
-                                ),
-                              ],
-                            );
-                            if (missing.isEmpty && !compact) return progress;
-                            final button = ParcelBannerButton(
-                              label:
-                                  missing.isEmpty
-                                      ? 'Ver ficha'
-                                      : 'Completar ficha',
-                              compact: compact,
-                              onPressed:
-                                  () => pushPage(
-                                    context,
-                                    const CropOverviewPage(),
-                                  ),
-                            );
-                            return constraints.maxWidth >= (compact ? 245 : 450)
-                                ? Row(
-                                  children: [
-                                    Expanded(child: progress),
-                                    const SizedBox(width: 12),
-                                    button,
-                                  ],
-                                )
-                                : Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [progress, smallGap, button],
-                                );
-                          },
-                        )
-                        : null,
+                              ),
+                              const SizedBox(height: 6),
+                              LinearProgressIndicator(
+                                value: (completed / total).clamp(0.0, 1.0),
+                                backgroundColor: const Color(0x58FFFFFF),
+                                color: const Color(0xFFA0ED67),
+                                borderRadius: BorderRadius.circular(6),
+                                semanticsLabel:
+                                    'Datos de la parcela completados',
+                              ),
+                            ],
+                          );
+                          if (missing.isEmpty && !compact) return progress;
+                          final button = ParcelBannerButton(
+                            label:
+                                missing.isEmpty
+                                    ? 'Ver ficha'
+                                    : 'Completar ficha',
+                            compact: compact,
+                            onPressed:
+                                () =>
+                                    pushPage(context, const CropOverviewPage()),
+                          );
+                          return constraints.maxWidth >= (compact ? 245 : 450)
+                              ? Row(
+                                children: [
+                                  Expanded(child: progress),
+                                  const SizedBox(width: 12),
+                                  button,
+                                ],
+                              )
+                              : Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [progress, smallGap, button],
+                              );
+                        },
+                      )
+                      : null,
+            ),
+            if (state.error != null)
+              ErrorPanel(state.error!, onRetry: state.refresh),
+            if (state.queue.count > 0) ...[
+              gap,
+              ActionRow(
+                icon: Icons.cloud_upload_outlined,
+                title: '${state.queue.count} registro(s) pendiente(s)',
+                subtitle:
+                    state.queue.busy
+                        ? 'Sincronizando…'
+                        : 'Guardados en este dispositivo',
+                orange: true,
+                onTap: () => pushPage(context, const SyncPage()),
               ),
-              if (state.error != null)
-                ErrorPanel(state.error!, onRetry: state.refresh),
-              if (state.queue.count > 0) ...[
-                gap,
-                ActionRow(
-                  icon: Icons.cloud_upload_outlined,
-                  title: '${state.queue.count} registro(s) pendiente(s)',
-                  subtitle:
-                      state.queue.busy
-                          ? 'Sincronizando…'
-                          : 'Guardados en este dispositivo',
-                  orange: true,
-                  onTap: () => pushPage(context, const SyncPage()),
-                ),
-              ],
-              if (compact) ...[
-                smallGap,
-                weather,
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        '¿Qué observaste hoy?',
-                        style: Theme.of(context).textTheme.titleLarge,
-                      ),
+            ],
+            if (compact) ...[
+              smallGap,
+              weather,
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '¿Qué observaste hoy?',
+                      style: Theme.of(context).textTheme.titleLarge,
                     ),
-                    IconButton(
-                      tooltip: 'Reportar con foto',
-                      style: IconButton.styleFrom(
-                        backgroundColor: context.agroColors.softOrange,
-                        foregroundColor: context.agroColors.orange,
-                      ),
-                      onPressed:
-                          () => pushPage(
-                            context,
-                            const ReportFormPage(
-                              kind: 'incident',
-                              openCamera: true,
-                            ),
+                  ),
+                  IconButton(
+                    tooltip: 'Reportar con foto',
+                    style: IconButton.styleFrom(
+                      backgroundColor: context.agroColors.softOrange,
+                      foregroundColor: context.agroColors.orange,
+                    ),
+                    onPressed:
+                        () => pushPage(
+                          context,
+                          const ReportFormPage(
+                            kind: 'incident',
+                            openCamera: true,
                           ),
-                      icon: const Icon(Icons.photo_camera_outlined),
-                    ),
-                  ],
-                ),
-                dailyActions(crop, compact: true),
-                const SizedBox(height: 8),
-                reportHistory,
-                const SizedBox(height: 5),
-                ActionRow(
-                  icon: Icons.science_outlined,
-                  title: 'Guías de campo',
-                  subtitle: 'Consultas prácticas y fichas técnicas',
-                  compact: true,
-                  onTap: () => pushPage(context, const ParcelServicePage()),
-                ),
-                if (tasks.isNotEmpty) ...[
-                  const SizedBox(height: 5),
-                  ActionRow(
-                    icon: Icons.event_note_outlined,
-                    title: 'Próximas tareas',
-                    subtitle: 'Ver labores pendientes',
-                    compact: true,
-                    onTap: widget.onOpenApply,
+                        ),
+                    icon: const Icon(Icons.photo_camera_outlined),
                   ),
                 ],
-              ] else ...[
-                gap,
-                if (constraints.maxWidth >= 820)
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(flex: 3, child: primary),
-                      const SizedBox(width: 20),
-                      Expanded(flex: 2, child: parcelDetails),
-                    ],
-                  )
-                else ...[
-                  primary,
-                  parcelDetails,
-                ],
+              ),
+              dailyActions(crop, compact: true),
+              const SizedBox(height: 8),
+              reportHistory,
+              if (tasks.isNotEmpty) ...[
+                const SizedBox(height: 5),
+                ActionRow(
+                  icon: Icons.event_note_outlined,
+                  title: 'Próximas tareas',
+                  subtitle: 'Ver labores pendientes',
+                  compact: true,
+                  onTap: widget.onOpenApply,
+                ),
+              ],
+              const _HomeGuides(),
+            ] else ...[
+              gap,
+              if (constraints.maxWidth >= 820)
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(flex: 3, child: primary),
+                    const SizedBox(width: 20),
+                    Expanded(flex: 2, child: parcelDetails),
+                  ],
+                )
+              else ...[
+                primary,
+                parcelDetails,
               ],
             ],
-          ),
+          ],
         );
       },
     );
@@ -979,6 +940,48 @@ class _HomeTabState extends State<HomeTab> {
         ),
       ],
     ),
+  );
+}
+
+class _HomeGuides extends StatelessWidget {
+  const _HomeGuides();
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      const SizedBox(height: 4),
+      Row(
+        children: [
+          Expanded(
+            child: Text(
+              'Descubre y reporta',
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+          ),
+          IconButton(
+            tooltip: 'Buscar guías',
+            icon: const Icon(Icons.search),
+            onPressed:
+                () => pushPage(
+                  context,
+                  const ParcelServicePage(openSearch: true),
+                ),
+          ),
+          IconButton(
+            tooltip: 'Guías favoritas',
+            icon: const Icon(Icons.star_border_rounded),
+            onPressed:
+                () => pushPage(
+                  context,
+                  const ParcelServicePage(favoritesOnly: true),
+                ),
+          ),
+        ],
+      ),
+      const SizedBox(height: 4),
+      const GuideBanners(),
+    ],
   );
 }
 
