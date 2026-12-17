@@ -142,7 +142,7 @@ class AppUpdateNotice extends StatelessWidget {
                         ),
                         TextButton(
                           onPressed: () => status.openUpdate(),
-                          child: const Text('Ver actualización'),
+                          child: const Text('Ver nueva versión'),
                         ),
                       ],
                     ),

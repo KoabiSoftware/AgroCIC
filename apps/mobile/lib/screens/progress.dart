@@ -45,70 +45,112 @@ class ProgressTab extends StatelessWidget {
         final target = (next['minimum_points'] as num? ?? floor).toInt();
         final remaining = (target - points).clamp(0, target);
         final colors = context.agroColors;
-        return RefreshIndicator(
-          onRefresh: () async => reload(),
+        final ratio =
+            target > floor
+                ? ((points - floor) / (target - floor)).clamp(0.0, 1.0)
+                : 1.0;
+        return AppRefresh(
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 10, 16, 96),
+            padding: fieldTabPadding,
             children: [
-              Surface(
+              FieldCover(
+                asset: 'hero-farm.webp',
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      target > floor
-                          ? 'Nivel ${level['tier'] ?? 1} · ${(100 * (points - floor) / (target - floor)).clamp(0, 100).floor()}% hacia el siguiente nivel'
-                          : 'Nivel ${level['tier'] ?? 1}',
-                      style: TextStyle(color: colors.muted),
-                    ),
-                    Text(
-                      stringOf(level['label'], 'Productor inicial'),
-                      style: Theme.of(context).textTheme.headlineSmall,
-                    ),
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: OutlinedButton.icon(
-                        onPressed: () => showProgressHelp(context),
-                        icon: const Icon(Icons.help_outline, size: 17),
-                        label: const Text('¿Cómo funciona?'),
-                      ),
-                    ),
-                    gap,
                     Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Expanded(
-                          child: _Balance(
-                            label: 'Monedas disponibles',
-                            value: coins,
-                            coins: true,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Nivel ${level['tier'] ?? 1}',
+                                style: const TextStyle(
+                                  color: Color(0xffbaf08e),
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                stringOf(level['label'], 'Productor inicial'),
+                                style: const TextStyle(
+                                  fontSize: 22,
+                                  height: 1.17,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: _Balance(
-                            label: 'Puntos acumulados',
-                            value: points,
+                        if (target > floor) ...[
+                          const SizedBox(width: 12),
+                          SizedBox.square(
+                            dimension: 72,
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                CircularProgressIndicator(
+                                  value: ratio,
+                                  strokeWidth: 7,
+                                  strokeCap: StrokeCap.round,
+                                  color: const Color(0xffbaf08e),
+                                  backgroundColor: Colors.white24,
+                                  semanticsLabel: 'Avance al siguiente nivel',
+                                ),
+                                Center(
+                                  child: Text(
+                                    '${(ratio * 100).floor()}%',
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 16,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
-                        ),
+                        ],
                       ],
                     ),
-                    if (target > floor) ...[
-                      gap,
-                      LinearProgressIndicator(
-                        value: ((points - floor) / (target - floor)).clamp(
-                          0.0,
-                          1.0,
-                        ),
-                        semanticsLabel: 'Avance al siguiente nivel',
-                      ),
-                      smallGap,
+                    gap,
+                    if (target > floor)
                       Text(
-                        'Te faltan $remaining puntos para ${next['label']}.',
-                      ),
-                    ] else if (level['tier'] == 3) ...[
-                      smallGap,
+                        'Te faltan $remaining puntos para ${next['label'] ?? 'el siguiente nivel'}.',
+                      )
+                    else if (level['tier'] == 3)
                       const Text('Alcanzaste el nivel más alto.'),
-                    ],
+                    TextButton.icon(
+                      style: TextButton.styleFrom(
+                        foregroundColor: Colors.white,
+                        padding: EdgeInsets.zero,
+                      ),
+                      onPressed: () => showProgressHelp(context),
+                      icon: const Icon(Icons.help_outline, size: 18),
+                      label: const Text('¿Cómo funciona?'),
+                    ),
+                  ],
+                ),
+              ),
+              smallGap,
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      child: _Balance(
+                        label: 'Puntos acumulados',
+                        value: points,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _Balance(
+                        label: 'Monedas disponibles',
+                        value: coins,
+                        coins: true,
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -123,10 +165,10 @@ class ProgressTab extends StatelessWidget {
                         runSpacing: 18,
                         children: [
                           for (final fact in [
-                            ('plots', 'Parcelas registradas'),
+                            ('plots', 'Parcelas'),
                             ('reports', 'Reportes'),
                             ('activities', 'Labores'),
-                            ('lessons', 'Lecciones completadas'),
+                            ('lessons', 'Lecciones'),
                           ])
                             SizedBox(
                               width: (box.maxWidth - 12) / 2,
@@ -153,7 +195,8 @@ class ProgressTab extends StatelessWidget {
                   ),
                 ),
               ],
-              const SectionTitle('Niveles'),
+              if (asList(progress['levels']).isNotEmpty)
+                const SectionTitle('Niveles'),
               for (final item in asList(progress['levels'])) ...[
                 Surface(
                   color:
@@ -219,7 +262,8 @@ class ProgressTab extends StatelessWidget {
                 },
                 child: const Text('Ver catálogo'),
               ),
-              const SectionTitle('Herramientas por nivel'),
+              if (asList(progress['bonuses']).isNotEmpty)
+                const SectionTitle('Herramientas por nivel'),
               for (final bonus in asList(progress['bonuses'])) ...[
                 ActionRow(
                   icon:
@@ -267,8 +311,13 @@ class _Balance extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: Theme.of(context).textTheme.bodySmall),
+        Icon(
+          coins ? Icons.monetization_on_outlined : Icons.stars_outlined,
+          color: coins ? context.agroColors.orange : context.agroColors.accent,
+        ),
+        smallGap,
         Text('$value', style: Theme.of(context).textTheme.headlineSmall),
+        Text(label, style: Theme.of(context).textTheme.bodySmall),
       ],
     ),
   );

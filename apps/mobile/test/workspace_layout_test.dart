@@ -83,7 +83,110 @@ class DelayedAgendaApi extends CatalogApi {
   }
 }
 
+class RefreshApi extends CatalogApi {
+  RefreshApi(super.auth);
+  final calls = <String>[];
+  @override
+  Future<dynamic> get(String path) async {
+    calls.add(path.split('?').first);
+    return super.get(path);
+  }
+}
+
+class RefreshFixture extends LayoutAppState {
+  RefreshFixture(super.client, super.prefs, {super.apiOverride});
+  int count = 0;
+  @override
+  Future<void> refresh() async {
+    count++;
+  }
+}
+
 void main() {
+  testWidgets(
+    'Pull on a short guide page refreshes all tabs and keeps the header',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      SharedPreferences.setMockInitialValues({});
+      final client =
+          (await tester.runAsync(
+            () async => SupabaseClient(
+              'http://localhost:54321',
+              'test-key',
+              authOptions: const AuthClientOptions(autoRefreshToken: false),
+            ),
+          ))!;
+      final api = RefreshApi(client.auth);
+      final state =
+          RefreshFixture(
+              client,
+              await SharedPreferences.getInstance(),
+              apiOverride: api,
+            )
+            ..loading = false
+            ..profile = {'full_name': 'Ana'}
+            ..crops = [
+              {
+                'id': 'crop-0',
+                'name': 'Parcela',
+                'latitude': -8.1,
+                'longitude': -79.0,
+              },
+            ]
+            ..selectedCropId = 'crop-0';
+      await tester.pumpWidget(
+        ChangeNotifierProvider<AppState>.value(
+          value: state,
+          child: MaterialApp(theme: agroTheme(), home: const AppShell()),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final header = tester.widget<AppBar>(find.byType(AppBar));
+      for (final name in ['Aplicar', 'Progreso', 'Perfil', 'Inicio']) {
+        await tester.tap(
+          find.descendant(
+            of: find.byType(NavigationBar),
+            matching: find.text(name),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.widget<AppBar>(find.byType(AppBar)), same(header));
+      }
+      await tester.ensureVisible(find.text('Guías de campo'));
+      await tester.tap(find.text('Guías de campo'));
+      await tester.pumpAndSettle();
+      api.calls.clear();
+      await tester.drag(
+        find.text('Plagas y enfermedades'),
+        const Offset(0, 350),
+      );
+      await tester.pumpAndSettle();
+      expect(state.count, 1);
+      expect(
+        api.calls,
+        containsAll([
+          '/library',
+          '/notifications',
+          '/learning/courses',
+          '/crops/crop-0/weather',
+          '/crops/crop-0/reports',
+          '/crops/crop-0/plans',
+          '/crops/crop-0/agenda',
+        ]),
+      );
+      state.updateGuide('guide-any', {'favorite': true});
+      await tester.tap(find.byTooltip('Ver favoritas'));
+      await tester.pumpAndSettle();
+      expect(find.text('Ficha general de prueba'), findsOneWidget);
+      expect(find.text('Ficha de prueba en crecimiento'), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+      state.dispose();
+      await tester.runAsync(() => client.dispose());
+    },
+  );
   testWidgets(
     'Apply displays its local agenda during refresh and across tab switches',
     (tester) async {
@@ -303,12 +406,21 @@ void main() {
             );
             final scroll = find.byType(Scrollable).first;
             if (screen is ParcelServicePage) {
+              expect(find.byTooltip('Ver favoritas'), findsOneWidget);
+              expect(find.text('Publicadas'), findsNothing);
+              await tester.tap(find.text('Plagas y enfermedades'));
+              await tester.pumpAndSettle();
+              expect(find.text('Ficha general de prueba'), findsNothing);
               for (final title in [
                 'Ficha de prueba en crecimiento',
                 'Ficha de prueba en producción',
               ]) {
                 final guide = find.text(title);
-                await tester.scrollUntilVisible(guide, 180, scrollable: scroll);
+                await tester.scrollUntilVisible(
+                  guide,
+                  180,
+                  scrollable: find.byType(Scrollable).first,
+                );
                 expect(guide, findsOneWidget);
               }
             }

@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import 'package:uuid/uuid.dart';
 
 import '../core/app_state.dart';
+import '../core/field_images.dart';
 import '../core/api.dart';
 import '../core/models.dart';
 import '../core/theme.dart';
@@ -50,6 +51,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     ),
   ];
 
+  late final _header = _WorkspaceHeader(selectTab);
   int tab = 0;
   int applyVisits = 0;
   bool sidebarExpanded = true;
@@ -92,7 +94,39 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       unawaited(recordVisit());
       unawaited(openReminder());
+      if (mounted) {
+        final app = context.read<AppState>();
+        if (app.profile.isNotEmpty) {
+          unawaited(_prepareCovers(app));
+        }
+        for (final asset in [
+          'leaf-report.webp',
+          'field-aerial.webp',
+          'tools.webp',
+          'cafe.webp',
+          'hero-farm.webp',
+        ]) {
+          unawaited(precacheImage(AssetImage('assets/images/$asset'), context));
+        }
+      }
     });
+  }
+
+  Future<void> _prepareCovers(AppState app) async {
+    final actor = app.userId;
+    if (app.guides == null) await app.loadGuides();
+    if (!mounted || actor != app.userId) return;
+    // Keep the first screen of thumbnails decoded, even on slower phones.
+    for (final entry in (app.guides ?? <Json>[]).take(12)) {
+      if (!mounted || actor != app.userId) return;
+      if (entry['image_url'] case final String url) {
+        await precacheImage(
+          ResizeImage(FieldPhoto(app.photos, url), width: 160),
+          context,
+          onError: (_, _) {},
+        );
+      }
+    }
   }
 
   @override
@@ -161,7 +195,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
               constraints: const BoxConstraints(maxWidth: 500),
               child: ListView(
                 shrinkWrap: true,
-                padding: const EdgeInsets.all(24),
+                padding: fieldPagePadding,
                 children: [
                   Icon(
                     Icons.manage_accounts_outlined,
@@ -211,12 +245,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       );
     }
     final width = MediaQuery.sizeOf(context).width;
-    final compactHome = width < _compactHomeWidth && tab == 0;
-    final name =
-        stringOf(state.profile['full_name']).trim().split(RegExp(r'\s+')).first;
+    final compactHome = width < _compactHomeWidth;
     final showSidebar = width >= 1024;
-    final coins =
-        state.progress['available_coins'] ?? state.progress['points'] ?? 0;
     final tabs = [
       HomeTab(onOpenApply: () => selectTab(1)),
       WorkTab(refreshRevision: applyVisits),
@@ -233,10 +263,9 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
             child: PrimaryScrollController.none(
               child: Center(
                 child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxWidth: index == 0 ? 1120 : 1000,
-                  ),
-                  child: tabs[index],
+                  constraints: BoxConstraints(maxWidth: 1120),
+                  child:
+                      index == 1 ? AppRefresh(child: tabs[index]) : tabs[index],
                 ),
               ),
             ),
@@ -244,118 +273,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       ],
     );
     return Scaffold(
-      appBar: AppBar(
-        toolbarHeight: showSidebar ? 66 : (compactHome ? 48 : null),
-        title: Text(
-          tab == 0 && name.isNotEmpty ? 'Hola, $name' : destinations[tab].label,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontWeight: FontWeight.w800),
-        ),
-        actions: [
-          if (!compactHome && width < 380)
-            IconButton(
-              tooltip: 'Ver progreso, $coins monedas',
-              onPressed: () => selectTab(2),
-              icon: Icon(
-                Icons.monetization_on_outlined,
-                color: context.agroColors.orange,
-              ),
-            )
-          else if (!compactHome)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 12),
-              child: TextButton.icon(
-                onPressed: () => selectTab(2),
-                icon: Icon(
-                  Icons.monetization_on_outlined,
-                  size: 18,
-                  color: context.agroColors.orange,
-                ),
-                label: Text(
-                  '$coins',
-                  style: TextStyle(color: context.agroColors.orange),
-                ),
-                style: TextButton.styleFrom(
-                  backgroundColor: context.agroColors.orange.withValues(
-                    alpha: .14,
-                  ),
-                  shape: const StadiumBorder(),
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                ),
-              ),
-            ),
-          IconButton(
-            tooltip:
-                state.darkMode ? 'Activar modo claro' : 'Activar modo oscuro',
-            onPressed: () => state.setDarkMode(!state.darkMode),
-            icon: Icon(
-              state.darkMode
-                  ? Icons.light_mode_outlined
-                  : Icons.dark_mode_outlined,
-            ),
-          ),
-          IconButton(
-            tooltip: 'Notificaciones',
-            onPressed: () => pushPage(context, const NotificationsPage()),
-            icon: const Icon(Icons.notifications_none),
-          ),
-          PopupMenuButton<String>(
-            tooltip: 'Mi cuenta',
-            onSelected: (action) {
-              if (action == 'profile') {
-                selectTab(3);
-              } else {
-                signOutFromWorkspace(context);
-              }
-            },
-            itemBuilder:
-                (context) => const [
-                  PopupMenuItem(value: 'profile', child: Text('Ver perfil')),
-                  PopupMenuItem(value: 'logout', child: Text('Cerrar sesión')),
-                ],
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const ProfileAvatar(size: 32),
-                  if (showSidebar) ...[
-                    const SizedBox(width: 8),
-                    ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 150),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            stringOf(state.profile['full_name'], 'Mi cuenta'),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 14,
-                              height: 1.15,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          const Text(
-                            'Agricultor',
-                            maxLines: 1,
-                            style: TextStyle(fontSize: 12, height: 1.15),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                  ],
-                  const Icon(Icons.expand_more, size: 16),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(width: 6),
-        ],
-      ),
+      appBar: _header,
       body: SafeArea(
         bottom: false,
         child:
@@ -428,25 +346,36 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                 )
                 : content,
       ),
-      floatingActionButton: FloatingActionButton(
-        tooltip: 'Reportar con foto',
-        backgroundColor: context.agroColors.orange,
-        foregroundColor: Theme.of(context).colorScheme.onSecondary,
-        onPressed:
-            () =>
-                state.crop == null
-                    ? openCropWizard(context)
-                    : pushPage(
-                      context,
-                      const ReportFormPage(kind: 'incident', openCamera: true),
-                    ),
-        child: const Icon(Icons.photo_camera_outlined, size: 28),
-      ),
+      floatingActionButton:
+          tab != 0 || compactHome
+              ? null
+              : FloatingActionButton(
+                tooltip: 'Reportar con foto',
+                backgroundColor: context.agroColors.orange,
+                foregroundColor: Theme.of(context).colorScheme.onSecondary,
+                onPressed:
+                    () =>
+                        state.crop == null
+                            ? openCropWizard(context)
+                            : pushPage(
+                              context,
+                              const ReportFormPage(
+                                kind: 'incident',
+                                openCamera: true,
+                              ),
+                            ),
+                child: const Icon(Icons.photo_camera_outlined, size: 28),
+              ),
       bottomNavigationBar:
           showSidebar
               ? null
               : SafeArea(
-                minimum: EdgeInsets.fromLTRB(10, 0, 10, compactHome ? 5 : 10),
+                minimum: const EdgeInsets.fromLTRB(
+                  fieldInset,
+                  0,
+                  fieldInset,
+                  5,
+                ),
                 child: Center(
                   heightFactor: 1,
                   child: ConstrainedBox(
@@ -454,7 +383,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                     child: Material(
                       borderRadius: BorderRadius.circular(26),
                       clipBehavior: Clip.antiAlias,
-                      elevation: 3,
+                      elevation: 0,
                       color: context.agroColors.surface,
                       child: NavigationBar(
                         height: compactHome ? 61 : null,
@@ -466,6 +395,149 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                   ),
                 ),
               ),
+    );
+  }
+}
+
+class _WorkspaceHeader extends StatelessWidget implements PreferredSizeWidget {
+  const _WorkspaceHeader(this.selectTab);
+  final ValueChanged<int> selectTab;
+  @override
+  Size get preferredSize => const Size.fromHeight(58);
+  @override
+  Widget build(BuildContext context) {
+    final (fullName, coins, dark) = context.select(
+      (AppState s) => (
+        stringOf(s.profile['full_name']),
+        s.progress['available_coins'] ?? s.progress['points'] ?? 0,
+        s.darkMode,
+      ),
+    );
+    final state = context.read<AppState>();
+    final name = fullName.trim().split(RegExp(r'\s+')).first;
+    final width = MediaQuery.sizeOf(context).width;
+    final showSidebar = width >= 1024;
+    return AppBar(
+      toolbarHeight: preferredSize.height,
+      titleSpacing: fieldInset,
+      title: Text(
+        name.isNotEmpty ? 'Hola, $name' : 'AgroCIC',
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(
+          fontSize: width < 360 ? 17 : 20,
+          fontWeight: FontWeight.w800,
+        ),
+      ),
+      actions: [
+        if (width < 350)
+          IconButton(
+            tooltip: 'Ver progreso, $coins monedas',
+            onPressed: () => selectTab(2),
+            icon: Icon(
+              Icons.monetization_on_outlined,
+              color: context.agroColors.orange,
+            ),
+          )
+        else
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: TextButton.icon(
+              onPressed: () => selectTab(2),
+              icon: Icon(
+                Icons.monetization_on_outlined,
+                size: 18,
+                color: context.agroColors.orange,
+              ),
+              label: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 52),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    '$coins',
+                    style: TextStyle(
+                      color: context.agroColors.orange,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ),
+              style: TextButton.styleFrom(
+                backgroundColor: context.agroColors.orange.withValues(
+                  alpha: .14,
+                ),
+                shape: const StadiumBorder(),
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+              ),
+            ),
+          ),
+        IconButton(
+          tooltip: dark ? 'Activar modo claro' : 'Activar modo oscuro',
+          onPressed: () => state.setDarkMode(!dark),
+          icon: Icon(
+            dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
+          ),
+        ),
+        IconButton(
+          tooltip: 'Notificaciones',
+          onPressed: () => pushPage(context, const NotificationsPage()),
+          icon: const Icon(Icons.notifications_none),
+        ),
+        PopupMenuButton<String>(
+          tooltip: 'Mi cuenta',
+          onSelected: (action) {
+            if (action == 'profile') {
+              selectTab(3);
+            } else {
+              signOutFromWorkspace(context);
+            }
+          },
+          itemBuilder:
+              (context) => const [
+                PopupMenuItem(value: 'profile', child: Text('Ver perfil')),
+                PopupMenuItem(value: 'logout', child: Text('Cerrar sesión')),
+              ],
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const ProfileAvatar(size: 32),
+                if (showSidebar) ...[
+                  const SizedBox(width: 8),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 150),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          stringOf(state.profile['full_name'], 'Mi cuenta'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 14,
+                            height: 1.15,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const Text(
+                          'Agricultor',
+                          maxLines: 1,
+                          style: TextStyle(fontSize: 12, height: 1.15),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                ],
+                if (showSidebar) const Icon(Icons.expand_more, size: 16),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(width: 6),
+      ],
     );
   }
 }
@@ -518,10 +590,9 @@ class _HomeTabState extends State<HomeTab> {
     final state = context.watch<AppState>();
     final crop = state.crop;
     if (crop == null) {
-      return RefreshIndicator(
-        onRefresh: state.refresh,
+      return AppRefresh(
         child: ListView(
-          padding: const EdgeInsets.all(24),
+          padding: fieldPagePadding,
           children: [
             if (state.error != null) ...[
               ErrorPanel(state.error!, onRetry: state.refresh),
@@ -601,37 +672,7 @@ class _HomeTabState extends State<HomeTab> {
             ],
           ),
         ),
-        for (final category in [
-          (
-            'pests',
-            'Plagas y enfermedades',
-            'Consulta síntomas y registra lo que ves',
-            Icons.pest_control_outlined,
-          ),
-          (
-            'deficiency',
-            'Deficiencias de nutrientes',
-            'Reconoce señales en tus plantas',
-            Icons.science_outlined,
-          ),
-          (
-            'work',
-            'Labores del cultivo',
-            'Aprende cómo realizar cada labor',
-            Icons.agriculture_outlined,
-          ),
-        ]) ...[
-          ActionRow(
-            icon: category.$4,
-            title: category.$2,
-            subtitle: category.$3,
-            orange: category.$1 == 'pests',
-            onTap:
-                () =>
-                    pushPage(context, ParcelServicePage(category: category.$1)),
-          ),
-          smallGap,
-        ],
+        const GuideBanners(),
       ],
     );
     final parcelDetails = Column(
@@ -704,13 +745,9 @@ class _HomeTabState extends State<HomeTab> {
     );
     return LayoutBuilder(
       builder: (context, constraints) {
-        return RefreshIndicator(
-          onRefresh: state.refresh,
+        return AppRefresh(
           child: ListView(
-            padding:
-                compact
-                    ? const EdgeInsets.fromLTRB(10, 4, 10, 12)
-                    : const EdgeInsets.fromLTRB(16, 8, 16, 100),
+            padding: fieldTabPadding,
             children: [
               ParcelBanner(
                 crop: crop,
@@ -791,12 +828,32 @@ class _HomeTabState extends State<HomeTab> {
               if (compact) ...[
                 smallGap,
                 weather,
-                const SizedBox(height: 8),
-                Text(
-                  '¿Qué observaste hoy?',
-                  style: Theme.of(context).textTheme.titleLarge,
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        '¿Qué observaste hoy?',
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Reportar con foto',
+                      style: IconButton.styleFrom(
+                        backgroundColor: context.agroColors.softOrange,
+                        foregroundColor: context.agroColors.orange,
+                      ),
+                      onPressed:
+                          () => pushPage(
+                            context,
+                            const ReportFormPage(
+                              kind: 'incident',
+                              openCamera: true,
+                            ),
+                          ),
+                      icon: const Icon(Icons.photo_camera_outlined),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 6),
                 dailyActions(crop, compact: true),
                 const SizedBox(height: 8),
                 reportHistory,
@@ -963,7 +1020,12 @@ class HomeActionCard extends StatelessWidget {
           if (!compact) const SizedBox(height: 6),
           Container(
             alignment: Alignment.center,
-            constraints: BoxConstraints(minHeight: compact ? 34 : 48),
+            constraints: BoxConstraints(
+              minHeight:
+                  compact
+                      ? 12 + MediaQuery.textScalerOf(context).scale(12.5) * 2.4
+                      : 48,
+            ),
             padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 4),
             decoration: BoxDecoration(
               color: accent.withValues(alpha: .12),
@@ -972,19 +1034,23 @@ class HomeActionCard extends StatelessWidget {
                       ? const BorderRadius.vertical(bottom: Radius.circular(10))
                       : BorderRadius.circular(8),
             ),
-            child: Wrap(
-              alignment: WrapAlignment.center,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 4,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                if (compact && image != null && icon != null)
-                  Icon(icon, size: 15, color: accent),
-                Text(
-                  title,
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                    color: colors.text,
-                    fontSize: compact ? 12 : null,
+                if (compact && image != null && icon != null) ...[
+                  Icon(icon, size: 16, color: accent),
+                  const SizedBox(width: 4),
+                ],
+                Flexible(
+                  child: Text(
+                    title,
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                      color: colors.text,
+                      height: 1.2,
+                      fontSize: compact ? 12.5 : null,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
               ],
@@ -1012,6 +1078,7 @@ class ParcelWeatherCard extends StatefulWidget {
 class _ParcelWeatherCardState extends State<ParcelWeatherCard> {
   Future<dynamic>? weather;
   Timer? updates;
+  late final app = context.read<AppState>();
 
   String get path {
     final crop = widget.crop;
@@ -1022,6 +1089,7 @@ class _ParcelWeatherCardState extends State<ParcelWeatherCard> {
   void initState() {
     super.initState();
     if (widget.crop['latitude'] != null && widget.crop['longitude'] != null) {
+      app.refreshers.add(refreshReading);
       weather = load();
       updates = Timer.periodic(const Duration(minutes: 2), (_) {
         if (mounted && TickerMode.valuesOf(context).enabled) refreshReading();
@@ -1031,10 +1099,19 @@ class _ParcelWeatherCardState extends State<ParcelWeatherCard> {
 
   Future<dynamic> load() => context.read<AppState>().downloaded(path);
 
-  void refreshReading() => setState(() => weather = load());
+  Future<void> refreshReading() async {
+    if (!mounted) return;
+    setState(() => weather = load());
+    try {
+      await weather;
+    } catch (_) {
+      /* Keep the last available reading. */
+    }
+  }
 
   @override
   void dispose() {
+    if (weather != null) app.refreshers.remove(refreshReading);
     updates?.cancel();
     super.dispose();
   }
@@ -1102,11 +1179,6 @@ class _ParcelWeatherCardState extends State<ParcelWeatherCard> {
                     const Text(
                       'El clima aparecerá cuando se reciba una lectura de la parcela.',
                     ),
-                    if (snapshot.connectionState != ConnectionState.waiting)
-                      TextButton(
-                        onPressed: refreshReading,
-                        child: const Text('Actualizar clima'),
-                      ),
                   ],
                 );
               }
@@ -1233,15 +1305,6 @@ class _ParcelWeatherCardState extends State<ParcelWeatherCard> {
                         color: context.agroColors.muted,
                       ),
                     ),
-                    if (stale &&
-                        snapshot.connectionState != ConnectionState.waiting)
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: TextButton(
-                          onPressed: refreshReading,
-                          child: const Text('Actualizar clima'),
-                        ),
-                      ),
                   ],
                 );
               }
@@ -1277,12 +1340,6 @@ class _ParcelWeatherCardState extends State<ParcelWeatherCard> {
                         : 'Open-Meteo · ${dateLabel(fetched.toIso8601String())} · $readTime',
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
-                  if (stale &&
-                      snapshot.connectionState != ConnectionState.waiting)
-                    TextButton(
-                      onPressed: refreshReading,
-                      child: const Text('Actualizar clima'),
-                    ),
                 ],
               );
             },

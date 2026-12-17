@@ -332,7 +332,7 @@ class _CropWizardPageState extends State<CropWizardPage> {
     child: Form(
       key: form,
       child: ListView(
-        padding: const EdgeInsets.all(20),
+        padding: fieldPagePadding,
         children: [
           LinearProgressIndicator(
             value: (step + 1) / 3,
@@ -564,7 +564,7 @@ class CropCreatedPage extends StatelessWidget {
   Widget build(BuildContext context) => AgroPage(
     title: 'Tu cultivo ya tiene su espacio',
     child: ListView(
-      padding: const EdgeInsets.all(20),
+      padding: fieldPagePadding,
       children: [
         const SizedBox(height: 32),
         Icon(
@@ -612,7 +612,7 @@ class CropOverviewPage extends StatelessWidget {
         onPressed: () => pushPage(context, const CropDetailsPage()),
       ),
       child: ListView(
-        padding: const EdgeInsets.all(20),
+        padding: fieldPagePadding,
         children: [
           ClipRRect(
             borderRadius: BorderRadius.circular(16),
@@ -757,7 +757,7 @@ class _CropDetailsPageState extends State<CropDetailsPage> {
       child: Form(
         key: form,
         child: ListView(
-          padding: const EdgeInsets.all(20),
+          padding: fieldPagePadding,
           children: [
             const CropContext(),
             gap,

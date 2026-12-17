@@ -3,6 +3,9 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:youtube_player_iframe/youtube_player_iframe.dart';
 
 import '../core/theme.dart';
+import '../core/field_images.dart';
+import '../core/app_state.dart';
+import 'package:provider/provider.dart';
 
 class TrainingDescription extends StatefulWidget {
   const TrainingDescription({super.key, required this.text});
@@ -74,6 +77,9 @@ class LearningCover extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final id = youtubeVideoId(url);
+    final cache = context.read<AppState?>()?.photos;
+    ImageProvider cover(String uri) =>
+        cache == null ? NetworkImage(uri) : FieldPhoto(cache, uri);
     if (id == null && image == null) return const SizedBox.shrink();
     final local = Image.asset(
       'assets/images/${(image ?? 'farmer.webp').split('/').last}',
@@ -84,8 +90,9 @@ class LearningCover extends StatelessWidget {
     );
     final fallback =
         image?.startsWith('https://') == true
-            ? Image.network(
-              image!,
+            ? Image(
+              image: cover(image!),
+              gaplessPlayback: true,
               fit: BoxFit.cover,
               errorBuilder: (_, __, ___) => local,
             )
@@ -98,8 +105,9 @@ class LearningCover extends StatelessWidget {
           if (id == null)
             fallback
           else ...[
-            Image.network(
-              'https://i.ytimg.com/vi/$id/mqdefault.jpg',
+            Image(
+              image: cover('https://i.ytimg.com/vi/$id/mqdefault.jpg'),
+              gaplessPlayback: true,
               fit: BoxFit.cover,
               errorBuilder: (_, __, ___) => fallback,
               frameBuilder:

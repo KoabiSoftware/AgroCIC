@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:dio/dio.dart';
+import '../core/field_images.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -9,7 +9,6 @@ import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../core/api.dart';
 import '../core/app_state.dart';
 import '../core/config.dart';
 import '../core/models.dart';
@@ -80,14 +79,15 @@ class _GuideGalleryState extends State<GuideGallery> {
       if (e['image_bytes'] case final String data)
         MemoryImage(base64Decode(data))
       else if (e['image_url'] case final String url)
-        NetworkImage(url)
+        FieldPhoto(context.read<AppState>().photos, url)
       else if (e['image'] case final String asset)
         AssetImage('assets/images/$asset'),
       if (e['gallery_bytes'] case final List offline)
         for (final data in offline.whereType<String>())
           MemoryImage(base64Decode(data))
       else if (e['gallery_urls'] case final List urls)
-        for (final url in urls.whereType<String>()) NetworkImage(url),
+        for (final url in urls.whereType<String>())
+          FieldPhoto(context.read<AppState>().photos, url),
     ];
     if (pictures.isEmpty) return const SizedBox.shrink();
     return AspectRatio(
@@ -197,6 +197,59 @@ class _GuideGalleryState extends State<GuideGallery> {
   }
 }
 
+class GuideBanners extends StatelessWidget {
+  const GuideBanners({super.key});
+  @override
+  Widget build(BuildContext context) => Column(
+    children: [
+      for (final item in const [
+        ('pests', 'leaf-report.webp', 'Identifica señales de daño'),
+        ('deficiency', 'cafe.webp', 'Reconoce lo que le falta a tu planta'),
+        ('work', 'tools.webp', 'Aprende cada labor paso a paso'),
+      ])
+        Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: FieldCover(
+            asset: item.$2,
+            minHeight: 132,
+            onTap:
+                () => pushPage(context, ParcelServicePage(category: item.$1)),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        _guideCategories[item.$1]!,
+                        style: const TextStyle(
+                          fontSize: 20,
+                          height: 1.16,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      smallGap,
+                      Text(
+                        item.$3,
+                        style: const TextStyle(fontSize: 13, height: 1.3),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 18),
+                const CircleAvatar(
+                  radius: 16,
+                  backgroundColor: Color(0x42ffffff),
+                  child: Icon(Icons.chevron_right, color: Colors.white),
+                ),
+              ],
+            ),
+          ),
+        ),
+    ],
+  );
+}
+
 class ParcelServicePage extends StatefulWidget {
   const ParcelServicePage({
     super.key,
@@ -217,18 +270,8 @@ class _ParcelServicePageState extends State<ParcelServicePage> {
   late final String? actor;
   late final int sessionEpoch;
   late final String? crop;
-  late Future<Json> data;
   final search = TextEditingController();
-  bool busy = false;
-  bool showDownloaded = false;
-  late bool showFavorites = widget.favoritesOnly;
-  late bool searchOpen = widget.openSearch;
-  late String? libraryCategory = widget.category;
-  final guideEngagement = <String, Json>{};
   final pendingGuides = <String>{};
-  String? failure;
-
-  String get cacheKey => 'agrocic.download.$actor.library.all';
   bool get activeSession =>
       app.userId == actor && app.api.sessionEpoch == sessionEpoch;
 
@@ -239,142 +282,18 @@ class _ParcelServicePageState extends State<ParcelServicePage> {
     actor = app.userId;
     sessionEpoch = app.api.sessionEpoch;
     crop = app.selectedCropId;
-    data = load();
-  }
-
-  void reload() {
-    if (!mounted || !activeSession) return;
-    final next = load();
-    setState(() {
-      data = next;
-    });
+    if (widget.category == null &&
+            !widget.openSearch &&
+            !widget.favoritesOnly ||
+        app.guides == null) {
+      unawaited(app.loadGuides());
+    }
   }
 
   @override
   void dispose() {
     search.dispose();
     super.dispose();
-  }
-
-  Future<Json> load() async {
-    if (actor == null) {
-      return {};
-    }
-    Future<dynamic> read(String path) {
-      if (!activeSession) throw StateError('La sesión cambió.');
-      return app.api.get(path);
-    }
-
-    try {
-      final response = await read('/library');
-      final result = <String, dynamic>{'response': response};
-      if (!activeSession) throw StateError('La sesión cambió.');
-      return result;
-    } catch (error) {
-      if (!canRetryOffline(error) || !activeSession) {
-        rethrow;
-      }
-      final saved = app.prefs.getString(cacheKey);
-      if (saved == null) rethrow;
-      return asJson(jsonDecode(saved));
-    }
-  }
-
-  Future<void> perform(
-    Future<void> Function() operation, {
-    bool refresh = true,
-  }) async {
-    if (busy) return;
-    setState(() {
-      busy = true;
-      failure = null;
-    });
-    try {
-      if (!activeSession) throw StateError('La sesión cambió.');
-      await operation();
-      if (refresh) reload();
-    } catch (error) {
-      if (mounted && activeSession) {
-        setState(() => failure = errorMessage(error));
-      }
-    } finally {
-      if (mounted) setState(() => busy = false);
-    }
-  }
-
-  Future<void> download(Json snapshot) async {
-    final copy =
-        Map<String, dynamic>.from(snapshot)
-          ..remove('analyses')
-          ..remove('catalog')
-          ..['downloaded_at'] = DateTime.now().toIso8601String();
-    final sizeLimit = (kIsWeb ? 2 : 8) * 1024 * 1024;
-    {
-      final entries =
-          asList(
-            copy['response'],
-          ).map((entry) => Map<String, dynamic>.of(entry)).toList();
-      final client = Dio(
-        BaseOptions(
-          connectTimeout: const Duration(seconds: 10),
-          receiveTimeout: const Duration(seconds: 15),
-        ),
-      );
-      var size = 0;
-      Future<String> readImage(String url) async {
-        if (!activeSession) throw StateError('La sesión cambió.');
-        final image = await client.get<List<int>>(
-          url,
-          options: Options(responseType: ResponseType.bytes),
-        );
-        if (image.data == null || image.data!.isEmpty) {
-          throw StateError('No se pudo descargar una ilustración.');
-        }
-        final bytes = base64Encode(image.data!);
-        size += bytes.length;
-        if (size > sizeLimit) {
-          throw StateError(
-            'Las ilustraciones superan el espacio de guardado local.',
-          );
-        }
-        return bytes;
-      }
-
-      try {
-        for (final entry in entries) {
-          final gallery = entry.remove('gallery_urls');
-          if (gallery is List) {
-            entry['gallery_bytes'] = [
-              for (final url in gallery.whereType<String>())
-                await readImage(url),
-            ];
-          }
-          final url = entry.remove('image_url');
-          if (url is! String || url.isEmpty) {
-            if (entry['image_path'] != null && entry['image'] == null) {
-              throw StateError(
-                'No se pudo obtener la ilustración de una guía. Actualiza la biblioteca e inténtalo de nuevo.',
-              );
-            }
-            continue;
-          }
-          entry['image_bytes'] = await readImage(url);
-        }
-      } finally {
-        client.close();
-      }
-      copy['response'] = entries;
-    }
-    final encoded = jsonEncode(copy);
-    if (utf8.encode(encoded).length > sizeLimit) {
-      throw StateError('El contenido supera el espacio de guardado local.');
-    }
-    if (!activeSession) throw StateError('La sesión cambió.');
-    final saved = await app.prefs.setString(cacheKey, encoded);
-    if (!saved) throw StateError('No se pudo guardar en el teléfono.');
-    if (mounted && activeSession) {
-      showMessage(context, 'Guardado en el teléfono.');
-    }
   }
 
   Future<Json?> saveGuide(Json entry, Json payload) async {
@@ -386,7 +305,7 @@ class _ParcelServicePageState extends State<ParcelServicePage> {
         await app.api.patch('/library/$id/engagement', payload),
       );
       if (!mounted || !activeSession) return null;
-      setState(() => guideEngagement[id] = saved);
+      app.updateGuide(id, saved);
       if (payload.containsKey('helpful')) {
         showMessage(context, 'Gracias por tu opinión.');
       }
@@ -404,31 +323,23 @@ class _ParcelServicePageState extends State<ParcelServicePage> {
     }
   }
 
-  List<Widget> library(Json snapshot) {
-    final saved = activeSession ? app.prefs.getString(cacheKey) : null;
-    var visible = snapshot;
-    if (showDownloaded) {
-      try {
-        visible = saved == null ? {} : asJson(jsonDecode(saved));
-      } on FormatException {
-        visible = {};
-      }
-    }
+  List<Widget> library(List<Json> guides) {
+    final libraryCategory = widget.category;
     final filter = _guideSearch(search.text.trim());
     final selected = app.crops.where((item) => item['id'] == crop).firstOrNull;
     final entries =
-        asList(visible['response']).where((entry) {
+        guides.where((entry) {
           final category = entry['category'];
-          final engagement =
-              guideEngagement[entry['id']] ?? asJson(entry['engagement']);
-          return (selected == null ||
+          final engagement = asJson(entry['engagement']);
+          return (widget.favoritesOnly ||
+                  selected == null ||
                   entry['crop_type_id'] == null ||
                   entry['crop_type_id'] == selected['crop_type_id']) &&
               (libraryCategory == null ||
                   (libraryCategory == 'pests'
                       ? ['pest', 'disease'].contains(category)
                       : category == libraryCategory)) &&
-              (!showFavorites || engagement['favorite'] == true) &&
+              (!widget.favoritesOnly || engagement['favorite'] == true) &&
               _guideSearch(
                 '${entry['title']} ${entry['classification']} ${entry['symptoms']} ${entry['body']}',
               ).contains(filter);
@@ -451,43 +362,7 @@ class _ParcelServicePageState extends State<ParcelServicePage> {
       '',
     };
     return [
-      Wrap(
-        spacing: 8,
-        children: [
-          ChoiceChip(
-            label: const Text('Publicadas'),
-            selected: !showDownloaded,
-            onSelected: (_) => setState(() => showDownloaded = false),
-          ),
-          ChoiceChip(
-            label: const Text('Descargadas'),
-            selected: showDownloaded,
-            onSelected: (_) => setState(() => showDownloaded = true),
-          ),
-          FilterChip(
-            label: const Text('Favoritas'),
-            selected: showFavorites,
-            onSelected: (value) => setState(() => showFavorites = value),
-          ),
-        ],
-      ),
-      if (widget.category == null)
-        Wrap(
-          spacing: 8,
-          children: [
-            for (final category in _guideCategories.entries)
-              ChoiceChip(
-                label: Text(category.value),
-                selected: libraryCategory == category.key,
-                onSelected:
-                    (selected) => setState(
-                      () => libraryCategory = selected ? category.key : null,
-                    ),
-              ),
-          ],
-        ),
-      smallGap,
-      if (searchOpen)
+      if (widget.openSearch)
         TextField(
           autofocus: widget.openSearch,
           controller: search,
@@ -501,9 +376,11 @@ class _ParcelServicePageState extends State<ParcelServicePage> {
       if (entries.isEmpty) ...[
         gap,
         Text(
-          showDownloaded && saved == null
-              ? 'Todavía no guardaste guías en este teléfono.'
-              : 'No hay guías publicadas que coincidan con este filtro.',
+          widget.favoritesOnly
+              ? 'Todavía no tienes favoritas. Toca la estrella de una ficha para guardarla.'
+              : filter.isEmpty
+              ? 'Aún no hay fichas para este cultivo en esta sección.'
+              : 'No encontramos fichas con ese nombre.',
         ),
       ],
       for (final stage in sortedStages.where(byStage.containsKey)) ...[
@@ -526,10 +403,13 @@ class _ParcelServicePageState extends State<ParcelServicePage> {
                             cacheWidth: 160,
                           )
                           : entry['image_url'] is String
-                          ? Image.network(
-                            entry['image_url'],
+                          ? Image(
+                            image: ResizeImage(
+                              FieldPhoto(app.photos, entry['image_url']),
+                              width: 160,
+                            ),
+                            gaplessPlayback: true,
                             fit: BoxFit.cover,
-                            cacheWidth: 160,
                             errorBuilder: (_, _, _) => Icon(_guideIcon(entry)),
                           )
                           : Icon(
@@ -550,10 +430,12 @@ class _ParcelServicePageState extends State<ParcelServicePage> {
                     _GuideDetailsPage(
                       key: ValueKey(entry['id']),
                       entry: entry,
-                      engagement:
-                          guideEngagement[entry['id']] ??
-                          asJson(entry['engagement']),
-                      canReport: selected != null,
+                      engagement: asJson(entry['engagement']),
+                      canReport:
+                          selected != null &&
+                          (entry['crop_type_id'] == null ||
+                              entry['crop_type_id'] ==
+                                  selected['crop_type_id']),
                       onSave: (data) => saveGuide(entry, data),
                     ),
                   ),
@@ -566,71 +448,59 @@ class _ParcelServicePageState extends State<ParcelServicePage> {
   }
 
   @override
-  Widget build(BuildContext context) => AgroPage(
-    title:
-        widget.favoritesOnly
-            ? 'Guías favoritas'
-            : widget.openSearch
-            ? 'Buscar guías'
-            : _guideCategories[widget.category] ?? 'Descubre y reporta',
-    actions: [
-      IconButton(
-        tooltip: searchOpen ? 'Cerrar búsqueda' : 'Buscar guías',
-        icon: Icon(searchOpen ? Icons.close : Icons.search),
-        onPressed:
-            () => setState(() {
-              searchOpen = !searchOpen;
-              if (!searchOpen) search.clear();
-            }),
-      ),
-    ],
-    child: FutureBuilder<Json>(
-      future: data,
-      builder: (context, state) {
-        if (!activeSession) return const SizedBox.shrink();
-        if (state.connectionState == ConnectionState.waiting) {
-          return const Center(child: CircularProgressIndicator());
-        }
-        if (state.hasError) {
-          return ListView(
-            padding: const EdgeInsets.all(20),
-            children: [ErrorPanel(errorMessage(state.error!), onRetry: reload)],
-          );
-        }
-        final snapshot = state.data ?? {};
-        final downloaded = snapshot['downloaded_at'];
-        final list = ListView(
-          padding: const EdgeInsets.all(20),
-          children: [
-            if (downloaded != null)
-              Text('Datos descargados · ${dateLabel(downloaded)}'),
-            if (failure != null) ErrorPanel(failure!),
-            if (busy) const LinearProgressIndicator(),
-            ...library(snapshot),
-            if (downloaded == null)
-              OutlinedButton(
-                onPressed:
-                    busy
-                        ? null
-                        : () =>
-                            perform(() => download(snapshot), refresh: false),
-                child: const Text('Guardar para consultar sin internet'),
-              ),
-            TextButton(
-              onPressed: busy ? null : reload,
-              child: const Text('Actualizar'),
-            ),
-          ],
-        );
-        return Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 820),
-            child: list,
+  Widget build(BuildContext context) {
+    final state = context.watch<AppState>();
+    if (!activeSession) return const SizedBox.shrink();
+    final root =
+        widget.category == null && !widget.openSearch && !widget.favoritesOnly;
+    final entries = state.guides;
+    return AgroPage(
+      title:
+          widget.favoritesOnly
+              ? 'Mis favoritas'
+              : widget.openSearch
+              ? 'Buscar guías'
+              : _guideCategories[widget.category] ?? 'Guías de campo',
+      actions: [
+        if (root)
+          IconButton(
+            tooltip: 'Buscar guías',
+            icon: const Icon(Icons.search),
+            onPressed:
+                () => pushPage(
+                  context,
+                  const ParcelServicePage(openSearch: true),
+                ),
           ),
-        );
-      },
-    ),
-  );
+        if (!widget.favoritesOnly)
+          IconButton(
+            tooltip: 'Ver favoritas',
+            icon: Icon(Icons.star_rounded, color: context.agroColors.orange),
+            onPressed:
+                () => pushPage(
+                  context,
+                  const ParcelServicePage(favoritesOnly: true),
+                ),
+          ),
+      ],
+      child: ListView(
+        padding: fieldPagePadding,
+        children: [
+          if (root)
+            const GuideBanners()
+          else if (entries != null)
+            ...library(entries)
+          else if (state.guideError != null)
+            ErrorPanel(state.guideError!, onRetry: app.loadGuides)
+          else
+            const Padding(
+              padding: EdgeInsets.only(top: 36),
+              child: Center(child: CircularProgressIndicator()),
+            ),
+        ],
+      ),
+    );
+  }
 }
 
 String _guideSearch(String value) {
@@ -677,6 +547,13 @@ class _GuideDetailsPage extends StatefulWidget {
 }
 
 class _GuideDetailsPageState extends State<_GuideDetailsPage> {
+  Json get currentEntry =>
+      context
+          .read<AppState>()
+          .guides
+          ?.where((e) => e['id'] == widget.entry['id'])
+          .firstOrNull ??
+      widget.entry;
   late Json engagement = widget.engagement;
   String? selectedMood;
   String opinionStatus = '';
@@ -725,7 +602,7 @@ class _GuideDetailsPageState extends State<_GuideDetailsPage> {
   }
 
   Future<void> listen() async {
-    final entry = widget.entry;
+    final entry = currentEntry;
     final speaker = voice ??= FlutterTts();
     void stopped() {
       if (mounted) setState(() => playing = false);
@@ -763,7 +640,7 @@ class _GuideDetailsPageState extends State<_GuideDetailsPage> {
   }
 
   Future<void> shareGuide() async {
-    final e = widget.entry;
+    final e = currentEntry;
     final text = [
       '🌱 ${e['title']} · AgroCIC',
       e['classification'],
@@ -777,15 +654,7 @@ class _GuideDetailsPageState extends State<_GuideDetailsPage> {
           e['image_bytes'] is String
               ? base64Decode(e['image_bytes'])
               : e['image_url'] is String
-              ? (await Dio(
-                BaseOptions(
-                  connectTimeout: const Duration(seconds: 5),
-                  receiveTimeout: const Duration(seconds: 5),
-                ),
-              ).get<List<int>>(
-                e['image_url'],
-                options: Options(responseType: ResponseType.bytes),
-              )).data
+              ? await context.read<AppState>().photos.bytes(e['image_url'])
               : null;
       if (bytes != null && bytes.isNotEmpty) {
         image = XFile.fromData(
@@ -826,7 +695,25 @@ class _GuideDetailsPageState extends State<_GuideDetailsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final entry = widget.entry;
+    final entry =
+        context
+            .watch<AppState>()
+            .guides
+            ?.where((e) => e['id'] == widget.entry['id'])
+            .firstOrNull;
+    if (entry == null) {
+      return AgroPage(
+        title: 'Guías de campo',
+        child: ListView(
+          padding: fieldPagePadding,
+          children: const [Text('Esta ficha ya no está disponible.')],
+        ),
+      );
+    }
+    final engagement =
+        entry['engagement'] == null
+            ? this.engagement
+            : asJson(entry['engagement']);
     final title = stringOf(entry['title']).characters.take(160).toString();
     final category = entry['category'];
     final favorite = engagement['favorite'] == true;
@@ -847,7 +734,7 @@ class _GuideDetailsPageState extends State<_GuideDetailsPage> {
         ),
       ],
       child: ListView(
-        padding: const EdgeInsets.all(20),
+        padding: fieldPagePadding,
         children: [
           Text(
             title,
@@ -861,7 +748,10 @@ class _GuideDetailsPageState extends State<_GuideDetailsPage> {
             style: Theme.of(context).textTheme.titleMedium,
           ),
           smallGap,
-          GuideGallery(entry: entry),
+          GuideGallery(
+            key: ValueKey((entry['gallery_urls'] as List?)?.length),
+            entry: entry,
+          ),
           smallGap,
           Wrap(
             spacing: 8,
@@ -1162,7 +1052,7 @@ class ModalityPage extends StatelessWidget {
           }
 
           return ListView(
-            padding: const EdgeInsets.all(20),
+            padding: fieldPagePadding,
             children: [
               ResponsiveSections(
                 first: [planCard('free')],

@@ -219,6 +219,7 @@ class ParcelBannerButton extends StatelessWidget {
       padding: EdgeInsets.symmetric(horizontal: 12, vertical: compact ? 5 : 8),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
       textStyle: TextStyle(
+        fontFamily: "Roboto",
         fontWeight: FontWeight.w700,
         fontSize: compact ? 12 : null,
       ),

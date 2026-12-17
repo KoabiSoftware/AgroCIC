@@ -58,7 +58,7 @@ class WelcomePage extends StatelessWidget {
                                 minHeight: constraints.maxHeight,
                               ),
                               child: Padding(
-                                padding: const EdgeInsets.all(24),
+                                padding: fieldPagePadding,
                                 child: Column(
                                   mainAxisAlignment:
                                       MainAxisAlignment.spaceBetween,
@@ -448,14 +448,42 @@ class _AuthPageState extends State<AuthPage> {
   ) => Form(
     key: form,
     child: ListView(
-      padding: const EdgeInsets.all(20),
+      padding: fieldPagePadding,
       children: [
         if (showArtwork) ...[
-          const SizedBox(height: 136, child: _AccessArtwork()),
+          FieldCover(
+            asset: 'auth-coffee-sunrise.webp',
+            minHeight: 148,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 24,
+                    height: 1.15,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                smallGap,
+                Text(
+                  mode == AuthMode.login
+                      ? 'Consulta tu parcela y tus tareas de hoy.'
+                      : 'Lleva el seguimiento de tus cultivos.',
+                  style: const TextStyle(fontSize: 15, height: 1.35),
+                ),
+              ],
+            ),
+          ),
           gap,
         ],
         if (accessMode) ...[
           SegmentedButton<AuthMode>(
+            style: SegmentedButton.styleFrom(
+              selectedBackgroundColor: context.agroColors.accent,
+              selectedForegroundColor: Theme.of(context).colorScheme.onPrimary,
+              minimumSize: const Size(0, 48),
+            ),
             showSelectedIcon: false,
             segments: const [
               ButtonSegment(
@@ -501,17 +529,19 @@ class _AuthPageState extends State<AuthPage> {
           ),
           const SizedBox(height: 22),
         ],
-        Text(title, style: Theme.of(context).textTheme.headlineSmall),
-        smallGap,
-        Text(switch (mode) {
-          AuthMode.register => 'Después podrás agregar tus cultivos.',
-          AuthMode.forgot =>
-            'Te enviaremos un enlace para crear una contraseña nueva.',
-          AuthMode.login => 'Inicia sesión y continúa donde lo dejaste.',
-          AuthMode.reset =>
-            'Usa una contraseña única de al menos 8 caracteres.',
-        }, style: TextStyle(color: context.agroColors.muted, fontSize: 15)),
-        const SizedBox(height: 28),
+        if (!showArtwork) ...[
+          Text(title, style: Theme.of(context).textTheme.headlineSmall),
+          smallGap,
+          Text(switch (mode) {
+            AuthMode.register => 'Después podrás agregar tus cultivos.',
+            AuthMode.forgot =>
+              'Te enviaremos un enlace para crear una contraseña nueva.',
+            AuthMode.login => 'Inicia sesión y continúa donde lo dejaste.',
+            AuthMode.reset =>
+              'Usa una contraseña única de al menos 8 caracteres.',
+          }, style: TextStyle(color: context.agroColors.muted, fontSize: 15)),
+          const SizedBox(height: 20),
+        ],
         if (mode == AuthMode.register)
           formField(
             'Nombre completo',
@@ -704,7 +734,7 @@ class PrivacyPage extends StatelessWidget {
   Widget build(BuildContext context) => AgroPage(
     title: 'Tu información',
     child: ListView(
-      padding: const EdgeInsets.all(20),
+      padding: fieldPagePadding,
       children: [
         Surface(
           child: Text(

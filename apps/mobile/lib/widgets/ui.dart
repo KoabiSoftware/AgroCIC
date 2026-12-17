@@ -3,6 +3,8 @@ import 'package:provider/provider.dart';
 
 import '../core/api.dart';
 import '../core/app_state.dart';
+import '../core/platform_status.dart';
+import '../core/field_images.dart';
 import '../core/models.dart';
 import '../core/theme.dart';
 
@@ -45,6 +47,77 @@ class Brand extends StatelessWidget {
   );
 }
 
+const fieldInset = 10.0;
+const fieldPagePadding = EdgeInsets.fromLTRB(fieldInset, 10, fieldInset, 24);
+const fieldTabPadding = EdgeInsets.fromLTRB(fieldInset, 8, fieldInset, 24);
+
+class FieldCover extends StatelessWidget {
+  const FieldCover({
+    super.key,
+    required this.asset,
+    required this.child,
+    this.onTap,
+    this.minHeight = 124,
+  });
+  final String asset;
+  final Widget child;
+  final VoidCallback? onTap;
+  final double minHeight;
+  @override
+  Widget build(BuildContext context) => Material(
+    color: const Color(0xff153e31),
+    borderRadius: BorderRadius.circular(20),
+    clipBehavior: Clip.antiAlias,
+    child: Ink.image(
+      image: AssetImage('assets/images/$asset'),
+      fit: BoxFit.cover,
+      child: Ink(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            colors: [Color(0xf5093026), Color(0xd40b3128), Color(0x58061810)],
+            stops: [0, .53, 1],
+          ),
+        ),
+        child: InkWell(
+          onTap: onTap,
+          child: Container(
+            constraints: BoxConstraints(minHeight: minHeight),
+            alignment: Alignment.centerLeft,
+            padding: const EdgeInsets.all(16),
+            child: DefaultTextStyle.merge(
+              style: const TextStyle(color: Colors.white),
+              child: child,
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+class AppRefresh extends StatelessWidget {
+  const AppRefresh({super.key, required this.child});
+  final Widget child;
+  @override
+  Widget build(BuildContext context) => RefreshIndicator(
+    onRefresh: () async {
+      final platform = context.read<PlatformStatus?>();
+      await Future.wait([
+        context.read<AppState>().refreshAll(),
+        if (platform != null) platform.refresh(),
+      ]);
+    },
+    notificationPredicate:
+        (notice) => notice.metrics.axis == Axis.vertical && notice.depth == 0,
+    child: ScrollConfiguration(
+      behavior: ScrollConfiguration.of(
+        context,
+      ).copyWith(physics: const AlwaysScrollableScrollPhysics()),
+      child: child,
+    ),
+  );
+}
+
 class AgroPage extends StatelessWidget {
   const AgroPage({
     super.key,
@@ -62,6 +135,7 @@ class AgroPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
+      titleSpacing: fieldInset,
       title: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis),
       actions: actions,
     ),
@@ -71,7 +145,12 @@ class AgroPage extends StatelessWidget {
             : SafeArea(
               top: false,
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+                padding: const EdgeInsets.fromLTRB(
+                  fieldInset,
+                  8,
+                  fieldInset,
+                  12,
+                ),
                 child: bottom,
               ),
             ),
@@ -87,13 +166,18 @@ class AgroPage extends StatelessWidget {
             children: [
               if (subtitle != null)
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+                  padding: const EdgeInsets.fromLTRB(
+                    fieldInset,
+                    8,
+                    fieldInset,
+                    0,
+                  ),
                   child: Text(
                     subtitle!,
                     style: TextStyle(color: context.agroColors.muted),
                   ),
                 ),
-              Expanded(child: child),
+              Expanded(child: AppRefresh(child: child)),
             ],
           ),
         ),
@@ -562,11 +646,10 @@ class RemoteBody extends StatefulWidget {
     required this.load,
     required this.builder,
     this.revision = 0,
-    this.keepData = false,
+    this.keepData = true,
     this.initialData,
     this.loadingView,
-    this.pullToRefresh = true,
-    this.onPullToRefresh,
+    this.listenToRefresh = true,
   });
   final Future<dynamic> Function() load;
   final Widget Function(dynamic data, VoidCallback reload) builder;
@@ -574,17 +657,27 @@ class RemoteBody extends StatefulWidget {
   final bool keepData;
   final Object? initialData;
   final Widget? loadingView;
-  final bool pullToRefresh;
-  final VoidCallback? onPullToRefresh;
+  final bool listenToRefresh;
   @override
   State<RemoteBody> createState() => _RemoteBodyState();
 }
 
 class _RemoteBodyState extends State<RemoteBody> {
   late Future<dynamic> future;
+  AppState? app;
+  @override
+  void dispose() {
+    app?.refreshers.remove(reload);
+    super.dispose();
+  }
+
   @override
   void initState() {
     super.initState();
+    if (widget.listenToRefresh) {
+      app = context.read<AppState?>();
+      app?.refreshers.add(reload);
+    }
     future = widget.load();
   }
 
@@ -595,11 +688,16 @@ class _RemoteBodyState extends State<RemoteBody> {
   }
 
   Future<void> reload() async {
+    if (!mounted) return;
     final next = widget.load();
     setState(() {
       future = next;
     });
-    await next;
+    try {
+      await next;
+    } catch (_) {
+      /* FutureBuilder displays the failure. */
+    }
   }
 
   @override
@@ -613,7 +711,7 @@ class _RemoteBodyState extends State<RemoteBody> {
       }
       if (snapshot.hasError) {
         return ListView(
-          padding: const EdgeInsets.all(20),
+          padding: fieldPagePadding,
           children: [
             ErrorPanel(
               errorMessage(snapshot.error!),
@@ -627,15 +725,7 @@ class _RemoteBodyState extends State<RemoteBody> {
       final content = widget.builder(snapshot.data, () {
         reload();
       });
-      return widget.pullToRefresh
-          ? RefreshIndicator(
-            onRefresh: () {
-              widget.onPullToRefresh?.call();
-              return reload();
-            },
-            child: content,
-          )
-          : content;
+      return content;
     },
   );
 }
@@ -783,8 +873,9 @@ class _SignedPhotoState extends State<SignedPhoto> {
       future: url,
       builder: (context, snapshot) {
         if (snapshot.hasData && snapshot.data!.isNotEmpty) {
-          return Image.network(
-            snapshot.data!,
+          return Image(
+            image: FieldPhoto(context.read<AppState>().photos, snapshot.data!),
+            gaplessPlayback: true,
             height: widget.height,
             width: double.infinity,
             fit: BoxFit.cover,

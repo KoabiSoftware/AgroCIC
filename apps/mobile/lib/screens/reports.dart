@@ -32,13 +32,14 @@ class ReportAssistantPage extends StatelessWidget {
   Widget build(BuildContext context) => AgroPage(
     title: 'Orientación de la observación',
     child: RemoteBody(
+      listenToRefresh: false,
       load:
           () =>
               context.read<AppState>().api.post('/reports/$reportId/assistant'),
       builder: (value, _) {
         final result = asJson(value);
         return ListView(
-          padding: const EdgeInsets.all(20),
+          padding: fieldPagePadding,
           children: [
             SectionTitle(
               result['source'] == 'openai'
@@ -360,7 +361,7 @@ class _ReportFormPageState extends State<ReportFormPage> {
     child: Form(
       key: form,
       child: ListView(
-        padding: const EdgeInsets.all(20),
+        padding: fieldPagePadding,
         children: [
           CropContext(crop: crop),
           gap,
@@ -786,7 +787,7 @@ class _ReportReviewPageState extends State<ReportReviewPage> {
       onPressed: save,
     ),
     child: ListView(
-      padding: const EdgeInsets.all(20),
+      padding: fieldPagePadding,
       children: [
         CropContext(crop: widget.crop),
         gap,
@@ -880,7 +881,7 @@ class RecordSavedPage extends StatelessWidget {
               ? 'Pendiente de sincronización'
               : 'Tu historial ya está actualizado.',
       child: ListView(
-        padding: const EdgeInsets.all(20),
+        padding: fieldPagePadding,
         children: [
           const SizedBox(height: 30),
           Icon(
@@ -1030,7 +1031,7 @@ class _ReportsPageState extends State<ReportsPage> {
                     searchable.contains(query.trim().toLowerCase());
               }).toList();
           return ListView(
-            padding: const EdgeInsets.all(20),
+            padding: fieldPagePadding,
             children: [
               const CropContext(),
               gap,
@@ -1253,7 +1254,7 @@ class ReportDetailPage extends StatelessWidget {
           final reviews = asList(results[2]);
           final photos = (report['photo_paths'] as List? ?? []).cast<String>();
           return ListView(
-            padding: const EdgeInsets.all(20),
+            padding: fieldPagePadding,
             children: [
               StatusPill(
                 statusLabels[report['status']] ?? 'Registrado',
@@ -1517,7 +1518,7 @@ class ReviewTimelinePage extends StatelessWidget {
     return AgroPage(
       title: 'Seguimiento de la revisión',
       child: ListView(
-        padding: const EdgeInsets.all(20),
+        padding: fieldPagePadding,
         children: [
           Surface(
             child: Column(

@@ -53,7 +53,7 @@ class _CourseDownloadsPageState extends State<CourseDownloadsPage> {
         }
         final videos = snapshot.data ?? [];
         return ListView(
-          padding: const EdgeInsets.all(20),
+          padding: fieldPagePadding,
           children: [
             if (videos.isEmpty)
               const EmptyState(
@@ -116,7 +116,7 @@ void _playSaved(BuildContext context, CourseVideoDownload item) {
     AgroPage(
       title: item.title,
       child: ListView(
-        padding: const EdgeInsets.all(20),
+        padding: fieldPagePadding,
         children: [
           _CourseFilePlayer(controller: VideoPlayerController.file(item.file)),
         ],

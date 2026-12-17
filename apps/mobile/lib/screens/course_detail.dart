@@ -30,7 +30,7 @@ class CourseDetailPage extends StatelessWidget {
           final url = stringOf(row['youtube_url']);
           final watch = asJson(row['watch']);
           return ListView(
-            padding: const EdgeInsets.all(20),
+            padding: fieldPagePadding,
             children: [
               SectionTitle(stringOf(row['title'])),
               if (row['video_path'] case final String source)

@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../core/api.dart';
 import '../core/app_state.dart';
+import '../core/field_images.dart';
 import '../core/config.dart';
 import '../core/models.dart';
 import '../core/theme.dart';
@@ -37,8 +38,9 @@ class ProfileAvatar extends StatelessWidget {
         shape: BoxShape.circle,
       ),
       child: switch (avatarUrl) {
-        final String url when url.isNotEmpty => Image.network(
-          url,
+        final String url when url.isNotEmpty => Image(
+          image: FieldPhoto(context.read<AppState>().photos, url),
+          gaplessPlayback: true,
           width: size,
           height: size,
           fit: BoxFit.cover,
@@ -68,18 +70,23 @@ class ProfileTab extends StatelessWidget {
             ? null
             : DateTime.now().difference(lastRecord).inDays.clamp(0, 99999);
 
-    return RefreshIndicator(
-      onRefresh: state.refresh,
+    return AppRefresh(
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 10, 20, 90),
+        padding: fieldTabPadding,
         children: [
-          Surface(
+          FieldCover(
+            asset: 'field-aerial.webp',
+            minHeight: 140,
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
                   children: [
-                    const ProfileAvatar(size: 60),
+                    const CircleAvatar(
+                      radius: 31,
+                      backgroundColor: Colors.white,
+                      child: ProfileAvatar(size: 58),
+                    ),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Column(
@@ -87,52 +94,84 @@ class ProfileTab extends StatelessWidget {
                         children: [
                           Text(
                             name,
-                            style: Theme.of(context).textTheme.titleLarge,
+                            style: const TextStyle(
+                              fontSize: 21,
+                              height: 1.17,
+                              fontWeight: FontWeight.w800,
+                            ),
                           ),
-                          Text(switch (state.profile['role']) {
-                            'admin' => 'Administrador',
-                            'agronomist' => 'Agrónomo',
-                            _ => 'Agricultor',
-                          }),
+                          const SizedBox(height: 4),
+                          Text(
+                            switch (state.profile['role']) {
+                              'admin' => 'Administrador',
+                              'agronomist' => 'Agrónomo',
+                              _ => 'Agricultor',
+                            },
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
                         ],
                       ),
                     ),
                   ],
                 ),
                 smallGap,
-                Wrap(
-                  spacing: 10,
-                  runSpacing: 6,
-                  children: [
-                    OutlinedButton(
-                      onPressed:
-                          () => pushPage(context, const EditProfilePage()),
-                      child: const Text('Editar perfil'),
-                    ),
-                    if (onProgress != null)
-                      FilledButton.tonal(
-                        onPressed: onProgress,
-                        child: Text(
-                          'Mi progreso · ${state.progress['points'] ?? 0} puntos',
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: Colors.white,
+                    foregroundColor: const Color(0xff174533),
+                    minimumSize: const Size(0, 42),
+                  ),
+                  onPressed: () => pushPage(context, const EditProfilePage()),
+                  icon: const Icon(Icons.edit_outlined, size: 17),
+                  label: const Text('Editar perfil'),
+                ),
+              ],
+            ),
+          ),
+          smallGap,
+          Surface(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 14),
+            onTap: onProgress,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final fact in [
+                  ('Parcelas', state.crops.length),
+                  (
+                    'Reportes',
+                    asJson(state.progress['totals'])['reports'] ?? '—',
+                  ),
+                  ('Puntos', state.progress['points'] ?? 0),
+                ])
+                  Expanded(
+                    child: Column(
+                      children: [
+                        Text(
+                          '${fact.$2}',
+                          style: Theme.of(context).textTheme.titleLarge,
                         ),
-                      ),
-                  ],
-                ),
-                smallGap,
-                Text(
-                  '${state.crops.length} parcelas activas · ${asJson(state.progress['totals'])['reports'] ?? '—'} reportes',
-                ),
-                if (state.queue.count > 0)
-                  TextButton(
-                    onPressed: () => pushPage(context, const SyncPage()),
-                    child: Text(
-                      '${state.queue.count} pendientes de sincronizar',
+                        Text(
+                          fact.$1,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: context.agroColors.muted,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
               ],
             ),
           ),
-          gap,
+          if (state.queue.count > 0)
+            TextButton(
+              onPressed: () => pushPage(context, const SyncPage()),
+              child: Text('${state.queue.count} pendientes de sincronizar'),
+            ),
           ResponsiveSections(
             first: [
               if (state.crop case final crop?) ...[
@@ -182,7 +221,7 @@ class ProfileTab extends StatelessWidget {
                                   context,
                                   const ParcelServicePage(),
                                 ),
-                            child: const Text('Biblioteca'),
+                            child: const Text('Guías de campo'),
                           ),
                           if (state.crops.length > 1)
                             DropdownButton<String>(
@@ -439,13 +478,14 @@ class _EditProfilePageState extends State<EditProfilePage> {
     child: Form(
       key: form,
       child: ListView(
-        padding: const EdgeInsets.all(20),
+        padding: fieldPagePadding,
         children: [
           if (avatarUrl != null)
             ClipRRect(
               borderRadius: BorderRadius.circular(16),
-              child: Image.network(
-                avatarUrl!,
+              child: Image(
+                image: FieldPhoto(context.read<AppState>().photos, avatarUrl!),
+                gaplessPlayback: true,
                 height: 160,
                 fit: BoxFit.cover,
                 errorBuilder:
@@ -629,7 +669,7 @@ class _SettingsPageState extends State<SettingsPage> {
     return AgroPage(
       title: 'Configuración',
       child: ListView(
-        padding: const EdgeInsets.all(20),
+        padding: fieldPagePadding,
         children: [
           const SectionTitle('Apariencia'),
           Surface(
@@ -738,7 +778,7 @@ class SyncPage extends StatelessWidget {
         onPressed: state.sync,
       ),
       child: ListView(
-        padding: const EdgeInsets.all(20),
+        padding: fieldPagePadding,
         children: [
           if (queue.storageError != null) ...[
             ErrorPanel(queue.storageError!),
@@ -821,11 +861,12 @@ class NotificationsPage extends StatelessWidget {
     return AgroPage(
       title: 'Tus notificaciones',
       child: RemoteBody(
-        load: () => api.get('/notifications'),
+        initialData: context.read<AppState>().cachedDownload('/notifications'),
+        load: () => context.read<AppState>().downloaded('/notifications'),
         builder: (data, reload) {
           final items = asList(data);
           return ListView(
-            padding: const EdgeInsets.all(20),
+            padding: fieldPagePadding,
             children: [
               if (items.isEmpty)
                 const EmptyState(
@@ -903,7 +944,7 @@ class HelpPage extends StatelessWidget {
   Widget build(BuildContext context) => AgroPage(
     title: 'Tu campo, paso a paso',
     child: ListView(
-      padding: const EdgeInsets.all(20),
+      padding: fieldPagePadding,
       children: const [
         ActionRow(
           icon: Icons.add_circle_outline,

@@ -17,14 +17,12 @@ class RealtimeBody extends StatefulWidget {
     this.revision = 0,
     this.initialData,
     this.loadingView,
-    this.onPullToRefresh,
   });
   final String table;
   final bool accountScoped;
   final int revision;
   final Object? initialData;
   final Widget? loadingView;
-  final VoidCallback? onPullToRefresh;
   final Future<dynamic> Function() load;
   final Widget Function(dynamic data, VoidCallback reload) builder;
 
@@ -108,7 +106,6 @@ class _RealtimeBodyState extends State<RealtimeBody>
           widget.table == 'learning_revision',
       initialData: widget.initialData,
       loadingView: widget.loadingView,
-      onPullToRefresh: widget.onPullToRefresh,
     );
   }
 }

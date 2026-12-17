@@ -48,6 +48,8 @@ Future<void> main() async {
 
 class AgroApp extends StatelessWidget {
   const AgroApp({super.key, this.configured = false, this.startupError});
+  static final _day = agroTheme(),
+      _night = agroTheme(brightness: Brightness.dark);
   final bool configured;
   final String? startupError;
   @override
@@ -58,8 +60,9 @@ class AgroApp extends StatelessWidget {
       key: ValueKey(configured ? state?.userId : 'configuration'),
       title: 'AgroCIC',
       debugShowCheckedModeBanner: false,
-      theme: agroTheme(),
-      darkTheme: agroTheme(brightness: Brightness.dark),
+      theme: _day,
+      darkTheme: _night,
+      themeAnimationDuration: Duration.zero,
       themeMode: state?.darkMode == true ? ThemeMode.dark : ThemeMode.light,
       builder:
           (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(

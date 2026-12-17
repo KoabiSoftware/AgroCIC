@@ -56,7 +56,7 @@ class TrainingAdminPage extends StatelessWidget {
                   }
 
                   return ListView(
-                    padding: const EdgeInsets.all(20),
+                    padding: fieldPagePadding,
                     children: [
                       PrimaryButton(
                         'Agregar capacitación',
@@ -361,7 +361,7 @@ class _TrainingEditorState extends State<_TrainingEditor> {
       child: Form(
         key: _key,
         child: ListView(
-          padding: const EdgeInsets.all(20),
+          padding: fieldPagePadding,
           children: [
             textField('Título', _title, limit: 160, required: true),
             textField('Identificador', _slug, limit: 80, required: true),

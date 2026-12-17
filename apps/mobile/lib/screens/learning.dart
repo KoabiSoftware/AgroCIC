@@ -26,7 +26,7 @@ class CoursesPage extends StatelessWidget {
       child: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+            padding: const EdgeInsets.fromLTRB(fieldInset, 16, fieldInset, 0),
             child: ActionRow(
               icon: Icons.play_circle_outline,
               title: 'Capacitaciones descargadas',
@@ -62,7 +62,7 @@ class CoursesPage extends StatelessWidget {
                     balance['available_coins'] ?? balance['points'] ?? 0;
                 final level = asJson(balance['level']);
                 return ListView(
-                  padding: const EdgeInsets.all(20),
+                  padding: fieldPagePadding,
                   children: [
                     ActionRow(
                       icon: Icons.download_outlined,

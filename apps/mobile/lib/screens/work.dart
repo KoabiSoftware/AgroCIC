@@ -232,7 +232,7 @@ class WorkTab extends StatelessWidget {
     final cropId = state.selectedCropId;
     if (cropId == null) {
       return ListView(
-        padding: const EdgeInsets.all(24),
+        padding: fieldTabPadding,
         children: [
           if (state.error != null)
             ErrorPanel(state.error!, onRetry: state.refresh),
@@ -262,11 +262,10 @@ class WorkTab extends StatelessWidget {
     return RemoteBody(
       key: ValueKey(cropId),
       keepData: true,
-      pullToRefresh: false,
       revision: state.recordsRevision + refreshRevision,
       initialData: previewPlans,
       loadingView: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 10, 20, 100),
+        padding: fieldTabPadding,
         children: [
           if (state.crop case final parcel?)
             ParcelBanner(
@@ -291,7 +290,6 @@ class WorkTab extends StatelessWidget {
           (planData, reloadPlans) => RealtimeBody(
             table: 'soil_workspace_revision',
             accountScoped: true,
-            onPullToRefresh: reloadPlans,
             revision: state.recordsRevision + refreshRevision,
             initialData: savedAgenda,
             loadingView: const Center(child: CircularProgressIndicator()),
@@ -371,7 +369,7 @@ class WorkTab extends StatelessWidget {
                       ).compareTo(stringOf(b['due_at'], '9999')),
                     );
               return ListView(
-                padding: const EdgeInsets.fromLTRB(20, 10, 20, 100),
+                padding: fieldTabPadding,
                 children: [
                   if (state.crop case final parcel?)
                     ParcelBanner(
@@ -379,13 +377,40 @@ class WorkTab extends StatelessWidget {
                       parcels: state.crops,
                       onSelect: state.selectCrop,
                       compact: compact,
-                      footer: _ParcelPlanDetails(
-                        details: planDetails,
-                        onEdit: editPlan,
-                        compact: compact,
+                      footer: Wrap(
+                        spacing: 10,
+                        runSpacing: 6,
+                        children: [
+                          for (final item in [
+                            ('Pendientes', pending.length),
+                            (
+                              'Realizadas',
+                              results
+                                  .where((t) => t['status'] == 'completed')
+                                  .length,
+                            ),
+                          ])
+                            Container(
+                              decoration: BoxDecoration(
+                                color: const Color(0x9906291d),
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 8,
+                              ),
+                              child: Text(
+                                '${item.$1}  ·  ${item.$2}',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                        ],
                       ),
                     ),
-                  gap,
+                  smallGap,
                   ParcelGuidance(
                     cropId: cropId,
                     guidance: asJson(agenda['guidance']),
@@ -393,70 +418,20 @@ class WorkTab extends StatelessWidget {
                     pending: pending,
                     reload: reload,
                   ),
-                  gap,
+                  smallGap,
                   ResponsiveSections(
                     first: [
-                      Surface(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            const SectionTitle('Plan de fertilización'),
-                            if (currentPlan == null)
-                              const Text(
-                                'Completa los datos de tu cultivo para empezar.',
-                              ),
-                            if (currentPlan == null) smallGap,
-                            if (plans.isNotEmpty) ...[
-                              for (final plan in plans.take(3)) ...[
-                                ActionRow(
-                                  icon: Icons.assignment_outlined,
-                                  title:
-                                      plan == currentPlan
-                                          ? 'Ver mi plan'
-                                          : 'Plan anterior',
-                                  subtitle:
-                                      '${statusLabels[plan['status']] ?? 'Borrador'} · ${dateLabel(plan['created_at'])}',
-                                  onTap: () async {
-                                    await pushPage(
-                                      context,
-                                      PlanDetailPage(
-                                        id: plan['id'] as String,
-                                        cropId: cropId,
-                                      ),
-                                    );
-                                    reload();
-                                  },
-                                ),
-                                gap,
-                              ],
-                            ],
-                            PrimaryButton(
-                              currentPlan == null
-                                  ? 'Crear mi plan de fertilización'
-                                  : 'Personalizar mi plan',
-                              icon: Icons.eco_outlined,
-                              onPressed: editPlan,
-                            ),
-                            gap,
-                            if (calculation.isNotEmpty)
-                              RegionalRecommendation(calculation: calculation)
-                            else if (planDetails['fertilization_mode'] == null)
-                              const RegionalRecommendation(
-                                calculation: {
-                                  'farmer_message':
-                                      'Elige cómo vas a fertilizar en la configuración del plan.',
-                                },
-                              ),
-                            if (agenda['load_error'] case final String message)
-                              ErrorPanel(message, onRetry: reloadAgenda),
-                          ],
-                        ),
-                      ),
-                    ],
-                    second: [
-                      if (pending.isNotEmpty || results.isNotEmpty) ...[
-                        if (MediaQuery.sizeOf(context).width < 780) gap,
+                      if (pending.isNotEmpty || results.isNotEmpty)
                         const SectionTitle('Agenda de la parcela'),
+                      if (pending.isEmpty && agenda['load_error'] == null)
+                        const Surface(
+                          child: Text(
+                            'No tienes tareas pendientes en esta parcela.',
+                          ),
+                        ),
+                      if (agenda['load_error'] case final String message)
+                        ErrorPanel(message, onRetry: reloadAgenda),
+                      ...[
                         for (final message in agenda['missing'] as List? ?? [])
                           Text(message.toString()),
                         if ((agenda['review_count'] as num? ?? 0) > 0)
@@ -540,7 +515,9 @@ class WorkTab extends StatelessWidget {
                         ],
                         if (results.isNotEmpty)
                           ExpansionTile(
-                            title: const Text('Resultados de tareas'),
+                            title: Text(
+                              'Resultados de tareas (${results.length})',
+                            ),
                             children: [
                               for (final task in results)
                                 ListTile(
@@ -555,6 +532,75 @@ class WorkTab extends StatelessWidget {
                             ],
                           ),
                       ],
+                    ],
+                    second: [
+                      if (MediaQuery.sizeOf(context).width < 780) gap,
+                      Surface(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            const SectionTitle('Plan de fertilización'),
+                            if (currentPlan != null)
+                              ExpansionTile(
+                                tilePadding: EdgeInsets.zero,
+                                title: const Text('Datos y fechas del cultivo'),
+                                children: [
+                                  _ParcelPlanDetails(
+                                    details: planDetails,
+                                    onEdit: editPlan,
+                                    compact: compact,
+                                  ),
+                                ],
+                              ),
+                            if (currentPlan == null)
+                              const Text(
+                                'Completa los datos de tu cultivo para empezar.',
+                              ),
+                            if (currentPlan == null) smallGap,
+                            if (plans.isNotEmpty) ...[
+                              for (final plan in plans.take(3)) ...[
+                                ActionRow(
+                                  icon: Icons.assignment_outlined,
+                                  title:
+                                      plan == currentPlan
+                                          ? 'Ver mi plan'
+                                          : 'Plan anterior',
+                                  subtitle:
+                                      '${statusLabels[plan['status']] ?? 'Borrador'} · ${dateLabel(plan['created_at'])}',
+                                  onTap: () async {
+                                    await pushPage(
+                                      context,
+                                      PlanDetailPage(
+                                        id: plan['id'] as String,
+                                        cropId: cropId,
+                                      ),
+                                    );
+                                    reload();
+                                  },
+                                ),
+                                gap,
+                              ],
+                            ],
+                            PrimaryButton(
+                              currentPlan == null
+                                  ? 'Crear mi plan de fertilización'
+                                  : 'Personalizar mi plan',
+                              icon: Icons.eco_outlined,
+                              onPressed: editPlan,
+                            ),
+                            gap,
+                            if (calculation.isNotEmpty)
+                              RegionalRecommendation(calculation: calculation)
+                            else if (planDetails['fertilization_mode'] == null)
+                              const RegionalRecommendation(
+                                calculation: {
+                                  'farmer_message':
+                                      'Elige cómo vas a fertilizar en la configuración del plan.',
+                                },
+                              ),
+                          ],
+                        ),
+                      ),
                     ],
                   ),
                 ],
@@ -751,7 +797,7 @@ class _TaskReminderSettingsPageState extends State<TaskReminderSettingsPage> {
     child: Form(
       key: form,
       child: ListView(
-        padding: const EdgeInsets.all(20),
+        padding: fieldPagePadding,
         children: [
           SwitchListTile(
             value: enabled,
@@ -860,7 +906,7 @@ class _TaskDetailPageState extends State<TaskDetailPage> {
   Widget build(BuildContext context) => AgroPage(
     title: stringOf(task['title']),
     child: ListView(
-      padding: const EdgeInsets.all(20),
+      padding: fieldPagePadding,
       children: [
         const CropContext(),
         gap,
@@ -1311,7 +1357,7 @@ class _PlanFormPageState extends State<PlanFormPage> {
       },
     ),
     child: ListView(
-      padding: const EdgeInsets.all(20),
+      padding: fieldPagePadding,
       children: [
         const CropContext(),
         gap,
@@ -1564,7 +1610,7 @@ class _StageQuestionnairePageState extends State<StageQuestionnairePage> {
         if (questions.isEmpty) {
           return const Center(
             child: Padding(
-              padding: EdgeInsets.all(20),
+              padding: fieldPagePadding,
               child: Text(
                 'El equipo técnico todavía no ha publicado preguntas para confirmar la etapa. Puedes seleccionar la etapa que conoces o dejarla por confirmar.',
               ),
@@ -1572,7 +1618,7 @@ class _StageQuestionnairePageState extends State<StageQuestionnairePage> {
           );
         }
         return ListView(
-          padding: const EdgeInsets.all(20),
+          padding: fieldPagePadding,
           children: [
             for (final question in questions) ...[
               Text(stringOf(question['prompt'])),
@@ -1660,7 +1706,7 @@ class PlanDetailPage extends StatelessWidget {
                   .firstOrNull ??
               <String, dynamic>{};
           return ListView(
-            padding: const EdgeInsets.all(20),
+            padding: fieldPagePadding,
             children: [
               CropContext(crop: parcel),
               Surface(
@@ -1851,7 +1897,7 @@ class _ApplicationGuidePageState extends State<ApplicationGuidePage> {
     title: 'Antes de aplicar',
     subtitle: 'Revisa las indicaciones de tu plan y prepara la labor.',
     child: ListView(
-      padding: const EdgeInsets.all(20),
+      padding: fieldPagePadding,
       children: [
         const CropContext(),
         gap,
@@ -1912,7 +1958,7 @@ class PrivateDocumentPage extends StatelessWidget {
   Widget build(BuildContext context) => AgroPage(
     title: 'Documento del cultivo',
     child: ListView(
-      padding: const EdgeInsets.all(20),
+      padding: fieldPagePadding,
       children: [
         if (!path.toLowerCase().endsWith('.pdf'))
           SignedPhoto(path, height: 350)

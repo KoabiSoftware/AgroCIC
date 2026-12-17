@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'api.dart';
 import 'models.dart';
+import 'field_images.dart';
 import 'offline_queue.dart';
 import 'task_reminders.dart';
 
@@ -46,6 +47,144 @@ class AppState extends ChangeNotifier {
   bool get darkMode => _darkMode;
   bool get signedIn => client.auth.currentUser != null;
   String? get userId => client.auth.currentUser?.id;
+  FieldImages? _photos;
+  FieldImages get photos {
+    final actor = userId ?? '';
+    if (_photos?.actor != actor) {
+      _resetGuides();
+      _photos = FieldImages(actor);
+    }
+    return _photos!;
+  }
+
+  final refreshers = <Future<void> Function()>{};
+  Future<void>? _refreshing, _guideRequest;
+  List<Json>? _guides;
+  String? guideError;
+  int _guideVersion = 0;
+
+  void _resetGuides({bool purge = false}) {
+    unawaited(_photos?.close(purge: purge));
+    _photos = null;
+    _guides = null;
+    _guideVersion++;
+    _guideRequest = null;
+    guideError = null;
+  }
+
+  List<Json>? get guides {
+    if (userId == null) return null;
+    if (_photos?.actor != userId) {
+      _resetGuides();
+      _photos = FieldImages(userId!);
+    }
+    if (_guides != null) return _guides;
+    final saved =
+        cachedDownload('/library') ??
+        asJson(cachedDownload('library.all'))['response'];
+    if (saved is List) _guides = asList(saved);
+    return _guides;
+  }
+
+  Future<void> loadGuides() {
+    if (userId == null) return Future.value();
+    final cache = photos;
+    return _guideRequest ??= _fetchGuides(cache).whenComplete(() {
+      if (identical(cache, _photos)) _guideRequest = null;
+    });
+  }
+
+  Future<void> _fetchGuides(FieldImages cache) async {
+    final version = _guideVersion;
+    final epoch = api.sessionEpoch;
+    bool current() =>
+        identical(cache, _photos) &&
+        userId == cache.actor &&
+        api.sessionEpoch == epoch;
+    try {
+      final response = asList(await api.get('/library'));
+      if (!current()) return;
+      if (version != _guideVersion) {
+        await _fetchGuides(cache);
+        return;
+      }
+      _guides = response;
+      guideError = null;
+      notifyListeners();
+      unawaited(
+        cache.warm([
+          for (final e in response) ...[
+            if (e['image_url'] case final String url) url,
+            if (e['gallery_urls'] case final List urls)
+              ...urls.whereType<String>(),
+          ],
+        ]),
+      );
+      await _storeGuides(cache.actor);
+    } catch (error) {
+      if (!current()) return;
+      guideError = errorMessage(error);
+      notifyListeners();
+    }
+  }
+
+  Future<void> _storeGuides(String actor) async {
+    try {
+      await prefs.setString(
+        'agrocic.download.$actor./library',
+        jsonEncode(_guides),
+      );
+    } catch (_) {
+      /* Keep the in-memory copy. */
+    }
+  }
+
+  void updateGuide(String id, Json engagement) {
+    final actor = userId;
+    if (actor == null || guides == null) return;
+    _guideVersion++;
+    _guides = [
+      for (final entry in _guides!)
+        if (entry['id'] == id) {...entry, 'engagement': engagement} else entry,
+    ];
+    notifyListeners();
+    unawaited(_storeGuides(actor));
+  }
+
+  Future<void> refreshAll() {
+    final actor = userId;
+    if (actor == null) return Future.value();
+    final epoch = api.sessionEpoch;
+    bool current() => userId == actor && api.sessionEpoch == epoch;
+    Future<void> run() async {
+      await refresh();
+      if (!current() || profile.isEmpty) return;
+      final crop = selectedCropId;
+      await Future.wait<void>([
+        loadGuides(),
+        for (final action in [
+          ...refreshers,
+          () async {
+            await downloaded('/notifications');
+          },
+          if (crop != null)
+            () async {
+              await downloaded('/crops/$crop/reports');
+            },
+        ])
+          Future<void>.sync(() async {
+            if (current()) await action();
+          }).catchError((Object _) {
+            /* Each view handles its own error. */
+          }),
+      ]);
+    }
+
+    return _refreshing ??= run().whenComplete(() {
+      if (current()) _refreshing = null;
+    });
+  }
+
   Json? get crop {
     for (final item in crops) {
       if (item['id'] == selectedCropId) return item;
@@ -73,6 +212,8 @@ class AppState extends ChangeNotifier {
       }
       if (event.event == AuthChangeEvent.signedOut) {
         final oldUser = _loadedUser;
+        _resetGuides(purge: true);
+        _refreshing = null;
         if (oldUser != null) unawaited(_clearCache(oldUser));
         if (oldUser != null) unawaited(TaskReminders.instance.cancel(oldUser));
         _refreshEpoch++;
@@ -138,6 +279,11 @@ class AppState extends ChangeNotifier {
       ]);
       if (userId != id || _loadedUser != id || epoch != _refreshEpoch) return;
       profile = asJson(userProfile);
+      if (_guideRequest == null &&
+          _refreshing == null &&
+          lastServerSync == null) {
+        unawaited(loadGuides());
+      }
       _schedulePlanBoundary(id);
       unawaited(_readPlanNotice(id));
       crops = asList(results[0]);
@@ -427,7 +573,31 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  final _reading = <(String?, int, String), Future<dynamic>>{};
   Future<dynamic> downloaded(String path, {Object? offlineDefault}) async {
+    if (path == '/progress' &&
+        _refreshing != null &&
+        error == null &&
+        progress.isNotEmpty) {
+      return progress;
+    }
+    final key = (userId, api.sessionEpoch, path);
+    try {
+      return await (_reading[key] ??= _download(path).whenComplete(() {
+        _reading.remove(key);
+      }));
+    } catch (failure) {
+      if (userId == key.$1 &&
+          api.sessionEpoch == key.$2 &&
+          offlineDefault != null &&
+          canRetryOffline(failure)) {
+        return offlineDefault;
+      }
+      rethrow;
+    }
+  }
+
+  Future<dynamic> _download(String path) async {
     final actor = userId;
     final epoch = api.sessionEpoch;
     if (actor == null) return api.get(path);
@@ -450,7 +620,7 @@ class AppState extends ChangeNotifier {
       }
       final saved = cachedDownload(path);
       if (saved != null) return saved;
-      if (offlineDefault != null) return offlineDefault;
+
       rethrow;
     }
   }
@@ -538,6 +708,8 @@ class AppState extends ChangeNotifier {
 
   @override
   void dispose() {
+    _resetGuides();
+    refreshers.clear();
     _syncTimer?.cancel();
     _clearPlanUpdates();
     _authSubscription?.cancel();
