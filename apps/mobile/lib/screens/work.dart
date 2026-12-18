@@ -180,7 +180,7 @@ class ParcelGuidance extends StatelessWidget {
               [
                 if (guidance['reports'] != null)
                   "Reportes en 7 días · ${guidance['reports']}",
-                guidance['source'] == 'openai'
+                const {'gemini', 'openai'}.contains(guidance['source'])
                     ? 'IA y reglas'
                     : 'Reglas de seguimiento',
               ].join('   ·   '),

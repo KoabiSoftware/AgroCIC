@@ -1807,7 +1807,7 @@ function ReportDetail({
       }}>{consulting ? 'Consultando…' : 'Consultar orientación con IA'}</button>
       {consultError && <ErrorNotice message={consultError} />}
       {proposal && <section className="guidance-box">
-        <h3>{proposal.source==='openai'?'Sugerencia de IA':'Orientación del historial'}</h3>
+        <h3>{["gemini","openai"].includes(proposal.source)?'Sugerencia de IA':'Orientación del historial'}</h3>
         {proposal.provider_status!=='available' && <p>La consulta de IA está indisponible. Tu reporte sigue guardado.</p>}
         {proposal.image_quality==='unclear' && <p>Puedes adjuntar una imagen más clara como seguimiento.</p>}
         {proposal.signal && <p>{proposal.signal}</p>}

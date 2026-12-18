@@ -86,6 +86,7 @@ test('HTTP authentication, role guards and DTO validation',async(t)=>{
   } finally {maintenance=false;}
  });
   await t.test('Farmer cannot enter admin or agronomy routes',async()=>{
+  await auth(request(server).post('/v1/admin/assistant/check')).expect(403);
   await auth(request(server).get('/v1/admin/users')).expect(403);
   await auth(request(server).patch('/v1/admin/modalities/free')).send({parcel_limit:2}).expect(403);
   await auth(request(server).post('/v1/admin/courses')).send({slug:'video-qa',title:'QA'}).expect(403);
@@ -202,18 +203,24 @@ test('Observation assistant keeps traces and gives a fallback when the vision pr
   signedUrl:async()=>({signed_url:'https://storage.example/photo.webp?temporary=1'}),
  });
  const originalFetch=global.fetch;
- const oldKey=process.env.OPENAI_API_KEY,oldModel=process.env.OPENAI_MODEL;
- process.env.OPENAI_API_KEY='isolated-fixture';process.env.OPENAI_MODEL='vision-fixture';
+ const oldKey=process.env.GEMINI_API_KEY,oldModel=process.env.GEMINI_MODEL;
+ process.env.GEMINI_API_KEY='isolated-fixture';process.env.GEMINI_MODEL='gemini-test';
  try {
   global.fetch=async (endpoint,options)=>{
-   assert.equal(endpoint,'https://api.openai.com/v1/responses');
-   const body=JSON.parse(String(options?.body));assert.equal(body.store,false);
-   assert.equal(body.input[0].content[1].type,'input_image');
-   assert.match(body.input[0].content[0].text,/Alto/);
-   assert.match(body.input[0].content[0].text,/fertilization/);
-   return Response.json({output:[{content:[{type:'output_text',text:JSON.stringify({image_quality:'unclear',signal:'',question:'¿Puedes tomar otra imagen del sector alto?'})}]}]});
+   if(endpoint==='https://storage.example/photo.webp?temporary=1')return new Response('demo-image');
+   assert.equal(endpoint,'https://generativelanguage.googleapis.com/v1beta/models/gemini-test:generateContent');
+   assert.equal(new Headers(options?.headers).get('x-goog-api-key'),'isolated-fixture');
+   const body=JSON.parse(String(options?.body));
+   assert(!String(options?.body).includes('storage.example'));
+   const parts=body.contents[0].parts;
+   assert.deepEqual(parts[1].inlineData,{mimeType:'image/webp',data:Buffer.from('demo-image').toString('base64')});
+   assert.match(parts[0].text,/Alto/);
+   assert.match(parts[0].text,/fertilization/);
+   const text=JSON.stringify({image_quality:'unclear',signal:'',review_reason:'none',question:'¿Puedes tomar otra imagen del sector alto?'});
+   return Response.json({candidates:[{finishReason:'STOP',content:{parts:[{text}]}}]});
   };
   const blurry=await controller.observation({},cropId);
+  assert.equal(blurry.source,'gemini');assert.equal(blurry.provider_status,'available');
   assert.equal(blurry.image_quality,'unclear');assert.deepEqual(blurry.antecedents,antecedents);
   global.fetch=async()=>new Response('',{status:429});
   const fallback=await controller.observation({},cropId);
@@ -221,8 +228,8 @@ test('Observation assistant keeps traces and gives a fallback when the vision pr
   assert.equal(fallback.question,'¿Es el mismo sector?');
  } finally {
   global.fetch=originalFetch;
-  if(oldKey===undefined) delete process.env.OPENAI_API_KEY;else process.env.OPENAI_API_KEY=oldKey;
-  if(oldModel===undefined) delete process.env.OPENAI_MODEL;else process.env.OPENAI_MODEL=oldModel;
+  if(oldKey===undefined) delete process.env.GEMINI_API_KEY;else process.env.GEMINI_API_KEY=oldKey;
+  if(oldModel===undefined) delete process.env.GEMINI_MODEL;else process.env.GEMINI_MODEL=oldModel;
  }
 });
 test('Exports neutralize spreadsheet formulas and escape quotes',()=>{

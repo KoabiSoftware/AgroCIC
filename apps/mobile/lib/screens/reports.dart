@@ -42,7 +42,7 @@ class ReportAssistantPage extends StatelessWidget {
           padding: fieldPagePadding,
           children: [
             SectionTitle(
-              result['source'] == 'openai'
+              const {'gemini', 'openai'}.contains(result['source'])
                   ? 'Sugerencia de IA'
                   : 'Orientación del historial',
             ),

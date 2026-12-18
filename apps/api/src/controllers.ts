@@ -7,6 +7,8 @@ import { DomainService, observationGuidance, unwrap } from './domain';
 import { AccountStatusDto, CourseResourceDto, CourseWatchDto, CreateAccountDto, EditAccountDto, RedeemCourseDto } from './dto';
 import { storePublicImage } from './public-image';
 import { avatarLinks } from './avatar-links';
+import { rankApproved } from './parcel-guidance';
+import { geminiConfigured } from './gemini';
 import { parcelLocality } from './parcel-location';
 import { checkCourseVideo, courseVideoLink, courseVideoUpload } from './course-media';
 import { AccountPlanDto } from './dto';
@@ -123,6 +125,13 @@ export class AgronomyController {
 @ApiTags('Administration') @ApiBearerAuth() @Roles('admin') @Controller('admin')
 export class AdminController {
  constructor(@Inject(SupabaseFactory) private readonly factory: SupabaseFactory) {}
+ @Post('assistant/check') @HttpCode(200)
+ async checkAssistant() {
+  if(!geminiConfigured()) return {provider:'gemini',status:'not_configured'};
+  const choice=await rankApproved({history:[{answers:{soil_condition:'dry'}}]},
+   ['Revisar si hay insectos','Comprobar humedad del suelo']);
+  return {provider:'gemini',status:choice===null?'unavailable':choice===1?'available':'unexpected_selection'};
+ }
  @Get('usage') async usage(@Context() ctx:AuthRequest){return unwrap(await ctx.db.rpc('admin_usage'));}
  @Get('users/:id/usage') async accountUsage(@Context() ctx:AuthRequest,@Param('id',uuid) id:string){
   const data=unwrap(await ctx.db.rpc('admin_usage',{p_target:id}));

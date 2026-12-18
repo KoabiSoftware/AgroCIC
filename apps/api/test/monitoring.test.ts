@@ -23,16 +23,27 @@ test('Rule fallback can recover after an hour without new farmer reports',()=>{
  assert.equal(retryRanking({...cached,recommendation:{source:'openai'}},true,now),false);
  assert.equal(retryRanking({...cached,recommendation:{source:'rules',ranking_attempt_at:new Date(now).toISOString()}},true,now+1),false);
 });
-test('AI can only select an allowed index and gracefully handles quota limits',async()=>{
- const {OPENAI_API_KEY:key,OPENAI_MODEL:model}=process.env;
+test('AI can only select an approved title and gracefully handles quota limits',async()=>{
+ const {GEMINI_API_KEY:key,GEMINI_MODEL:model}=process.env;
  try{
-  process.env.OPENAI_API_KEY='synthetic';process.env.OPENAI_MODEL='synthetic';
-  const choose=(index:number)=>rankApproved({},['Revisar'],async()=>Response.json({output:[{content:[{type:'output_text',text:JSON.stringify({index})}]}]}));
-  assert.equal(await choose(0),0);assert.equal(await choose(-1),null);assert.equal(await choose(1),null);
+  process.env.GEMINI_API_KEY='synthetic';process.env.GEMINI_MODEL='gemini-test';
+  const result=(title:string)=>Response.json({candidates:[{finishReason:'STOP',content:{parts:[{text:JSON.stringify({title})}]}}]});
+  const choose=(title:string)=>rankApproved({},['Revisar','Comprobar humedad'],async()=>result(title));
+  assert.equal(await choose('Comprobar humedad'),1);
+  assert.equal(await choose('Inventada'),null);
+  const calls:string[]=[];
+  assert.equal(await rankApproved({},['Revisar'],async url=>{
+   calls.push(String(url));
+   return calls.length===1?new Response(null,{status:429}):result('Revisar');
+  }),0);
+  assert.equal(calls.length,2);assert.match(calls[1],/gemini-3.1-flash-lite/);
   assert.equal(await rankApproved({},['Revisar'],async()=>new Response(null,{status:429})),null);
+  assert.equal(await rankApproved({},['Revisar'],async()=>Response.json({candidates:[{finishReason:'SAFETY'}]})),null);
+  delete process.env.GEMINI_API_KEY;
+  assert.equal(await choose('Revisar'),null);
  }finally{
-  if(key)process.env.OPENAI_API_KEY=key;else delete process.env.OPENAI_API_KEY;
-  if(model)process.env.OPENAI_MODEL=model;else delete process.env.OPENAI_MODEL;
+  if(key)process.env.GEMINI_API_KEY=key;else delete process.env.GEMINI_API_KEY;
+  if(model)process.env.GEMINI_MODEL=model;else delete process.env.GEMINI_MODEL;
  }
 });
 test('GeoJSON imports preserve IDs, dates and original labels and isolate interpretation gaps',async()=>{

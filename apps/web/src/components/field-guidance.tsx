@@ -30,7 +30,7 @@ export function FieldGuidance({data,queue,results,refresh,open,selected}:{data?:
   <div className="field-card-title"><h2>{local.length?"Revisión pendiente de sincronizar":g?.priority?"Revisar primero":"Seguimiento de tu parcela"}</h2></div>
   {local.length>0?<><p>Hay reportes guardados en este dispositivo. Al sincronizar se actualizará la agenda.</p>
     {previews.map(r=><details key={r.id}><summary>{r.title} · orientación local</summary>{r.steps.map((step:string,i:number)=><p key={i}>{step}</p>)}</details>)}</>:g&&<>
-   <small>{g.reports} reportes en 7 días · {g.source==="openai"?"Priorizado con IA y reglas":"Reglas de seguimiento"}</small>
+   <small>{g.reports} reportes en 7 días · {["gemini","openai"].includes(g.source)?"Priorizado con IA y reglas":"Reglas de seguimiento"}</small>
    <p>{g.note}</p>
    {g.soil&&<p>Referencia de la zona · pH {g.soil.ph??"—"} · CIC {g.soil.cec??"—"} meq/100 g</p>}
    {task&&<button className="button button-green" type="button" onClick={()=>open(task)}>{task.title}</button>}

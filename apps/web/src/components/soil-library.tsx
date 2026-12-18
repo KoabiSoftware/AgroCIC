@@ -75,7 +75,7 @@ export function GuidanceHistory({revision}:{revision:number}){
   {log.error&&<p role="alert">{log.error}</p>}
   {log.data?.length===0&&<p>Aún no hay evaluaciones con reportes recientes.</p>}
   {log.data?.map(({id,crop,created_at,recommendation:r,evidence:e})=><details key={id}>
-   <summary>{crop?.name} · {new Date(created_at).toLocaleString("es-PE")} · {r.source==="openai"?"IA y reglas":"Reglas"} · {r.reports} reportes</summary>
+   <summary>{crop?.name} · {new Date(created_at).toLocaleString("es-PE")} · {["gemini","openai"].includes(r.source)?"IA y reglas":"Reglas"} · {r.reports} reportes</summary>
    <p>{r.note}</p><strong>{r.title||"Seguimiento sin tarea priorizada"}</strong>
    {r.rule&&<p>{r.rule} · versión {r.version}</p>}
    <p>{e.activities.length} labores recientes · {r.dry_count} reportes de suelo seco · {e.method||"Sin método aplicable"}</p>
