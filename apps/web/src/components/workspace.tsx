@@ -1124,7 +1124,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
                       });
                       if(error) throw error;
                     },"Revisa tu correo para cambiar tu contraseña.",false)}>Cambiar contraseña</button>
-                    <button type="button" className="button button-outline" onClick={logout}><LogOut size={16}/> Cerrar sesión</button>
+                    <button type="button" className="button button-outline" onClick={logout}><LogOut size={16}/> {auth.otherAccounts.length ? "Cerrar todas las sesiones" : "Cerrar sesión"}</button>
                     {fieldExperience&&selected&&<button type="button" className="button button-danger" onClick={()=>open("delete-parcel",selected)}>Eliminar parcela · {selected.name}</button>}
                     <button type="button" className="button button-danger" onClick={()=>open("delete-account")}><Trash2 size={17}/> Eliminar mi cuenta</button>
                   </div>

@@ -10,13 +10,16 @@ import {
   ReactNode,
 } from "react";
 import type { Session } from "@supabase/supabase-js";
-import { configured, supabase } from "@/lib/supabase";
+import { accountDirectory, activeSlot, configured, directoryKey, supabase } from "@/lib/supabase";
+import { checkDirectoryOwner, directoryChanged, signOutBrowser } from "@/lib/account-switch";
+import type { Account } from "@/lib/account-directory";
 import { createApiClient, ApiClient } from "@/lib/api";
 import { sessionBoundary, SessionScope } from "@/lib/session-scope";
 import type { Profile } from "@/lib/types";
 import { offlineDownload } from "@/lib/farmer-offline";
 
 type Context = {
+  otherAccounts: Account[];
   session: Session | null;
   scope: SessionScope;
   client: ApiClient;
@@ -29,6 +32,7 @@ type Context = {
 };
 const initialScope = sessionBoundary.current();
 const AuthContext = createContext<Context>({
+  otherAccounts: [],
   session: null,
   scope: initialScope,
   client: createApiClient(initialScope),
@@ -41,6 +45,7 @@ const AuthContext = createContext<Context>({
 });
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const [otherAccounts, setOtherAccounts] = useState<Account[]>([]);
   const [session, setSession] = useState<Session | null>(null),
     [scope, setScope] = useState(initialScope),
     [profile, setProfile] = useState<Profile | null>(null),
@@ -72,14 +77,35 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     let active = true,
       authEventVersion = 0;
+    const syncAccounts = () => {
+      const directory = accountDirectory();
+      setOtherAccounts(directory.owner === sessionBoundary.current().userId ? directory.others : []);
+    };
+    const checkTab = () => {
+      if (accountDirectory().slot === activeSlot) return syncAccounts();
+      active = false;
+      sessionBoundary.transition(null);
+      setProfile(null);
+      setLoading(true);
+      window.location.replace("/auth/ingresar");
+    };
+    const storageChanged = (event: StorageEvent) => {
+      if (event.key === directoryKey || event.key === null) checkTab();
+    };
+    window.addEventListener("storage", storageChanged);
+    window.addEventListener("pageshow", checkTab);
+    window.addEventListener(directoryChanged, syncAccounts);
     const applySession = (next: Session | null) => {
       if (!active) return;
+      if (accountDirectory().slot !== activeSlot) return checkTab();
+      checkDirectoryOwner(next?.user.id ?? null);
       const previous = sessionBoundary.current(),
         nextScope = sessionBoundary.transition(next?.user.id ?? null);
       if (previous !== nextScope) {
         setProfile(null);
         setError("");
       }
+      syncAccounts();
       setScope(nextScope);
       setSession(next);
       setLoading(false);
@@ -106,6 +132,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       active = false;
       mounted.current = false;
       data.subscription.unsubscribe();
+      window.removeEventListener("storage", storageChanged);
+      window.removeEventListener("pageshow", checkTab);
+      window.removeEventListener(directoryChanged, syncAccounts);
     };
   }, []);
 
@@ -150,8 +179,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const result = await supabase().auth.getSession();
     if (!scope.isCurrent() || result.data.session?.user.id !== scope.userId)
       return;
-    const { error } = await supabase().auth.signOut();
-    if (error) throw error;
+    if (scope.userId) await signOutBrowser(scope.userId);
     // SIGNED_OUT handles state synchronously; do not clear a subsequent account here.
   }, [scope]);
 
@@ -161,6 +189,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   return (
     <AuthContext.Provider
       value={{
+        otherAccounts: visibleProfile ? otherAccounts : [],
         session,
         scope,
         client,

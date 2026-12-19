@@ -1,10 +1,61 @@
 "use client";
-import { ChevronDown, ChevronsLeft, ChevronsRight, LogOut, ShieldCheck, UserRound } from "lucide-react";
+import { Check, ChevronDown, ChevronsLeft, ChevronsRight, Eye, EyeOff, LogOut, ShieldCheck, UserRound, UserRoundPlus, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { label } from "@/lib/types";
 import { useAuth } from "./auth-provider";
 import { Brand } from "./brand";
+import { activeSlot } from "@/lib/supabase";
+import type { Account } from "@/lib/account-directory";
+import { removeAccount, switchAccount, type Login } from "@/lib/account-switch";
+
+type AccountPrompt = { kind: "add"; email?: string } | { kind: "remove"; account: Account };
+
+function AccountDialog({prompt, busy, error, close, submit}:{
+  prompt: AccountPrompt; busy: boolean; error: string; close: () => void;
+  submit: (login?: Login) => void;
+}) {
+  const dialog=useRef<HTMLDialogElement>(null);
+  const [visible,setVisible]=useState(false);
+  useEffect(()=>{
+    const element=dialog.current!;
+    element.showModal();
+    return ()=>element.close();
+  },[]);
+  const adding=prompt.kind==="add";
+  return <dialog ref={dialog} aria-labelledby="account-dialog-title" className="account-dialog"
+    onCancel={event=>{event.preventDefault();if(!busy)close();}}>
+    <form className="form-stack" onSubmit={event=>{
+      event.preventDefault();
+      if(busy)return;
+      const data=new FormData(event.currentTarget);
+      submit(adding ? {email:String(data.get("email")).trim(),password:String(data.get("password"))} : undefined);
+    }}>
+      <div className="account-dialog-heading">
+        <h2 id="account-dialog-title">{adding ? prompt.email ? "Volver a iniciar sesión" : "Agregar cuenta" : "Quitar cuenta"}</h2>
+        <button type="button" className="icon-button" aria-label="Cerrar" disabled={busy} onClick={close}><X size={18}/></button>
+      </div>
+      {adding ? <>
+        <p>Inicia sesión con tu otra cuenta de AgroCIC. Podrás cambiar entre cuentas en este navegador.</p>
+        <label className="field">Correo electrónico
+          <input type="email" name="email" autoComplete="username" required defaultValue={prompt.email} readOnly={busy}/>
+        </label>
+        <div className="field account-password">
+          <label htmlFor="account-password">Contraseña</label>
+          <input id="account-password" type={visible?"text":"password"} name="password" autoComplete="current-password" required readOnly={busy}/>
+          <button type="button" className="icon-button" aria-label={visible?"Ocultar contraseña":"Ver contraseña"} onClick={()=>setVisible(!visible)}>
+            {visible?<EyeOff size={18}/>:<Eye size={18}/>}
+          </button>
+        </div>
+        <small>Usa esta opción solo en un dispositivo de confianza. Las sesiones quedarán abiertas en las pestañas de AgroCIC.</small>
+      </> : <p>Se cerrará la sesión de <strong>{prompt.account.email}</strong> en este navegador. Podrás agregarla nuevamente cuando quieras.</p>}
+      {error && <p role="alert">{error}</p>}
+      <button type="submit" className={adding?"button button-green":"button button-danger"} disabled={busy}>
+        {busy?"Un momento…":adding?"Iniciar sesión":"Quitar de este navegador"}
+      </button>
+    </form>
+  </dialog>;
+}
 
 export function AccountAvatar() {
   const {profile}=useAuth();
@@ -24,7 +75,10 @@ export function PersonAvatar({source}:{source?:string|null}) {
 }
 
 export function AccountMenu({logout,from="field",onProfile}:{logout:()=>void;from?:"field"|"manage";onProfile?:()=>void}) {
-  const {profile}=useAuth();
+  const {profile,session,otherAccounts}=useAuth();
+  const [prompt,setPrompt]=useState<AccountPrompt|null>(null);
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState("");
   const menu=useRef<HTMLDetailsElement>(null);
   useEffect(()=>{
     const closeOutside=(event:PointerEvent)=>{
@@ -33,21 +87,62 @@ export function AccountMenu({logout,from="field",onProfile}:{logout:()=>void;fro
     document.addEventListener("pointerdown",closeOutside);
     return ()=>document.removeEventListener("pointerdown",closeOutside);
   },[]);
-  if(!profile)return null;
+  if(!profile||!session)return null;
   const name = profile.full_name?.trim();
   const isRoleName = /^(admin(istrador)?|agr[oó]nomo|agricultor)$/i.test(name ?? "");
+  const current={slot:activeSlot,id:profile.id,email:session.user.email??"",name:name||"",role:profile.role};
   const close=()=>{if(menu.current)menu.current.open=false;};
-  return <details className="global-account" ref={menu} onKeyDown={event=>{
+  function show(next:AccountPrompt|null){
+    close(); setError(""); setPrompt(next);
+    menu.current?.querySelector("summary")?.focus();
+  }
+  async function change(account?:Account|Login){
+    if(busy)return;
+    setBusy(true);setError("");
+    try {
+      if(account) await switchAccount(current,account);
+      else if(prompt?.kind==="remove") {
+        await removeAccount(current.id,prompt.account);
+        show(null);setBusy(false);
+      }
+    } catch(e) {
+      if(account && "slot" in account)show({kind:"add",email:account.email});
+      setError(e instanceof Error ? e.message : "No se pudo cambiar de cuenta.");
+      setBusy(false);
+    }
+  }
+  const multiple=otherAccounts.length>0;
+  return <><details className="global-account" ref={menu} onKeyDown={event=>{
     if(event.key==="Escape" && menu.current?.open){close();menu.current.querySelector("summary")?.focus();}
   }}>
     <summary className="account-trigger" aria-label={`Mi cuenta, ${label(profile.role)}`}><AccountAvatar /><span><strong>{name && !isRoleName ? name : "Mi cuenta"}</strong><small>{label(profile.role)}</small></span><ChevronDown size={16} /></summary>
     <div className="account-menu-options">
+      <div className="account-current">
+        <AccountAvatar/>
+        <span><strong>{name || label(profile.role)}</strong><small>{current.email}</small></span>
+        <Check size={17} aria-label="Cuenta activa"/>
+      </div>
       {onProfile ? <button type="button" onClick={()=>{close();onProfile();}}><UserRound size={16} /> Ver perfil</button> :
         <Link href={`/cuenta?desde=${from}`} onClick={close}><UserRound size={16} /> Ver perfil</Link>}
       {profile.role === "admin" && from === "field" && <Link href="/panel" onClick={close}><ShieldCheck size={16}/> Volver a Gestionar</Link>}
-      <button type="button" onClick={()=>{close();logout();}}><LogOut size={16} /> Cerrar sesión</button>
+      <div className="account-list">
+        {multiple&&<div className="account-list-title">Cambiar de cuenta</div>}
+        {otherAccounts.map(account=><div key={account.slot} className="account-choice">
+          <button type="button" disabled={busy} onClick={()=>change(account)} aria-label={`Cambiar a ${account.email}`}>
+            <span className="account-avatar" aria-hidden>{(account.name||account.email).trim().slice(0,1).toUpperCase()}</span>
+            <span><strong>{account.name||label(account.role)}</strong><small>{label(account.role)}</small><small>{account.email}</small></span>
+          </button>
+          <button type="button" aria-label={`Quitar ${account.email} de este navegador`} title="Quitar cuenta" disabled={busy}
+            onClick={()=>show({kind:"remove",account})}><X size={16}/></button>
+        </div>)}
+        {busy&&!prompt&&<small role="status">Cambiando de cuenta…</small>}
+        <button type="button" disabled={busy} onClick={()=>show({kind:"add"})}><UserRoundPlus size={17}/> Agregar cuenta</button>
+      </div>
+      <button type="button" disabled={busy} onClick={()=>{close();logout();}}><LogOut size={16} /> {multiple?"Cerrar todas las sesiones":"Cerrar sesión"}</button>
     </div>
-  </details>;
+  </details>
+  {prompt&&<AccountDialog prompt={prompt} busy={busy} error={error} close={()=>show(null)} submit={change}/>}
+  </>;
 }
 
 function SidebarToggle({open,toggle}:{open:boolean;toggle:()=>void}) {
