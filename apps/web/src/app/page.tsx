@@ -343,9 +343,6 @@ export default function Landing() {
               <span>{settings?.windows_download_format === "installer" ? "Instalar en escritorio" : "Descargar para Windows"}</span>
               <Download size={18} aria-hidden="true" />
             </a>}
-            <a className="text-link" href="#plataforma">
-              Ver funciones <ArrowDownIcon />
-            </a>
           </div>
         </div>
         <div className="hero-landscape">
@@ -356,7 +353,6 @@ export default function Landing() {
           />
         </div>
         <div className="hero-product">
-          <img className="hero-mascot" src="/images/gallito.webp" alt="El gallito de las rocas, mascota de AgroCIC, te saluda" />
           <DashboardPreview />
         </div>
       </section>
@@ -687,19 +683,5 @@ export default function Landing() {
         </div>
       </footer>
     </main>
-  );
-}
-function ArrowDownIcon() {
-  return (
-    <svg
-      width="15"
-      height="15"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-    >
-      <path d="M12 4v16m-6-6 6 6 6-6" />
-    </svg>
   );
 }

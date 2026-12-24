@@ -164,13 +164,11 @@
 
 /* One screen: editorial headline, landscape and complete product preview. */
 .landing .hero {
-  min-height: max(620px, 100svh);
+  min-height: 620px;
   padding: clamp(92px, 12svh, 116px) 0 24px;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  --mascot-height: clamp(135px, min(15vw, 20svh), 220px);
-  gap: calc(var(--mascot-height) + 8px);
+  gap: clamp(72px, 11svh, 112px);
   isolation: isolate;
 }
 .landing .hero-copy {
@@ -205,9 +203,6 @@
 .landing .highlight-download { animation: release-highlight 1.7s ease-out 3; }
 @keyframes release-highlight { 0% {box-shadow:0 0 0 0 #00830777;} 100% {box-shadow:0 0 0 13px #00830700;} }
 @media (prefers-reduced-motion:reduce) { .landing .highlight-download { animation:none; outline:2px solid #008307; outline-offset:4px; } }
-.landing .hero-actions .text-link {
-  font-size: 12px;
-}
 .landing .hero-landscape {
   z-index: 0;
   top: clamp(245px, 35svh, 330px);
@@ -223,14 +218,6 @@
 .landing .hero-product {
   width: min(910px, calc(100% - 80px));
   margin: 0 auto;
-}
-.hero-mascot {
-  position: absolute;
-  bottom: calc(100% - 2px);
-  left: 2%;
-  height: var(--mascot-height);
-  filter: drop-shadow(0 5px 4px #18331933);
-  pointer-events: none;
 }
 .faq-mascot {
   float: right;
@@ -680,10 +667,6 @@
     text-decoration-line: underline; text-underline-offset: 4px; font-size: clamp(.95rem, 3.6vw, 1.4rem);
   }
   .landing .hero-download-desktop svg:last-child { display: none; }
-  .landing .hero-actions .text-link {
-    min-height: 36px; margin-top: clamp(3px, 1.3vw, 10px); color: var(--forest);
-    border: 0; font-size: clamp(.87rem, 3vw, 1.2rem); text-decoration: underline; text-underline-offset: 5px;
-  }
   .landing .hero-landscape {
     position: relative; inset: auto; height: auto; aspect-ratio: 16 / 9;
     margin-top: calc(-1 * clamp(50px, 14vw, 94px)); pointer-events: none;
@@ -691,7 +674,6 @@
   .landing .hero-landscape::before { background: linear-gradient(var(--hero-paper), #fbf5e900 27% 82%, var(--hero-paper)); }
   .landing .hero-landscape img { display: block; object-position: center; }
 
-  .hero-mascot { height: min(31vw, 220px); left: 5%; }
   .landing .hero-product { width: calc(100% - 2 * var(--mobile-gutter)); margin-top: calc(-1 * clamp(52px, 16vw, 114px)); }
   .landing .product-preview {
     border: 1px solid #e5ddcd; border-radius: clamp(22px, 5vw, 36px); min-height: 0;
