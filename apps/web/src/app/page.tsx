@@ -19,7 +19,6 @@ import {
   LayoutDashboard,
   ChartNoAxesCombined,
   ClipboardList,
-  Settings2,
   ShieldCheck,
   Download,
 } from "lucide-react";
@@ -190,7 +189,7 @@ export default function Landing() {
     const root = landing.current;
     if (!root || !("IntersectionObserver" in window)) return;
     const elements = root.querySelectorAll<HTMLElement>(
-      ".hero-copy, .hero-landscape img, .hero-product, .section-heading, .features-section > .kicker, .features-section > h2, .feature-card, .intelligence, .how-section, .roles-grid, .faq-section, .final-cta, .footer",
+      ".hero-copy, .hero-landscape img, .hero-product, .section-heading, .features-section > .kicker, .features-section > h2, .feature-card, .intelligence, .how-section, .faq-section, .final-cta, .footer",
     );
     const reveal = new IntersectionObserver((entries) => {
       entries.forEach((entry) => {
@@ -535,68 +534,6 @@ export default function Landing() {
           ))}
         </div>
       </section>
-      <section className="section roles-section">
-        <div className="section-heading">
-          <div>
-            <div className="kicker">
-              <span />
-              CULTIVAR TAMBIÉN ES COLABORAR
-            </div>
-            <h2>Herramientas para cada rol</h2>
-          </div>
-        </div>
-        <div className="roles-grid">
-          <article className="role-card">
-            <img
-              src={landingImage("farmer",settings)}
-              alt="Agricultor observando su cultivo"
-              loading="lazy"
-            />
-            <div>
-              <Leaf size={26} />
-              <h3>Para agricultores</h3>
-              <p>
-                Parcelas, tareas recomendadas y reportes en un mismo lugar.
-              </p>
-            </div>
-          </article>
-          <article className="role-card">
-            <div className="role-admin-art">
-              <div className="admin-art-top">
-                <span />
-                <span />
-                <span />
-              </div>
-              <div className="admin-art-body">
-                <aside />
-                <div>
-                  <span />
-                  <img
-                    src={landingImage("map",settings)}
-                    alt="Parcela en el panel agronómico"
-                  />
-                  <div>
-                    <span />
-                    <span />
-                    <span />
-                  </div>
-                </div>
-              </div>
-            </div>
-            <div>
-              <Settings2 className="orange" size={27} />
-              <h3>
-                Para agrónomos
-                <br />y administradores
-              </h3>
-              <p>
-                Revisa cultivos asignados y gestiona el conocimiento de la
-                plataforma.
-              </p>
-            </div>
-          </article>
-        </div>
-      </section>
       <section className="section plans-section" id="planes" aria-labelledby="plans-title">
         <div className="section-heading">
           <div>
@@ -646,8 +583,8 @@ export default function Landing() {
         </div>
       </section>
       <section className="section final-cta">
-        <div>
-          <span className="kicker">TU PRÓXIMA ETAPA EMPIEZA AQUÍ</span>
+        <img className="closing-grower" src={landingImage("farmer",settings)} alt="" loading="lazy" />
+        <div className="closing-copy">
           <h2>
             Empieza a conocer
             <br />
@@ -659,8 +596,9 @@ export default function Landing() {
           </Link>
         </div>
         <img
+          className="closing-photo"
           src={landingImage("cta",settings)}
-          alt="Agricultor cuidando su campo"
+          alt=""
           loading="lazy"
         />
       </section>

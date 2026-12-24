@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, ArrowUpRight, Leaf } from "lucide-react";
+import { ArrowLeft, ArrowRight, ArrowUpRight, Leaf, Pause, Play } from "lucide-react";
 
 type Crop = { name: string; image: string; detail: string };
 
@@ -21,6 +21,8 @@ export function CropCarousel({ crops }: { crops: readonly Crop[] }) {
   const settleTimer = useRef<number | undefined>(undefined);
   const userNavigation = useRef(0);
   const [position, setPosition] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const step = useRef(0);
   const [visibleCards, setVisibleCards] = useState(1);
   const count = crops.length;
   const canSlide = count > 1;
@@ -39,6 +41,7 @@ export function CropCarousel({ crops }: { crops: readonly Crop[] }) {
     const measure = () => {
       window.clearTimeout(settleTimer.current);
       setVisibleCards(Number(getComputedStyle(track).getPropertyValue("--visible-crops")) || 1);
+      step.current = (track.children[count].getBoundingClientRect().left - track.children[0].getBoundingClientRect().left) / count;
       align(track, count + leadingCard.current % count);
     };
 
@@ -53,7 +56,7 @@ export function CropCarousel({ crops }: { crops: readonly Crop[] }) {
 
   const slide = useCallback((offset: number, behavior: ScrollBehavior) => {
     const track = viewport.current;
-    if (!track || !canSlide || !offset) return;
+    if (!track || !canSlide) return;
     let next = leadingCard.current + offset;
     if (next < 0 || next > cards.length - visibleCards) {
       const middle = count + leadingCard.current % count;
@@ -68,23 +71,51 @@ export function CropCarousel({ crops }: { crops: readonly Crop[] }) {
     if (!track || !canSlide) return;
 
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const hover = window.matchMedia("(hover: hover) and (pointer: fine)");
-    let inView = false;
-    const observer = new IntersectionObserver(([entry]) => { inView = entry.intersectionRatio >= 0.5; }, { threshold: 0.5 });
+    const sync = () => setPaused(reduced.matches);
+    sync();
+    reduced.addEventListener("change", sync);
+    return () => reduced.removeEventListener("change", sync);
+  }, [canSlide]);
+
+  useEffect(() => {
+    const track = viewport.current;
+    if (!track || !canSlide || paused) return;
+    let frame = 0, last = 0, remainder = 0;
+    const advance = (time: number) => {
+      const elapsed = Math.min(64, time - last);
+      last = time;
+      frame = requestAnimationFrame(advance);
+      if (!step.current || time < userNavigation.current || track.matches(":active") ||
+        (track.contains(document.activeElement) && document.activeElement?.matches(":focus-visible"))) return;
+      // Keep subpixel progress even when the browser rounds scrollLeft.
+      const loop = step.current * count;
+      let target = track.scrollLeft + remainder + elapsed * step.current / 3100;
+      if (target >= 2 * loop - step.current * 0.5) target -= loop;
+      track.scrollLeft = target;
+      remainder = target - track.scrollLeft;
+    };
+    const observer = new IntersectionObserver(([entry]) => {
+      cancelAnimationFrame(frame);
+      last = performance.now();
+      if (entry.isIntersecting) frame = requestAnimationFrame(advance);
+    });
     observer.observe(track);
-    const timer = window.setInterval(() => {
-      if (!inView || document.hidden || reduced.matches || performance.now() < userNavigation.current ||
-        (hover.matches && track.matches(":hover")) || track.closest("section")?.matches(":focus-within")) return;
-      slide(-1, "smooth");
-    }, 4200);
     return () => {
       observer.disconnect();
-      window.clearInterval(timer);
+      cancelAnimationFrame(frame);
     };
-  }, [canSlide, slide]);
+  }, [canSlide, count, paused]);
 
   function postponeAutoplay() {
-    userNavigation.current = performance.now() + 8500;
+    userNavigation.current = performance.now() + 2500;
+  }
+
+  function togglePlayback() {
+    if (!paused && viewport.current) {
+      align(viewport.current, count + leadingCard.current % count);
+    }
+    userNavigation.current = 0;
+    setPaused(!paused);
   }
 
   function navigate(offset: number) {
@@ -100,9 +131,8 @@ export function CropCarousel({ crops }: { crops: readonly Crop[] }) {
   function onScroll() {
     const track = viewport.current;
     if (!track || !canSlide) return;
-    const step = track.children[1].getBoundingClientRect().left - track.children[0].getBoundingClientRect().left;
-    if (!step) return;
-    const next = Math.round(track.scrollLeft / step);
+    if (!step.current) return;
+    const next = Math.round(track.scrollLeft / step.current);
     if (next !== leadingCard.current) {
       leadingCard.current = next;
       setPosition(next);
@@ -110,6 +140,7 @@ export function CropCarousel({ crops }: { crops: readonly Crop[] }) {
 
     // Recenter only after the slide settles, at the matching cards in the middle copy.
     window.clearTimeout(settleTimer.current);
+    if (next >= count && next < count * 2) return;
     settleTimer.current = window.setTimeout(() => {
       if (next < count || next >= count * 2) align(track, count + next % count);
     }, 150);
@@ -124,6 +155,9 @@ export function CropCarousel({ crops }: { crops: readonly Crop[] }) {
           <p>Cacao, maíz y otros cultivos son posibles expansiones.</p>
         </div>
         {canSlide && <div className="carousel-buttons">
+          <button type="button" aria-label={paused ? "Reproducir carrusel" : "Pausar carrusel"} aria-controls="crop-track" onClick={togglePlayback}>
+            {paused ? <Play size={16} /> : <Pause size={16} />}
+          </button>
           <button type="button" aria-label="Cultivos anteriores" aria-controls="crop-track" onClick={() => navigate(-1)}><ArrowLeft size={17} /></button>
           <button type="button" aria-label="Siguientes cultivos" aria-controls="crop-track" onClick={() => navigate(1)}><ArrowRight size={17} /></button>
         </div>}
