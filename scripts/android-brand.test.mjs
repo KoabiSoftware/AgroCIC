@@ -5,24 +5,24 @@ import path from 'node:path';
 import sharp from 'sharp';
 import { root } from './config-lib.mjs';
 
-test('Launcher icons show the white and gold AgroCIC logo on a green tile', async () => {
+test('Launcher icons show the orange bird and dark wing on a cream tile', async () => {
   const res = path.join(root,'apps/mobile/android/app/src/main/res');
   for (const [density,size] of [['mdpi',48],['hdpi',72],['xhdpi',96],['xxhdpi',144],['xxxhdpi',192]]) {
     const {data,info} = await sharp(path.join(res,`mipmap-${density}/ic_launcher.png`)).ensureAlpha().raw().toBuffer({resolveWithObject:true});
     assert.equal(info.width,size);
     assert.equal(info.height,size);
     assert.equal(data[3],0,`${density}: legacy icon corners are rounded`);
-    let green=0,white=0,gold=0;
+    let orange=0,cream=0,wing=0;
     for(let i=0;i<data.length;i+=4) {
       const [r,g,b,a]=data.subarray(i,i+4);
       if(a<240) continue;
-      if(g>r+20 && g>b+25) green++;
-      if(r>220 && g>220 && b>205) white++;
-      if(r>210 && g>150 && b<90) gold++;
+      if(r>180 && g<150 && b<80) orange++;
+      if(r>245 && g>240 && b>230 && b<250) cream++;
+      if(r<100 && g<100 && b<100) wing++;
     }
-    assert.ok(green>size*size*.55 && white>size*size*.08 && gold>0,`${density}: missing logo colors`);
+    assert.ok(cream>size*size*.5 && orange>size*size*.1 && wing>size*size*.015,`${density}: missing logo colors`);
   }
-  assert.match(readFileSync(path.join(res,'values/colors.xml'),'utf8'),/#0A4812/);
+  assert.match(readFileSync(path.join(res,'values/colors.xml'),'utf8'),/#FFFAF1/);
   for(const version of [26,33]){
     assert.match(readFileSync(path.join(res,`mipmap-anydpi-v${version}/ic_launcher.xml`),'utf8'),/@drawable\/agrocic_tile/);
   }

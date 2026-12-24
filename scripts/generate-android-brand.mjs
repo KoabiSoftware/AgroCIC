@@ -38,7 +38,7 @@ for (const [density, size] of [['mdpi',48],['hdpi',72],['xhdpi',96],['xxhdpi',14
 const drawable = path.join(res,'drawable-nodpi');
 mkdirSync(drawable,{recursive:true});
 // The adaptive artwork is centered inside the 66 dp safe area of a 108 dp layer.
-const foreground = await icon(432,.53);
+const foreground = await icon(432,.46);
 await sharp(foreground).toFile(path.join(drawable,'ic_agrocic_foreground.png'));
 const alpha = await sharp(foreground).extractChannel('alpha').raw().toBuffer();
 await sharp({create:{width:432,height:432,channels:3,background:'#FFFFFF'}})
