@@ -168,7 +168,7 @@
   padding: clamp(92px, 12svh, 116px) 0 24px;
   display: flex;
   flex-direction: column;
-  gap: clamp(72px, 11svh, 112px);
+  gap: clamp(42px, 7svh, 72px);
   isolation: isolate;
 }
 .landing .hero-copy {
@@ -305,8 +305,13 @@
   font-size: 8px;
 }
 
-.landing .crop-section {
+.landing .section.crop-section {
+  width: 100%;
   padding: 44px 0 48px;
+}
+.landing .crop-section .section-heading {
+  width: min(var(--landing-width), calc(100% - 64px));
+  margin-inline: auto;
 }
 .landing .section-heading {
   gap: 24px;
@@ -601,7 +606,7 @@
   .landing .section { width: calc(100% - 32px); }
   .landing .section h2 { font-size: 28px; letter-spacing: -1px; }
   .landing .kicker { font-size: 8px; letter-spacing: 1.5px; margin-bottom: 10px; }
-  .landing .crop-section { padding: 34px 0 35px; }
+  .landing .section.crop-section { padding: 34px 0 35px; }
   .landing .crop-section .section-heading { align-items: flex-start; gap: 14px; }
   .landing .crop-section h2 { font-size: 27px; }
   .landing .section-heading p { font-size: 12px; line-height: 1.6; margin-top: 10px; }
@@ -699,13 +704,13 @@
   }
   .landing .hero-download-desktop svg:last-child { display: none; }
   .landing .hero-landscape {
-    position: relative; inset: auto; height: auto; aspect-ratio: 16 / 9;
+    position: relative; inset: auto; width: 100%; height: min(56.25vw, 335px);
     margin-top: calc(-1 * clamp(50px, 14vw, 94px)); pointer-events: none;
   }
   .landing .hero-landscape::before { background: linear-gradient(var(--hero-paper), #fbf5e900 27% 82%, var(--hero-paper)); }
   .landing .hero-landscape img { display: block; object-position: center; }
 
-  .landing .hero-product { width: calc(100% - 2 * var(--mobile-gutter)); margin-top: calc(-1 * clamp(52px, 16vw, 114px)); }
+  .landing .hero-product { width: calc(100% - 2 * var(--mobile-gutter)); margin-top: calc(-1 * clamp(68px, 21vw, 146px)); }
   .landing .product-preview {
     border: 1px solid #e5ddcd; border-radius: clamp(22px, 5vw, 36px); min-height: 0;
     background: #fdf9f1; box-shadow: 0 8px 24px #39291220;
@@ -738,7 +743,6 @@
 
   .landing .section h2 { font-size: clamp(1.58rem, 5.7vw, 2.35rem); }
   .landing .kicker { font-size: .62rem; }
-  .landing .crop-section { width: 100%; }
   .landing .crop-section .section-heading, .landing .crop-section .carousel-controls { width: calc(100% - 2 * var(--mobile-gutter)); margin-inline: auto; }
   .landing .carousel-buttons { padding-top: 0; align-self: flex-end; }
   .landing .carousel-buttons button { width: 39px; height: 39px; }
