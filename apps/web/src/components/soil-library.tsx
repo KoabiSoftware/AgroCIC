@@ -1,4 +1,5 @@
 "use client";
+import {Folder,FolderOpen} from "lucide-react";
 import {useState} from "react";
 import {useApi} from "./auth-provider";
 import {Loading,useResource} from "./workspace-ui";
@@ -67,20 +68,50 @@ function observationText(answers:Row) {
  return Object.entries(answers).filter(([key])=>key in fields).map(([key,v])=>[fields[key],values[v]??String(v).replaceAll("_"," ")].join(" ")).join(" · ") || "Observación registrada";
 }
 
-export function GuidanceHistory({revision}:{revision:number}){
- const log=useResource<Row[]>("/agronomy/guidance",revision);
- return <section><h2>Seguimiento de parcelas</h2>
-  <p>Consulta las últimas 100 evaluaciones realizadas al abrir Aplicar. Las incidencias sin mejoría pasan a revisión.</p>
+function HistoryPages({page,setPage,more}:{page:number;setPage:(page:number)=>void;more:boolean}){
+ if(!page&&!more)return null;
+ return <div className="history-pages">
+  <button type="button" className="button button-outline" disabled={!page} onClick={()=>setPage(page-1)}>Anterior</button>
+  <span>Página {page+1}</span>
+  <button type="button" className="button button-outline" disabled={!more} onClick={()=>setPage(page+1)}>Siguiente</button>
+ </div>;
+}
+
+function ParcelFolder({folder,revision}:{folder:Row;revision:number}){
+ const [open,setOpen]=useState(false);
+ const [page,setPage]=useState(0);
+ const log=useResource<Row[]>(open?`/agronomy/guidance/parcel/${folder.crop_id}?page=${page}`:null,revision);
+ const Icon=open?FolderOpen:Folder;
+ return <details className="parcel-folder" onToggle={event=>setOpen(event.currentTarget.open)}>
+  <summary><Icon size={22} aria-hidden="true"/>
+   <span>{folder.name}<small>{folder.location_label || "Sin ubicación"} · Última evaluación {new Date(folder.latest).toLocaleDateString("es-PE")}</small></span>
+   <span>{folder.evaluations} {folder.evaluations===1?"evaluación":"evaluaciones"}</span>
+  </summary>
+  {open&&<div>
   {log.loading&&<Loading/>}
   {log.error&&<p role="alert">{log.error}</p>}
-  {log.data?.length===0&&<p>Aún no hay evaluaciones con reportes recientes.</p>}
-  {log.data?.map(({id,crop,created_at,recommendation:r,evidence:e})=><details key={id}>
-   <summary>{crop?.name} · {new Date(created_at).toLocaleString("es-PE")} · {["gemini","openai"].includes(r.source)?"IA y reglas":"Reglas"} · {r.reports} reportes</summary>
+  {log.data?.map(({id,created_at,recommendation:r,evidence:e})=><details key={id}>
+   <summary>{new Date(created_at).toLocaleString("es-PE")} · {["gemini","openai"].includes(r.source)?"IA y reglas":"Reglas"} · {r.reports} {r.reports===1?"reporte":"reportes"}</summary>
    <p>{r.note}</p><strong>{r.title||"Seguimiento sin tarea priorizada"}</strong>
    {r.rule&&<p>{r.rule} · versión {r.version}</p>}
    <p>{e.activities.length} labores recientes · {r.dry_count} reportes de suelo seco · {e.method||"Sin método aplicable"}</p>
    {e.soil&&<p>Referencia regional · pH {e.soil.ph??"—"} · CIC {e.soil.cec??"—"} meq/100 g</p>}
    {e.history.map((h:Row,i:number)=><p key={i}>{new Date(h.at).toLocaleDateString("es-PE")} · {observationText(h.answers)}</p>)}
   </details>)}
+  <HistoryPages page={page} setPage={setPage} more={(page+1)*20<folder.evaluations}/>
+  </div>}
+ </details>;
+}
+
+export function GuidanceHistory({revision}:{revision:number}){
+ const [page,setPage]=useState(0);
+ const folders=useResource<Row[]>("/agronomy/guidance/folders?page="+page,revision);
+ return <section><h2>Seguimiento de parcelas</h2>
+  <p>Abre una carpeta para consultar sus evaluaciones, desde la más reciente. Las incidencias sin mejoría pasan a revisión.</p>
+  {folders.loading&&<Loading/>}
+  {folders.error&&<p role="alert">{folders.error}</p>}
+  {folders.data?.length===0&&<p>Aún no hay evaluaciones con reportes.</p>}
+  {folders.data?.slice(0,50).map(folder=><ParcelFolder key={folder.crop_id} folder={folder} revision={revision}/>)}
+  <HistoryPages page={page} setPage={setPage} more={(folders.data?.length??0)>50}/>
  </section>;
 }

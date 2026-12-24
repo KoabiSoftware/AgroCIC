@@ -9,6 +9,8 @@ import { DomainService, unwrap } from './domain';
 import { AgreementDraft, CalculationRequest, CaseMessage, CaseProposal, FormulaDraft, LabDraft, LibraryEntry, ModalityConfiguration, ProductDraft, QuestionnaireDraft, ReadMessages, SoilReferenceImport, SupplierDraft } from './coffee-dto';
 import { extractSoilText } from './soil-extraction';
 import { SoilParcelService } from './soil-parcel';
+import { soilReadings } from './coffee-program';
+import { geoReport } from './farmer-analysis';
 import { sampleReview } from './soil-review';
 import { checked } from './soil-methods';
 import { ApprovalBasis, CorrectionProposal, FertilizationSetup, LibraryEngagement, SampleAssignment, SampleRegistration, SoilConsent, SoilValidation, StageAnswers } from './coffee-dto';
@@ -125,23 +127,41 @@ export class CoffeeController {
   @Get('crops/:id/soil-analyses')
   async analyses(@Context() ctx: AuthRequest, @Param('id',uuid) id: string) {
     const analyses=await this.domain.listCrop(ctx,'soil_analyses',id,'created_at');
-    return analyses.map((analysis:Record<string,any>)=>({...analysis,issues:sampleReview(analysis).issues}));
+    return analyses.map((analysis:Record<string,any>)=>({...analysis,readings:analysis.review_status==='validated'?soilReadings(analysis.validated_parameters??[]):[],issues:sampleReview(analysis).issues}));
+  }
+
+  @Post('crops/:id/soil-analyses')
+  @UseInterceptors(FileInterceptor('file',{limits:{fileSize:10*1024*1024,files:1,fields:3}}))
+  async submitAnalysis(@Context() ctx:AuthRequest,@Param('id',uuid) id:string,
+    @UploadedFile() file:Express.Multer.File,@Body() body:unknown){
+    const crop=await this.domain.crop(ctx,id);
+    if(crop.owner_id!==ctx.user.id||crop.archived_at)throw new ForbiddenException('Selecciona una parcela activa propia.');
+    const data=checked(z.object({format:z.enum(['pdf','image','geojson']),sampled_on:z.union([z.iso.date(),z.literal('')]).optional(),
+      source:z.string().trim().max(180).optional()}),body);
+    if(!file?.size)throw new BadRequestException('Selecciona un archivo.');
+    const fields=data.format==='geojson'?geoReport(file.buffer):[];
+    return this.storeAnalysis(ctx,file,'farmer/'+ctx.user.id+'/'+id,path=>ctx.db.rpc('submit_parcel_analysis',{
+      p_crop:id,p_path:path,p_date:data.sampled_on||null,p_source:data.source||'Enviado por el agricultor',p_fields:fields,
+    }),data.format);
   }
 
   private async storeAnalysis(ctx:AuthRequest,file:Express.Multer.File,prefix:string,
-    link:(path:string)=>PromiseLike<{data:any;error:any}>) {
+    link:(path:string)=>PromiseLike<{data:any;error:any}>,format?:string) {
     if (!file?.size) throw new BadRequestException('Adjunta un análisis en PDF o imagen.');
     const formats: Record<string,string> = {jpeg:'image/jpeg',png:'image/png',webp:'image/webp'};
     let mime = 'application/pdf';
     let extension = 'pdf';
-    if (file.buffer.subarray(0,5).toString() !== '%PDF-') {
+    if(format==='geojson'){mime='application/geo+json';extension='geojson';}
+    else if (file.buffer.subarray(0,5).toString() !== '%PDF-') {
       const metadata = await sharp(file.buffer,{limitInputPixels:25_000_000}).metadata().catch(() => null);
       extension = metadata?.format ?? '';
       mime = formats[extension];
       if (!mime || (metadata?.pages ?? 1) > 1) throw new BadRequestException('Usa PDF, JPEG, PNG o WebP.');
     }
     const path = `${prefix}/${randomUUID()}.${extension}`;
-    const bucket = ctx.db.storage.from(soilBucket);
+    if(format && format!==(extension==='pdf'?'pdf':extension==='geojson'?'geojson':'image'))
+      throw new BadRequestException('El formato seleccionado no coincide con el archivo.');
+    const bucket = (format?this.factory.admin():ctx.db).storage.from(soilBucket);
     const uploaded = await bucket.upload(path,file.buffer,{contentType:mime,upsert:false});
     if (uploaded.error) throw new BadRequestException('No se pudo conservar el archivo original.');
     const linked = await link(path);
@@ -151,9 +171,10 @@ export class CoffeeController {
       this.logger.warn({ event: 'soil_extraction_pending', analysisId: analysis.id, reason: 'SUPABASE_SERVICE_ROLE_KEY missing' });
       return analysis;
     }
+    if(format==='geojson')return analysis;
     const extraction = await extractSoilText(file.buffer,mime);
     const saved = await this.factory.admin().from('soil_analyses').update(extraction)
-      .eq('id',analysis.id).eq('owner_id',analysis.owner_id).eq('crop_id',analysis.crop_id).eq('original_path',path).select('*').single();
+      .eq('id',analysis.id).eq('owner_id',analysis.owner_id).eq('crop_id',analysis.crop_id).eq('original_path',path).eq('review_status','pending').select('*').single();
     // The upload remains available for manual review if persisting extraction fails.
     if (saved.error) this.logger.error({ event: 'soil_extraction_save_failed', analysisId: analysis.id, error: saved.error });
     return saved.error ? analysis : saved.data;
@@ -327,7 +348,7 @@ export class CoffeeController {
     const mine = new Map(unwrap(reactions).map(row => [row.entry_id,row]));
     const search = q?.trim().toLocaleLowerCase('es');
     const matched = search ? entries.filter(entry =>
-      `${entry.title} ${entry.symptoms} ${entry.body}`.toLocaleLowerCase('es').includes(search)) : entries;
+      `${entry.title} ${entry.symptoms} ${(entry.sections??[]).map((part:{title:string;content:string})=>part.title+' '+part.content).join(' ')} ${entry.body}`.toLocaleLowerCase('es').includes(search)) : entries;
     const paths = [...new Set<string>(matched.flatMap(entry => [entry.image_path,...entry.gallery_paths].filter(Boolean)))];
     const signed = paths.length ? await ctx.db.storage.from('agrocic-library').createSignedUrls(paths,3600) : null;
     const urls = new Map(signed?.data?.map(item => [item.path,item.signedUrl]));

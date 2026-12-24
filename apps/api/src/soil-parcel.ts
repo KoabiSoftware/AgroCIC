@@ -1,6 +1,7 @@
 import { BadRequestException, Inject, Injectable } from '@nestjs/common';
 import { DomainService, unwrap } from './domain';
 import { AuthRequest, SupabaseFactory } from './security';
+import { sampleAge } from './coffee-program';
 import { parcelDistrict } from './parcel-location';
 import { chooseReference, measuredField, normalized, runMethod, type Method, type Reference, type SoilField } from './soil-methods';
 import type { SoilIssue } from './soil-review';
@@ -9,6 +10,7 @@ type Row=Record<string,any>;
 type PublicSource={id:string;revision:number;sampled_on:string|null;locality:string;distance_km?:number;difference_m?:number};
 const limaDate=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Lima',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 const messages:Record<string,string>={
+  own:'Análisis propio validado por el equipo técnico.',
   reference:'Referencia de suelo de tu zona aprobada por AgroCIC.',
   weak_reference:'La muestra de tu zona tiene similitud limitada con las condiciones de tu parcela.',
   no_reference:'Por ahora, AgroCIC no tiene una muestra aprobada que sea adecuada para tu parcela.',
@@ -47,13 +49,33 @@ export class SoilParcelService {
     let fields:SoilField[]=[];
     let allowed=false;
 
-    if(!mode) add('modality_missing','Datos incompletos','Selecciona la modalidad de fertilización en Aplicar.','Agricultor');
+    const today=limaDate();
+    const own=unwrap<Row|null>(await ctx.db.from('soil_analyses').select('id,revision,sampled_on,validated_parameters')
+      .eq('crop_id',cropId).eq('sample_type','own').eq('review_status','validated').is('retired_at',null)
+      .lte('sampled_on',today).order('sampled_on',{ascending:false}).order('validated_at',{ascending:false}).order('id').limit(1).maybeSingle());
+    let workbook:Row|null=null;
+    if(own&&sampleAge(own.sampled_on,today)!=='historical'){
+      status='own';
+      fields=own.validated_parameters??[];
+      chosen={id:own.id,revision:own.revision,sampled_on:own.sampled_on,locality:crop.name};
+      const published=admin?unwrap<Row|null>(await admin.from('coffee_programs').select('*').eq('crop_id',cropId)
+        .eq('analysis_id',own.id).eq('revision',own.revision).maybeSingle()):null;
+      if(published&&published.program.area===Number(crop.area_ha)&&published.program.stage===crop.stage&&
+         (!plan?.details?.plants_per_ha||Number(plan.details.plants_per_ha)===published.settings.density)&&
+         (!plan?.details?.target_yield_qq_ha||Number(plan.details.target_yield_qq_ha)===published.settings.target)&&
+         (plan?.details?.application_history!=='previous'||Object.values(published.settings.applied??{}).some(n=>Number(n)>0))&&
+         (!mode||mode===published.settings.system)&&!await this.hasNewApplications(ctx,cropId,published.approved_at))
+        workbook=published.program;
+      if(!workbook)add('own_pending','Análisis propio validado','El equipo técnico debe revisar el programa de tu parcela.','Agrónomo');
+    }else if(!mode) add('modality_missing','Datos incompletos','Selecciona la modalidad de fertilización en Aplicar.','Agricultor');
     else if(!admin) add('method_service_unavailable','Evaluación no disponible','El equipo debe revisar la configuración del servidor de cálculos.','Administración');
     else if(!method) add('method_unpublished','Método sin publicar','Publica un método operativo para el cultivo y modalidad.','Agrónomo con permiso técnico');
     else if(!criteria) add('reference_criteria_pending','Método pendiente de habilitar para referencias',
       'Publica una versión del método que apruebe el uso de muestras georreferenciadas y sus criterios de selección.','Agrónomo con permiso técnico');
 
-    if(criteria && admin) {
+    const limits=criteria??{strong:{max_km:5,max_altitude_m:50},weak:{max_km:15,max_altitude_m:200},
+      weak_behavior:'warn_only' as const,max_age_days:731,required_fields:[],excluded_departments:[]};
+    if(!chosen && admin) {
       if(point.latitude==null||point.longitude==null) {
         status='missing_data';
         add('reference_location_pending','Falta ubicar la parcela','Marca la ubicación de tu parcela para buscar muestras en tu zona.','Agricultor');
@@ -63,8 +85,9 @@ export class SoilParcelService {
       }else {
         const territory=await parcelDistrict(String(point.latitude),String(point.longitude));
         const candidates:Reference[]=[];
-        if(territory) {
-          const latitudeMargin=Math.max(criteria.strong.max_km,criteria.weak?.max_km??0)/110;
+        const neighbors=new Set<string>();
+        {
+          const latitudeMargin=15/110;
           for(let start=0;;start+=500) {
             const rows=unwrap<Row[]>(await admin.from('soil_analyses').select('id,revision,sampled_on,latitude,longitude,altitude_m,validated_parameters')
               .eq('sample_type','reference').eq('review_status','validated').not('reference_authorized_at','is',null)
@@ -72,17 +95,18 @@ export class SoilParcelService {
               .gte('latitude',point.latitude-latitudeMargin).lte('latitude',point.latitude+latitudeMargin)
               .order('id').range(start,start+499));
             for(const row of rows) {
-              if(row.latitude==null||row.longitude==null) continue;
+              if(row.latitude==null||row.longitude==null||sampleAge(row.sampled_on,today)==='historical') continue;
               const cropLabel=row.validated_parameters?.find((field:SoilField)=>field.code==='sample_crop')?.value;
-              if(cropLabel!=null && normalized(String(cropLabel))!==normalized(crop.crop_type?.slug??''))continue;
+              if(!cropLabel||normalized(String(cropLabel))!==normalized(crop.crop_type?.slug??''))neighbors.add(row.id);
               const place=await parcelDistrict(String(row.latitude),String(row.longitude));
-              if(!place||(['district','province','department'] as const).some(key=>normalized(place[key])!==normalized(territory[key]))) continue;
+              if(!place)continue;
+              if(!territory||(['district','province','department'] as const).some(key=>normalized(place[key])!==normalized(territory[key])))neighbors.add(row.id);
               candidates.push({...row,fields:row.validated_parameters??[],department:place.department} as Reference);
             }
             if(rows.length<500) break;
           }
         }
-        const match=chooseReference(point,candidates,{...criteria,required_fields:[...criteria.required_fields,
+        const match=chooseReference(point,candidates,{...limits,required_fields:[...limits.required_fields,
           ...soilInputs.map(input=>({code:input.field,unit:input.unit}))]},limaDate());
         status=match.status;
         if(match.status==='no_reference') add('reference_no_match','Sin referencia elegible',messages.no_reference,'Equipo técnico');
@@ -90,7 +114,9 @@ export class SoilParcelService {
           chosen={id:match.item.id,revision:match.item.revision,sampled_on:match.item.sampled_on,
             distance_km:match.distance_km,difference_m:match.difference_m,
             locality:[...new Set([territory.district,territory.province,territory.department])].join(', ')};
-          fields=match.item.fields; allowed=match.can_calculate;
+          fields=match.item.fields; allowed=!!criteria&&match.can_calculate&&!neighbors.has(match.item.id)&&sampleAge(match.item.sampled_on,today)==='current';
+          if(!allowed)status='weak_reference';
+          if(neighbors.has(match.item.id))chosen.locality='zona cercana pendiente de cotejo';
         }
       }
     }
@@ -102,8 +128,8 @@ export class SoilParcelService {
     let interpretations;
     let inputs:Record<string,number|null>|undefined;
     const continuation=plan?.details?.application_history==='previous';
-    if(continuation) diagnostics.push(recalcIssue);
-    if(method?.stages.length && !method.stages.includes(crop.stage)) {
+    if(continuation&&!workbook) diagnostics.push(recalcIssue);
+    if(status!=='own'&&method?.stages.length && !method.stages.includes(crop.stage)) {
       add('stage_not_covered','Etapa sin método aplicable','Comprueba la etapa de la parcela y la cobertura de la versión publicada.','Agricultor y equipo técnico');
     }else if(method && allowed && chosen && !continuation) {
       const parcelValues:Row={area_ha:crop.area_ha,density_plants_ha:plan?.details?.plants_per_ha,target_yield_qq_ha:plan?.details?.target_yield_qq_ha,
@@ -113,7 +139,7 @@ export class SoilParcelService {
       result=evaluated.result; interpretations=evaluated.interpretations;
       if(evaluated.missing.length) add('required_values_missing','Datos incompletos o fuera de las condiciones del método',
         evaluated.missing.join(' · '),'Agricultor y equipo técnico');
-    }else if(chosen && !allowed) {
+    }else if(chosen && !allowed && status!=='own') {
       add('weak_reference_no_dose','Referencia débil con dosis retenida','El método requiere revisión técnica antes de mostrar cantidades.','Equipo técnico');
     }
     const farmerMessages:Record<string,string>={
@@ -126,13 +152,13 @@ export class SoilParcelService {
       weak_reference_no_dose:'El equipo técnico debe revisar la referencia antes de recomendar cantidades.',
       recalculation_not_configured:'El equipo técnico debe revisar cómo continuar con las aplicaciones que registraste.',
     };
-    const farmerMessage=farmerMessages[diagnostics[0]?.code]??messages.pending_criteria;
+    const farmerMessage=status==='own'?(workbook?'Programa de café aprobado con tu análisis de suelo.':'Tu análisis fue validado. El programa de abonamiento está pendiente de revisión técnica.'):farmerMessages[diagnostics[0]?.code]??messages.pending_criteria;
     return {status:result?'calculated':'pending_configuration',result,interpretations,source:publicSource??null,source_status:status,
       source_message:messages[status],missing:diagnostics.map(item=>item.message),diagnostics,recalculation:recalcIssue,
       farmer_message:farmerMessage,parcel,plan_revision:planVersion?.revision??null,
-      own_reviewed_analysis:null,method:version ? {id:version.id,version:version.version} : null,continuation,
+      workbook,own_reviewed_analysis:status==='own'?chosen?.id:null,method:status!=='own'&&version ? {id:version.id,version:version.version} : null,continuation,
       inputs,input_details:method?.inputs.map(variable=>({key:variable.key,field:variable.field,unit:variable.unit,from:variable.from,value:inputs?.[variable.key]??null})),
-      reason:chosen?'Referencia publicada del mismo distrito, elegida por los criterios de fecha, calidad, distancia y altitud del método.':messages[status]};
+      reason:messages[status]};
   }
 
   private sameInputs(previous:Row,evaluation:Awaited<ReturnType<SoilParcelService['evaluate']>>) {
@@ -158,7 +184,7 @@ export class SoilParcelService {
       .eq('crop_id',cropId).order('created_at',{ascending:false}).limit(100)]);
     const records=unwrap<Row[]>(runs);
     const latest=records.find(row=>row.status==='calculated');
-    const requiresRecalculation=evaluation.continuation||await this.hasNewApplications(ctx,cropId,latest?.created_at);
+    const requiresRecalculation=!evaluation.workbook&&(evaluation.continuation||await this.hasNewApplications(ctx,cropId,latest?.created_at));
     const saved=latest && !requiresRecalculation && evaluation.result && this.sameInputs(latest,evaluation) &&
       latest.plan_revision===evaluation.plan_revision ? latest : null;
     const ready=!!evaluation.result && !saved && !requiresRecalculation;
@@ -166,7 +192,7 @@ export class SoilParcelService {
       saved ? 'Tu recomendación de fertilización está disponible.' : ready ? 'Tu recomendación está en preparación.' : evaluation.farmer_message;
     return {...evaluation,result:saved?.result??null,farmer_message:farmerMessage,
       proposed_result:null,
-      status:requiresRecalculation ? 'pending_configuration' : saved ? 'calculated' : ready ? 'ready_to_calculate' : 'pending_configuration',
+      status:requiresRecalculation ? 'pending_configuration' : saved||evaluation.workbook ? 'calculated' : ready ? 'ready_to_calculate' : 'pending_configuration',
       message:farmerMessage,
       saved_plan:saved ? {id:saved.id,plan_revision:saved.plan_revision,created_at:saved.created_at} : null,
       requires_recalculation:requiresRecalculation,
@@ -177,6 +203,7 @@ export class SoilParcelService {
     await this.domain.ownCrop(ctx,cropId);
     if(analysisId) throw new BadRequestException('AgroCIC selecciona la referencia de suelo según la ubicación de tu parcela.');
     const evaluation=await this.evaluate(ctx,cropId);
+    if(evaluation.workbook)return {...evaluation,status:'calculated'};
     if(!process.env.SUPABASE_SERVICE_ROLE_KEY) {
       const pending=unwrap<Row>(await ctx.db.rpc('request_agronomic_calculation',{
         p_crop_id:cropId,p_analysis_id:null,p_parent_id:parentId??null,

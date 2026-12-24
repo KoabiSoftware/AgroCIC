@@ -6,6 +6,7 @@ import { z } from 'zod';
 import sharp from 'sharp';
 import { AuthRequest, Context, Roles, SupabaseFactory } from './security';
 import { unwrap } from './domain';
+import {coffeeFields,coffeeProgram,coffeeSettings,extraction,organic,products,soilReadings} from './coffee-program';
 import { extractSoilText } from './soil-extraction';
 import { checked, measuredField, methodChecks, methodDraft, number, soilField, verifyMethod } from './soil-methods';
 import { lamasWorkbookHash, sampleReview } from './soil-review';
@@ -43,7 +44,7 @@ const inspectSchema=z.object({sheet:z.string().max(100).optional(),header:z.coer
 const listSchema=z.object({page:z.coerce.number().int().min(1).max(10000).default(1),size:z.coerce.number().int().min(1).max(100).default(20),
   sort:z.enum(['updated_at','sampled_on','sample_code']).default('updated_at'),ascending:z.enum(['true','false']).default('false'),
   location:z.uuid().optional(),department:text,province:text,district:text,locality:text,from:z.iso.date().optional(),to:z.iso.date().optional(),
-  status:z.enum(['draft','pending','validated']).optional(),type:z.enum(['own','reference']).optional(),q:z.string().trim().max(100).optional()});
+  channel:z.literal('farmer').optional(),status:z.enum(['draft','pending','validated']).optional(),type:z.enum(['own','reference']).optional(),q:z.string().trim().max(100).optional()});
 type Filters=z.infer<typeof listSchema>;
 type Row=Record<string,any>;
 const catalogFieldNames=new Set<string>([...metadataColumns,...fieldCatalog.map(field=>field[0])]);
@@ -147,6 +148,7 @@ export class SoilWorkspaceController {
     let query=ctx.db.from('soil_analyses').select(details ? '*,location:soil_localities(*),crop:crops(id,name)' :
       'id,sample_code,report_code,source,owner_id,crop_id,created_at,updated_at,validated_at,sampled_on,origin,sample_type,review_status,reference_authorized_at,latitude,longitude,altitude_m,retired_at,location:soil_localities(*),crop:crops(id,name)',{count:'exact'});
     if(filters.location) query=query.eq('location_id',filters.location);
+    if(filters.channel==='farmer')query=query.like('original_path','farmer/%');
     if(filters.status) query=query.eq('review_status',filters.status);
     if(filters.type) query=query.eq('sample_type',filters.type);
     if(filters.from) query=query.gte('sampled_on',filters.from);
@@ -177,7 +179,45 @@ export class SoilWorkspaceController {
     const history=unwrap(await ctx.db.from('soil_analysis_revisions').select('*').eq('analysis_id',id).order('revision',{ascending:false}).limit(100));
     const source=unwrap<Row|null>(await ctx.db.from('soil_sources').select('summary').eq('sha256','962fbeeedf7a55bc65d2cea53dccf6180677683a39f0dac212bccb130de367da').maybeSingle());
     const comparison=compareSheet(sample.review_status==='validated'?sample.validated_parameters:sample.proposed_parameters,source?.summary?.sheets?.[0]?.rules??[]);
-    return {...sample,...sampleReview(sample),history,comparison};
+    const current=sample.crop_id&&sample.sample_type==='own' ? await this.currentPlan(ctx,sample.crop_id):null;
+    const previous=sample.crop_id&&sample.review_status==='validated'&&process.env.SUPABASE_SERVICE_ROLE_KEY?
+      unwrap<Row|null>(await this.factory.admin().from('coffee_programs').select('settings,approved_at').eq('analysis_id',id)
+        .eq('revision',sample.revision).maybeSingle()):null;
+    const fields=sample.review_status==='validated'?sample.validated_parameters:sample.proposed_parameters;
+    return {...sample,...sampleReview(sample),history,comparison,readings:soilReadings(fields??[]),
+      workbook:{current,previous,catalog:coffeeFields,products:Object.keys(products),organic,targets:Object.keys(extraction)}};
+  }
+
+  private async currentPlan(ctx:AuthRequest,crop:string){
+    const plan=unwrap<Row|null>(await ctx.db.from('plans').select('details').eq('crop_id',crop)
+      .order('updated_at',{ascending:false}).order('id').limit(1).maybeSingle());
+    const d=plan?.details;
+    return {system:d?.fertilization_mode,density:d?.plants_per_ha,target:d?.target_yield_qq_ha,previous:d?.application_history==='previous'};
+  }
+
+  @Post('samples/:id/program')
+  async program(@Context() ctx:AuthRequest,@Param('id',uuid) id:string,@Body() body:unknown){
+    const settings=checked(coffeeSettings,body);
+    const sample=unwrap<Row>(await ctx.db.from('soil_analyses').select('*').eq('id',id).single());
+    const crop=unwrap<Row>(await ctx.db.from('crops').select('*,crop_type:crop_types(slug)').eq('id',sample.crop_id).single());
+    const today=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Lima',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+    const program=coffeeProgram(sample,crop,settings,today);
+    if(settings.publish){
+      if(!settings.confirm)throw new BadRequestException('Confirma la revisión técnica antes de publicar.');
+      const plan=await this.currentPlan(ctx,crop.id);
+      if((plan.system&&plan.system!==settings.system)||(plan.target&&Number(plan.target)!==settings.target)||
+         (plan.density&&Number(plan.density)!==settings.density))
+        throw new ConflictException('El sistema, la densidad y la meta deben coincidir con el plan actual de la parcela.');
+      if(plan.previous&&!Object.values(settings.applied).some(kg=>kg>0))
+        throw new ConflictException('Registra las cantidades ya aplicadas en esta campaña antes de publicar.');
+      const latest=unwrap<Row>(await ctx.db.from('soil_analyses').select('id').eq('crop_id',crop.id)
+        .eq('sample_type','own').eq('review_status','validated').is('retired_at',null).lte('sampled_on',today)
+        .order('sampled_on',{ascending:false}).order('validated_at',{ascending:false}).order('id').limit(1).single());
+      if(latest.id!==id)throw new ConflictException('Usa el análisis propio validado más reciente.');
+      unwrap(await this.factory.admin().from('coffee_programs').upsert({analysis_id:id,crop_id:crop.id,revision:sample.revision,
+        approved_by:ctx.user.id,approved_at:new Date().toISOString(),settings,program}));
+    }
+    return program;
   }
 
   @Get('samples/:id/original')

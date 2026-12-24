@@ -19,6 +19,7 @@ import 'parcel_services.dart';
 import 'progress.dart';
 import 'reports.dart';
 import 'work.dart';
+import 'soil_upload.dart';
 
 const _compactHomeWidth = 640.0;
 
@@ -857,6 +858,15 @@ class _HomeTabState extends State<HomeTab> {
                         },
                       )
                       : null,
+            ),
+            OutlinedButton.icon(
+              onPressed:
+                  () => pushPage(
+                    context,
+                    SoilUpload(cropId: crop['id'] as String),
+                  ),
+              icon: const Icon(Icons.upload_file),
+              label: const Text('Subir análisis'),
             ),
             if (state.error != null)
               ErrorPanel(state.error!, onRetry: state.refresh),

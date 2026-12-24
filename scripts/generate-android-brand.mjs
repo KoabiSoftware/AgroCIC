@@ -7,7 +7,8 @@ const mobile = path.join(root, 'apps/mobile');
 const res = path.join(mobile, 'android/app/src/main/res');
 const web = path.join(mobile,'web');
 const site = path.join(root,'apps/web/public');
-const mark = path.join(root, 'assets/images/logo-launcher.webp');
+const mark = path.join(root, 'assets/images/logo-icon.webp');
+const lightMark = path.join(root, 'assets/images/logo-launcher.webp');
 const interfaceMark = path.join(root, 'assets/images/logo-mark.webp');
 const transparent = { r: 0, g: 0, b: 0, alpha: 0 };
 
@@ -21,11 +22,7 @@ async function icon(size, ratio, source = mark) {
 // Render the background to the edge. Only desktop and legacy launchers need
 // rounded corners baked in. Other platforms apply their own shape.
 const background = Buffer.from(`<svg width="1024" height="1024" xmlns="http://www.w3.org/2000/svg">
-  <defs><radialGradient id="leaf" cx="12%" cy="-9%" r="109%">
-    <stop stop-color="#afd62b"/><stop offset=".22" stop-color="#42830c"/>
-    <stop offset=".52" stop-color="#125710"/><stop offset="1" stop-color="#003209"/>
-  </radialGradient></defs>
-  <rect width="1024" height="1024" fill="url(#leaf)"/></svg>`);
+  <rect width="1024" height="1024" fill="#fffaf1"/></svg>`);
 const square = await sharp(background).composite([{input:await icon(1024,.8)}]).removeAlpha().png().toBuffer();
 const maskable = await sharp(background).composite([{input:await icon(1024,.69)}]).png().toBuffer();
 const rounded = await sharp(square).composite([{
@@ -71,7 +68,7 @@ await sharp(square).resize(180).removeAlpha().png().toFile(path.join(site,'apple
 
 // Keep the header lightweight on mobile connections.
 await sharp(interfaceMark).resize(320).webp({quality:92}).toFile(path.join(site,'agrocic-color.webp'));
-await sharp(mark).resize(280).webp({quality:92}).toFile(path.join(site,'agrocic-light.webp'));
+await sharp(lightMark).resize(320).webp({quality:92}).toFile(path.join(site,'agrocic-light.webp'));
 
 // PNG-compressed ICO entries for Windows shortcuts, installers and browsers.
 async function ico(sizes) {

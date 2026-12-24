@@ -116,6 +116,9 @@ export function measuredField(fields: SoilField[], code: string, unit: string) {
 
 type Point = {latitude:number|null;longitude:number|null;altitude_m:number|null};
 export type Reference = Point & {id:string;revision:number;sampled_on:string|null;fields:SoilField[];department?:string|null};
+export function regionalTier(km:number,altitude:number){
+  return km<=5&&altitude<=50?1:km<=10&&altitude<=100?2:km<=15&&altitude<=200?3:0;
+}
 export function chooseReference(point:Point, candidates: Reference[], criteria: Criteria | undefined | null, date: string) {
   if (!criteria) return {status:'pending_criteria' as const};
   if (point.latitude==null || point.longitude==null || point.altitude_m==null) return {
@@ -131,14 +134,16 @@ export function chooseReference(point:Point, candidates: Reference[], criteria: 
     const a=Math.sin((item.latitude-point.latitude!)*rad/2)**2 + Math.cos(point.latitude!*rad)*Math.cos(item.latitude*rad)*Math.sin((item.longitude-point.longitude!)*rad/2)**2;
     const km=12742.0176*Math.asin(Math.sqrt(Math.min(1,a)));
     const difference=Math.abs(item.altitude_m-point.altitude_m!);
-    const eligible=km<=criteria.strong.max_km && difference<=criteria.strong.max_altitude_m;
+    const tier=regionalTier(km,difference);
+    if(!tier)return [];
+    const eligible=tier===1 && km<=criteria.strong.max_km && difference<=criteria.strong.max_altitude_m;
     const weak=criteria.weak && km<=criteria.weak.max_km && difference<=criteria.weak.max_altitude_m;
-    return eligible || weak ? [{item,km,difference,eligible}] : [];
-  }).sort((a,b)=>Number(b.eligible)-Number(a.eligible) || a.km-b.km || a.difference-b.difference || a.item.id.localeCompare(b.item.id));
+    return eligible || weak || (km<=criteria.strong.max_km && difference<=criteria.strong.max_altitude_m) ? [{item,km,difference,eligible,tier}] : [];
+  }).sort((a,b)=>Number(b.eligible)-Number(a.eligible) || a.tier-b.tier || a.km-b.km || a.difference-b.difference || a.item.id.localeCompare(b.item.id));
   const best=ranked[0];
   if (!best) return {status:'no_reference' as const};
   return {status:best.eligible ? 'reference' as const : 'weak_reference' as const,
-    item:best.item, distance_km:best.km, difference_m:best.difference, can_calculate:best.eligible || criteria.weak_behavior==='warn_and_calculate'};
+    item:best.item, distance_km:best.km, difference_m:best.difference, tier:best.tier,can_calculate:best.tier<3 && (best.eligible || criteria.weak_behavior==='warn_and_calculate')};
 }
 
 export const normalized = (value:string) => value.trim().toLowerCase().normalize('NFC').replace(/[áéíóúü]/g,v=>'aeiouu'['áéíóúü'.indexOf(v)]).replace(/\s+/g,' ');

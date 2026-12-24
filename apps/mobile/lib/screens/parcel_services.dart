@@ -17,6 +17,10 @@ import '../widgets/realtime_body.dart';
 import '../widgets/ui.dart';
 import 'reports.dart' show ReportFormPage;
 
+Iterable<String> _guideSectionText(Json entry) => asList(
+  entry['sections'],
+).expand((part) => [stringOf(part['title']), stringOf(part['content'])]);
+
 const _guideCategories = {
   'pests': 'Plagas y enfermedades',
   'deficiency': 'Deficiencias de nutrientes',
@@ -336,7 +340,7 @@ class _ParcelServicePageState extends State<ParcelServicePage> {
                       : category == libraryCategory)) &&
               (!widget.favoritesOnly || engagement['favorite'] == true) &&
               _guideSearch(
-                '${entry['title']} ${entry['classification']} ${entry['symptoms']} ${entry['body']}',
+                '${entry['title']} ${entry['classification']} ${entry['symptoms']} ${_guideSectionText(entry).join(' ')} ${entry['body']}',
               ).contains(filter);
         }).toList();
     final byStage = <String, List<Json>>{};
@@ -621,6 +625,7 @@ class _GuideDetailsPageState extends State<_GuideDetailsPage> {
         entry['title'],
         entry['classification'],
         entry['symptoms'],
+        ..._guideSectionText(entry),
         entry['body'],
       ].whereType<String>().join('. ');
       if (await speaker.speak(text) != 1) stopped();
@@ -640,6 +645,7 @@ class _GuideDetailsPageState extends State<_GuideDetailsPage> {
       '🌱 ${e['title']} · AgroCIC',
       e['classification'],
       e['symptoms'],
+      ..._guideSectionText(e),
       e['body'],
       e['source'],
     ].whereType<String>().where((s) => s.trim().isNotEmpty).join('\n\n');
@@ -810,6 +816,11 @@ class _GuideDetailsPageState extends State<_GuideDetailsPage> {
                 padding: const EdgeInsets.only(bottom: 8),
                 child: Text('• $symptom'),
               ),
+          ],
+          for (final part in asList(entry['sections'])) ...[
+            gap,
+            SectionTitle(stringOf(part['title'])),
+            Text(stringOf(part['content'])),
           ],
           gap,
           Text(stringOf(entry['body'])),

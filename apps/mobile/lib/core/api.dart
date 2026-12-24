@@ -125,7 +125,9 @@ class Api {
   }) async {
     final extension = filename.split('.').last.toLowerCase();
     final type =
-        extension == 'pdf'
+        extension == 'geojson' || extension == 'json'
+            ? MediaType('application', 'geo+json')
+            : extension == 'pdf'
             ? MediaType('application', 'pdf')
             : MediaType('image', extension == 'jpg' ? 'jpeg' : extension);
     final data = FormData.fromMap({

@@ -321,7 +321,7 @@ export default function Landing() {
         <div className="hero-copy">
           <div className="eyebrow">
             <span className="hero-emblem" aria-hidden="true"><Leaf size={20} /></span>
-            CENTRO DE INTELIGENCIA DEL CULTIVO
+            CENTRO DE INTELIGENCIA DE CULTIVOS
           </div>
           <h1>
             Tu campo,
@@ -356,6 +356,7 @@ export default function Landing() {
           />
         </div>
         <div className="hero-product">
+          <img className="hero-mascot" src="/images/gallito.webp" alt="El gallito de las rocas, mascota de AgroCIC, te saluda" />
           <DashboardPreview />
         </div>
       </section>
@@ -611,6 +612,7 @@ export default function Landing() {
       </section>
       <section className="section faq-section">
         <div>
+          <img className="faq-mascot" src="/images/gallito.webp" alt="" loading="lazy" />
           <div className="kicker">
             <span />
             ANTES DE COMENZAR
@@ -670,7 +672,7 @@ export default function Landing() {
         <div>
           <Brand dark />
           <span className="footer-divider" />
-          <p>Centro de Inteligencia del Cultivo</p>
+          <p>Centro de Inteligencia de Cultivos</p>
         </div>
         <nav aria-label="Enlaces del pie">
           <a href="#plataforma">Plataforma</a>

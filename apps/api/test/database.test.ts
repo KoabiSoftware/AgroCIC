@@ -929,6 +929,7 @@ test('PostgreSQL migrations, tenant isolation, permissions and atomic workflows'
  await runSql('202612140001_guide_reactions.sql');
  await db.exec('alter table auth.users add column if not exists last_sign_in_at timestamptz');
  await runSql('202612140002_account_activity.sql');
+ await runSql('202612230001_guidance_folders_and_guide_sections.sql');
  await t.test('Account activity is deduplicated per day and visible only to admins',async()=>{
   for(const id of [F1,F1,AGR])await asUser(id,()=>db.query('select record_account_visit()'));
   assert.equal((await scalar('select count(*)::int n from private.account_visits')).n,2);
@@ -945,6 +946,9 @@ test('PostgreSQL migrations, tenant isolation, permissions and atomic workflows'
  });
  await t.test('Guide feedback keeps the favorite, stays private and requires a published guide',async()=>{
   const entry=await scalar("insert into library_entries(title,category,body,source,published,reviewed_at) values('Guía de prueba','work','Contenido de prueba','QA',true,now()) returning id");
+  const sections=[{title:'Condiciones favorables',content:'Texto de prueba'},{title:'Prevención',content:'Otra sección'}];
+  await asUser(AGR,()=>db.query('update library_entries set sections=$1 where id=$2',[JSON.stringify(sections),entry.id]));
+  assert.deepEqual((await asUser(F1,()=>scalar('select sections from library_entries where id=$1',[entry.id]))).sections,sections);
   const save='select * from save_library_engagement($1,$2,$3,$4)';
   await asUser(F1,()=>db.query(save,[entry.id,true,null,null]));
   await asUser(F1,()=>db.query(save,[entry.id,null,false,'Faltan imágenes']));
@@ -993,6 +997,27 @@ test('PostgreSQL migrations, tenant isolation, permissions and atomic workflows'
   await rejectsAs(fieldOwner,follow,[job.id],'23505');
   await asUser(fieldOwner,()=>db.query('select evaluate_field_agenda($1)',[fieldCrop]));
   assert.equal((await scalar("select status from tasks where id=$1",[job.id])).status,'completed');
+ });
+ await t.test('Parcel folders count all evaluations and respect crop visibility',async()=>{
+  await db.query("insert into parcel_guidance(crop_id,fingerprint,evidence,recommendation) select $1,i::text,'{}','{}' from generate_series(1,101) i",[fieldCrop]);
+  const folders='select crop_id,evaluations::int from guidance_folders where crop_id=$1';
+  assert.deepEqual((await asUser(ADMIN,()=>db.query(folders,[fieldCrop]))).rows,[{crop_id:fieldCrop,evaluations:101}]);
+  assert.equal((await asUser(F2,()=>db.query(folders,[fieldCrop]))).rows.length,0);
+ });
+ await runSql('202612230002_farmer_soil.sql');
+ await t.test('Private farmer submissions require ownership and manual review',async()=>{
+  const path='farmer/'+fieldOwner+'/'+fieldCrop+'/sample.pdf';
+  await db.query("insert into storage.objects(bucket_id,name) values('agrocic-soil',$1)",[path]);
+  const sql="select * from submit_parcel_analysis($1,$2,current_date,'QA','[]')";
+  await rejectsAs(F2,sql,[fieldCrop,path],'42501');
+  const row=(await asUser(fieldOwner,()=>scalar(sql,[fieldCrop,path])));
+  assert.equal(row.review_status,'pending');
+  await rejectsAs(fieldOwner,sql,[fieldCrop,path],'42501');
+  assert.equal((await asUser(F2,()=>db.query('select * from soil_analyses where id=$1',[row.id]))).rows.length,0);
+  const review="select * from review_soil_sample($1,1,$2,'QA','validate')";
+  const params=[row.id,JSON.stringify([{code:'ph',label:'pH',unit:'pH',value:5.8,table:'QA'}])];
+  await rejectsAs(fieldOwner,review,params,'42501');
+  assert.equal((await asUser(ADMIN,()=>scalar(review,params))).review_status,'validated');
  });
  }finally{await db.close();}
 });

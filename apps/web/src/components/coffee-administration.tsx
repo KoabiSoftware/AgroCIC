@@ -1,5 +1,6 @@
 "use client";
 
+import {guideSectionText, type GuideSection} from "@/lib/guide-sections";
 import { useState, useEffect, type FormEvent } from "react";
 import {ImagePlus, Pencil, Plus, Search, BookOpen, ArrowLeft} from "lucide-react";
 import {invalidateResource,resourceKey} from "@/lib/resource-cache";
@@ -102,12 +103,17 @@ export function GuideAdministration() {
   const [query,setQuery]=useState("");
   const [group,setGroup]=useState("");
   const [preview,setPreview]=useState<Row>({});
+  const [sections,setSections]=useState<GuideSection[]>([]);
+  function changeSection(index:number,change:Partial<GuideSection>){
+    setSections(items=>items.map((item,i)=>i===index?{...item,...change}:item));
+  }
   const [photos,setPhotos]=useState<string[]>([]);
   const categories:Record<string,string>={pest:"Plaga",disease:"Enfermedad",deficiency:"Deficiencia",work:"Labor del cultivo"};
   const cover=(row:Row)=>row.image_url || (row.image?"/images/"+row.image:null);
   const matches=library.data?.filter(row=>(!group||row.category===group)&&
-    [row.title,row.classification,row.symptoms].join(" ").toLocaleLowerCase("es").includes(query.trim().toLocaleLowerCase("es")));
+    [row.title,row.classification,row.symptoms,guideSectionText(row.sections)].join(" ").toLocaleLowerCase("es").includes(query.trim().toLocaleLowerCase("es")));
   function start(row:Row|null){
+    setSections(row?.sections??[]);
     setEntry(row);setEditing(true);setError("");setNotice("");setPreview(row??{category:"pest"});setPhotos([]);
   }
   useEffect(()=>()=>photos.forEach(url=>URL.revokeObjectURL(url)),[photos]);
@@ -175,7 +181,8 @@ export function GuideAdministration() {
           <button className="button button-outline" onClick={()=>start(row)}><Pencil size={16}/>Editar guía</button></div>
       </article>)}</div></>:<div className="ag-editor">
       <form className="card" onChange={e=>updatePreview(e.currentTarget)} onSubmit={event => submit(event, async fields => {
-        const body = {title:fields.get("title"),category:fields.get("category"),source:fields.get("source"),symptoms:fields.get("symptoms"),
+        if(sections.some(part=>!part.title.trim()||!part.content.trim())) throw new Error("Completa el subtítulo y el contenido de cada sección o quítala.");
+        const body = {sections:sections.map(({title,content})=>({title:title.trim(),content:content.trim()})),title:fields.get("title"),category:fields.get("category"),source:fields.get("source"),symptoms:fields.get("symptoms"),
           body:fields.get("body"),image:entry?.image || null,published:fields.has("publish"),
           crop_type_id:fields.get("crop_type_id") || null,stages:fields.getAll("stage"),classification:fields.get("classification")};
         const image = fields.get("image_file");
@@ -228,6 +235,22 @@ export function GuideAdministration() {
         </fieldset>
         <fieldset disabled={busy}><legend>3 · Información para el agricultor</legend>
           <label>{preview.category==="work"?"Pasos de la labor":"Síntomas"}<textarea rows={3} placeholder="Una indicación por línea" name="symptoms" defaultValue={entry?.symptoms} maxLength={10000}/></label>
+          {sections.map((part,index)=><div key={index} className="guide-section-editor">
+            <label>Subtítulo {index+1}
+              <input required maxLength={120} placeholder="Ej. Condiciones favorables" value={part.title}
+                onChange={e=>changeSection(index,{title:e.target.value})}/>
+            </label>
+            <label>Contenido {index+1}
+              <textarea required rows={3} maxLength={10000} value={part.content}
+                onChange={e=>changeSection(index,{content:e.target.value})}/>
+            </label>
+            <button type="button" className="button button-outline" aria-label={`Quitar subtítulo ${index+1}`}
+              onClick={()=>setSections(items=>items.filter((_,i)=>i!==index))}>Quitar subtítulo</button>
+          </div>)}
+          <button type="button" className="button button-outline" disabled={sections.length>=20}
+            onClick={()=>setSections(items=>[...items,{title:"",content:""}])}>
+            <Plus size={18} aria-hidden="true"/>{sections.length>=20?"Máximo de 20 subtítulos":"Agregar subtítulo"}
+          </button>
           <label>Descripción<textarea name="body" rows={5} defaultValue={entry?.body} required maxLength={50000}/></label>
           <label>Fuente técnica y créditos de las fotos<textarea name="source" rows={3} defaultValue={entry?.source} required maxLength={500}/></label>
         </fieldset>
@@ -240,6 +263,7 @@ export function GuideAdministration() {
         <div className="ag-cover">{photo?<img alt="Portada" src={photo}/>:<ImagePlus size={38}/>}</div>
         <div className="ag-thumbs">{[...(entry?.gallery_urls??[]),...photos.slice(1)].filter(Boolean).map(url=><img key={url} src={url} alt="Imagen de galería"/>)}</div>
         {preview.symptoms&&<><strong>{preview.category==="work"?"Pasos":"Síntomas"}</strong><p>{preview.symptoms}</p></>}
+        {sections.map((part,index)=><div key={index}><strong>{part.title}</strong><p>{part.content}</p></div>)}
         <p>{preview.body}</p><small>{preview.source}</small>
       </aside></div>}
 

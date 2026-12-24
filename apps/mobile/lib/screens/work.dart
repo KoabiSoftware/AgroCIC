@@ -14,6 +14,7 @@ import '../core/task_reminders.dart';
 import '../widgets/parcel_banner.dart';
 import '../widgets/ui.dart';
 import '../widgets/realtime_body.dart';
+import 'soil_upload.dart';
 import 'crops.dart' show FirstParcel;
 import 'reports.dart' show ReportsPage;
 
@@ -50,6 +51,10 @@ class RegionalRecommendation extends StatelessWidget {
               'Consulta la configuración de tu plan.',
             ),
           ),
+          if (calculation['workbook'] != null)
+            CoffeeSchedule(program: asJson(calculation['workbook'])),
+          if (source.isNotEmpty && saved.isEmpty)
+            Text(stringOf(source['message'])),
           if (saved.isNotEmpty && source.isNotEmpty) ...[
             smallGap,
             Text('Referencia de suelo de ${source['locality']}'),
@@ -597,6 +602,14 @@ class WorkTab extends StatelessWidget {
                     ],
                     second: [
                       const SectionTitle('Plan de fertilización'),
+                      OutlinedButton.icon(
+                        icon: const Icon(Icons.upload_file),
+                        label: const Text('Subir análisis'),
+                        onPressed: () async {
+                          await pushPage(context, SoilUpload(cropId: cropId));
+                          if (context.mounted) reload();
+                        },
+                      ),
                       if (calculation.isNotEmpty) ...[
                         RegionalRecommendation(calculation: calculation),
                         smallGap,
@@ -710,7 +723,7 @@ class _ParcelPlanDetails extends StatelessWidget {
               : "${details['plants_per_ha']} plantas/ha",
       'Modalidad': switch (details['fertilization_mode']) {
         'organic' => 'Orgánica',
-        'chemical' => 'Química',
+        'chemical' => 'Convencional',
         _ => 'Por completar',
       },
       'Última prefloración': _date(details['last_preflowering_on']),
@@ -1528,7 +1541,7 @@ class _PlanFormPageState extends State<PlanFormPage> {
             ),
             items: const [
               DropdownMenuItem(value: 'organic', child: Text('Orgánica')),
-              DropdownMenuItem(value: 'chemical', child: Text('Química')),
+              DropdownMenuItem(value: 'chemical', child: Text('Convencional')),
             ],
             onChanged: (value) => setState(() => modality = value),
           ),
@@ -1815,7 +1828,7 @@ class PlanDetailPage extends StatelessWidget {
                       title: const Text('Modalidad'),
                       subtitle: Text(switch (details['fertilization_mode']) {
                         'organic' => 'Orgánica',
-                        'chemical' => 'Química',
+                        'chemical' => 'Convencional',
                         _ => 'Por completar',
                       }),
                     ),

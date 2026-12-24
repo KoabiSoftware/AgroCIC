@@ -49,18 +49,25 @@
     "sha256": "74239869f432a3f35ff1088e75c848c35d5ff159d9b50b91b415a77aafcdf7ea"
   },
   {
+    "file": "logo-icon.webp",
+    "width": 991,
+    "height": 1151,
+    "bytes": 294290,
+    "sha256": "1ab6bc2be5bd8f1e23d2930152a22c319fa5746fa2c12e146fe0c538d0c00c84"
+  },
+  {
     "file": "logo-launcher.webp",
-    "width": 1212,
-    "height": 1126,
-    "bytes": 190440,
-    "sha256": "7d4865ac427842b59efac38a56c600ef6fbfc2f42b526e21785e7fcca830c67c"
+    "width": 1000,
+    "height": 1000,
+    "bytes": 185592,
+    "sha256": "d6475f31cdd3c2a406eedbd1bf13c16a7be47e583a27b829d898634ba45b2fd5"
   },
   {
     "file": "logo-mark.webp",
-    "width": 1276,
-    "height": 906,
-    "bytes": 164180,
-    "sha256": "398c84aa4b7a8ce6e9a1d5a99bee63807e21eaa4e8086789bfcb9ce41ce0be67"
+    "width": 1000,
+    "height": 1000,
+    "bytes": 198936,
+    "sha256": "c819bc4095a61079352b0e7eafcb2354f0cefd66c0d4e32200c5ce8a840eb629"
   },
   {
     "file": "maiz.webp",

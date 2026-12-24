@@ -9,6 +9,7 @@ import { useSoilRevision } from "./soil-live";
 import { SoilLibrary, GuidanceHistory } from "./soil-library";
 import { SoilMethods } from "./soil-methods";
 import { SoilImports } from "./soil-imports";
+import {CoffeeProgram,Readings} from "./coffee-program";
 import { SoilIssues } from "./soil-issues";
 import { SoilMap } from "./soil-map";
 import type { Row } from "@/lib/types";
@@ -28,7 +29,7 @@ export function SoilWorkspace() {
   const live = useSoilRevision();
   const warm=useResourceWarmup();
   useEffect(()=>{
-    const timer=setTimeout(()=>warm(["/soil-workspace/methods","/soil-workspace/sources","/soil-workspace/samples?page=1","/agronomy/guidance","/me/mvp-permissions"]),450);
+    const timer=setTimeout(()=>warm(["/soil-workspace/methods","/soil-workspace/sources","/soil-workspace/samples?page=1","/agronomy/guidance/folders?page=0","/me/mvp-permissions"]),450);
     return ()=>clearTimeout(timer);
   },[warm]);
   const [revision,setRevision] = useState(0);
@@ -83,11 +84,15 @@ export function SoilWorkspace() {
       <div className="soil-inline">
         {tab==="analyses"&&mode!=="list"&&<button type="button" onClick={()=>showList()}>Volver al listado</button>}
         {(tab==="summary"||mode==="list")&&<>
+          <button type="button" onClick={()=>{setPage(1);setSearch("");setFilters({status:"pending",type:"own",channel:"farmer"});setTab("analyses");setMode("list");}}>
+            <ClipboardCheck size={17}/>Envíos de agricultores
+          </button>
           <button type="button" onClick={()=>{setTab("analyses");setMode("import");}}><FileUp size={17}/>Importar archivos y ubicaciones</button>
           <button type="button" className="button button-green" onClick={()=>{setTab("analyses");setMode("new");}}><Plus size={17}/>Registrar análisis</button>
         </>}
       </div></div>}
     {(tab==="summary" || tab==="analyses"&&mode==="list") && <div className="soil-grid soil-search">
+      {filters.channel==="farmer"&&<button type="button" onClick={()=>{setFilters({});setPage(1);}}>Ver todos los análisis</button>}
       <label className="ag-search"><Search size={18}/><input aria-label="Buscar por código o institución" placeholder="Buscar por código o institución" type="search" value={search} onChange={event=>setSearch(event.target.value)} /></label>
       <div className="soil-inline"><button type="button" aria-expanded={advancedFilters} onClick={()=>setAdvancedFilters(value=>!value)}><SlidersHorizontal size={16}/>{advancedFilters?"Ocultar filtros":"Más filtros"}</button>
         {!!Object.values(filters).some(Boolean)&&<button type="button" onClick={()=>{setSearch("");setFilters({});setPage(1);}}>Limpiar filtros</button>}</div>
@@ -112,7 +117,7 @@ export function SoilWorkspace() {
 
       {mode==="new" && <SampleEditor localities={localities.data??[]} saved={id=>{refresh();open(id);}} />}
       {mode==="import" && <SoilImports revision={version} refresh={refresh} open={open} />}
-      {mode==="detail" && detail.data?.id===selected && <SampleDetail key={selected} row={detail.data!} localities={localities.data??[]} refresh={refresh} />}
+      {mode==="detail" && detail.data?.id===selected && <SampleDetail key={selected+":"+detail.data?.revision} row={detail.data!} localities={localities.data??[]} refresh={refresh} />}
       {mode==="detail"&&detail.loading&&!detail.data&&<Loading />}
       {mode==="list" && <>
         <div className="soil-inline"><label>Ordenar<select value={filters.sort??"updated_at"} onChange={event=>filter("sort",event.target.value)}>
@@ -123,7 +128,7 @@ export function SoilWorkspace() {
         </tr></thead><tbody>{list.data?.rows.map(row=><tr key={row.id}>
           <td><button type="button" onClick={()=>open(row.id)}>{row.sample_code??row.id.slice(0,8)}</button></td>
           <td>{localityLabel(row.location)||"Pendiente"}</td><td>{row.crop?.name??"—"}</td><td>{row.sampled_on?row.sampled_on.split("-").reverse().join("/"):"—"}</td><td>{row.source??"—"}</td>
-          <td>{row.sample_type==="own"?"Propio":row.retired_at?"Referencia retirada":row.reference_authorized_at?"Referencia habilitada":row.review_status==="validated"?"Solo consulta":"Referencia"}</td><td><span className="ag-state" data-live={row.review_status==="validated"}>{statuses[row.review_status]}</span></td>
+          <td>{row.sample_type==="own"?(row.origin==="upload"?"Enviado por agricultor":"Propio"):row.retired_at?"Referencia retirada":row.reference_authorized_at?"Referencia habilitada":row.review_status==="validated"?"Solo consulta":"Referencia"}</td><td><span className="ag-state" data-live={row.review_status==="validated"}>{statuses[row.review_status]}</span></td>
           <td>{row.latitude==null?"Sin punto":row.review_status==="validated"?"Registrada":"Por verificar"}</td><td>{new Date(row.updated_at).toLocaleString("es-PE")}</td>
         </tr>)}</tbody></table></div>}
         <div className="soil-inline"><button type="button" disabled={page<=1} onClick={()=>setPage(value=>value-1)}>Anterior</button>
@@ -208,7 +213,7 @@ export function normalizeFields(fields:SoilField[]) {
 function SampleEditor({row,localities,saved}:{row?:Row;localities:Row[];saved:(id:string)=>void}) {
   const {api}=useApi();
   const crops=useResource<Row[]>("/crops");
-  const [fields,setFields]=useState<SoilField[]>(row?.proposed_parameters?.length?row.proposed_parameters:row?.validated_parameters??[]);
+  const [fields,setFields]=useState<SoilField[]>(row?.review_status==="validated"?row.validated_parameters:row?.proposed_parameters??[]);
   const [location,setLocation]=useState<Row>(row?.location??{});
   const [file,setFile]=useState<File>();
   const [busy,setBusy]=useState(false);
@@ -265,7 +270,7 @@ function SampleDetail({row,localities,refresh}:{row:Row;localities:Row[];refresh
   const [error,setError]=useState("");
   const [editing,setEditing]=useState(false);
   const [busy,setBusy]=useState(false);
-  const [reviewFields,setReviewFields]=useState<SoilField[]>(row.proposed_parameters?.length?row.proposed_parameters:row.validated_parameters??[]);
+  const [reviewFields,setReviewFields]=useState<SoilField[]>(row.review_status==="validated"?row.validated_parameters:row.proposed_parameters??[]);
   async function review(event:FormEvent<HTMLFormElement>) {
     event.preventDefault(); const form=new FormData(event.currentTarget);
     setBusy(true);setError("");
@@ -290,6 +295,7 @@ function SampleDetail({row,localities,refresh}:{row:Row;localities:Row[];refresh
       {row.retired_at && <p>Retirada del uso referencial futuro.</p>}{row.observations && <p>{row.observations}</p>}
       <button type="button" onClick={()=>setEditing(value=>!value)}>{editing?"Cerrar formulario":"Editar identificación, ubicación o resultados"}</button>
     </div>
+    {row.readings&&<Readings rows={row.readings}/>}
     {editing && <SampleEditor key={row.revision} row={row} localities={localities} saved={()=>{setEditing(false);refresh();}} />}
     {row.latitude!=null && <SoilMap samples={[{...row,label:row.sample_code}]} plots={[]} />}
     <div className="soil-pair">
@@ -302,14 +308,19 @@ function SampleDetail({row,localities,refresh}:{row:Row;localities:Row[];refresh
       <section><SoilResults fields={row.proposed_parameters??[]} title="Datos registrados o importados" />
         <SoilResults fields={row.validated_parameters??[]} title={row.review_status==="validated"?"Resultados revisados vigentes":"Últimos resultados revisados"} />
         <form onSubmit={review}>
+          {row.workbook&&<button type="button" onClick={()=>setReviewFields(items=>[...items,...row.workbook.catalog
+            .filter(([code]:string[])=>!items.some(item=>item.code===code))
+            .map(([code,label,unit]:string[])=>({code,label,unit,table:"Informe de suelo",value:null,kind:"reported"}))])}>Completar campos de Interpretación 1.9.0</button>}
           <FieldEditor fields={reviewFields} onChange={setReviewFields} />
-          <label>Acción<select name="action"><option value="validate">Confirmar datos revisados</option>{row.sample_type==="reference" && <><option value="enable">Habilitar como referencia</option><option value="retire">Retirar del uso futuro</option></>}</select></label>
+          <label>Acción<select name="action"><option value="validate">Aceptar análisis y validar datos</option>{row.sample_type==="reference" && <><option value="enable">Habilitar como referencia</option><option value="retire">Retirar del uso futuro</option></>}</select></label>
           <label>Justificación<textarea name="notes" required /></label>
           <button disabled={busy}>Guardar revisión</button>
         </form>
       </section>
     </div>
     {error && <p role="alert">{error}</p>}
+    {row.workbook&&row.review_status==="validated"&&row.sample_type==="own"&&row.crop_id&&
+      <CoffeeProgram key={row.id+":"+row.revision} sample={row}/>}
     <details><summary>Historial de cambios</summary>{row.history?.length ? row.history.map((entry:Row)=><details key={entry.revision}>
       <summary>Revisión {entry.revision} · {new Date(entry.changed_at).toLocaleString("es-PE")} · {entry.reason??"Actualización"}</summary>
       <p>Autor: {entry.actor_id??"Proceso de extracción"} · {entry.snapshot.source??"Institución pendiente"} · {entry.snapshot.sampled_on??"Sin fecha"}</p>

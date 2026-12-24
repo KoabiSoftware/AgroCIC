@@ -167,7 +167,7 @@ textarea {
 .brand-mark {
   display: block;
   height: var(--logo-height, 66px);
-  aspect-ratio: 1276 / 906;
+  aspect-ratio: 1;
   background: url('/agrocic-color.webp') center / contain no-repeat;
 }
 :is(.landing .footer, .preview-sidebar, .setup-card) .brand-mark,
@@ -3395,15 +3395,9 @@ textarea {
     gap: 23px;
     padding: 5px 0 40px;
   }
-  .faq-section > div > h2 br {
-    display: none;
-  }
   .faq-section > div > p {
     margin: 14px 0;
     font-size: 13px;
-  }
-  .faq-section > div > p br {
-    display: none;
   }
   .faq-section .text-link {
     font-size: 11px;

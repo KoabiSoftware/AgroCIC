@@ -66,7 +66,7 @@
   z-index: 2;
   top: 14px;
   left: max(32px, calc((100% - var(--landing-width)) / 2));
-  --logo-height: 56px;
+  --logo-height: 82px;
   line-height: 0;
 }
 .landing .floating-header {
@@ -161,7 +161,8 @@
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 32px;
+  --mascot-height: clamp(135px, min(15vw, 20svh), 220px);
+  gap: calc(var(--mascot-height) + 8px);
   isolation: isolate;
 }
 .landing .hero-copy {
@@ -214,6 +215,20 @@
 .landing .hero-product {
   width: min(910px, calc(100% - 80px));
   margin: 0 auto;
+}
+.hero-mascot {
+  position: absolute;
+  bottom: calc(100% - 2px);
+  left: 2%;
+  height: var(--mascot-height);
+  filter: drop-shadow(0 5px 4px #18331933);
+  pointer-events: none;
+}
+.faq-mascot {
+  float: right;
+  width: min(31%, 138px);
+  margin: 12px 0 8px 8px;
+  transform: scaleX(-1);
 }
 .landing .product-preview {
   min-height: 0;
@@ -609,7 +624,7 @@
     min-height: var(--mobile-header-height); padding: 4px clamp(7px, 2vw, 15px);
     gap: clamp(5px, 1.7vw, 12px); background: #fffffff8; border-color: #dedbcd;
   }
-  .landing-logo { left: var(--mobile-gutter); top: var(--mobile-header-top); --logo-height: var(--mobile-header-height); }
+  .landing-logo { left: var(--mobile-gutter); top: var(--mobile-header-top); --logo-height: calc(var(--mobile-header-height) + 12px); }
   .landing .header-actions .button {
     min-height: clamp(31px, 8vw, 45px); padding: 6px clamp(9px, 2.8vw, 20px);
     gap: 5px; border-radius: 999px; font-size: clamp(12px, 3.1vw, 17px); white-space: nowrap;
@@ -666,6 +681,7 @@
   .landing .hero-landscape::before { background: linear-gradient(var(--hero-paper), #fbf5e900 27% 82%, var(--hero-paper)); }
   .landing .hero-landscape img { display: block; object-position: center; }
 
+  .hero-mascot { height: min(31vw, 220px); left: 5%; }
   .landing .hero-product { width: calc(100% - 2 * var(--mobile-gutter)); margin-top: calc(-1 * clamp(52px, 16vw, 114px)); }
   .landing .product-preview {
     border: 1px solid #e5ddcd; border-radius: clamp(22px, 5vw, 36px); min-height: 0;
@@ -719,7 +735,7 @@
   .landing .feature-text svg { flex: none; }
 }
 @media (max-height: 700px) and (min-width: 801px) {
-  .landing .hero { padding-top: 90px; padding-bottom: 19px; gap: 24px; }
+  .landing .hero { padding-top: 90px; padding-bottom: 19px; }
   .landing .hero h1 { font-size: 70px; margin: 13px 0 16px; }
   .landing .hero-copy p { font-size: 13px; }
   .landing .hero-actions { margin-top: 16px; }

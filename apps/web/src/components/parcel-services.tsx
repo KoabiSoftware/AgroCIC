@@ -2,6 +2,7 @@
 
 import "./coffee-services.css";
 import "./field-reader.css";
+import {guideSectionText, type GuideSection} from "@/lib/guide-sections";
 import {guideEmotions} from "@/lib/guide-emotions";
 import { GuidePhotos } from "./guide-photos";
 import { FormEvent, useEffect, useRef, useState } from "react";
@@ -9,6 +10,7 @@ import { useApi, useAuth } from "./auth-provider";
 import { invalidateResource, resourceKey } from "@/lib/resource-cache";
 import { Empty, Loading, Modal, useResource, useTransientNotice } from "./workspace-ui";
 import { useSoilRevision } from "./soil-live";
+import {Readings} from "./coffee-program";
 import { SoilIssues } from "./soil-issues";
 import { label, type Crop } from "@/lib/types";
 import { Volume2, Square, ArrowLeft, Bug, ChevronRight, FlaskConical, Leaf, Search, Share2, Shovel, Star } from "lucide-react";
@@ -23,6 +25,8 @@ function values(event: FormEvent<HTMLFormElement>) {
 export function ParcelServices({ cropId, professional, onOpenPlan, initialTab = "calculations" }: { cropId: string; professional: boolean; onOpenPlan?: () => void; initialTab?: "calculations" | "soil" | "messages" }) {
   const { api, post } = useApi();
   const { session, profile } = useAuth();
+  const [format,setFormat]=useState("pdf");
+  const [received,setReceived]=useState(false);
   const premium = profile?.modality === "premium";
   const [tab, setTab] = useState<string>(initialTab);
   const [localRevision, setRevision] = useState(0);
@@ -115,9 +119,28 @@ export function ParcelServices({ cropId, professional, onOpenPlan, initialTab = 
       </details>}
     </>}
     {tab === "soil" && <>
+      {!professional&&<form onSubmit={event=>submit(event,async fields=>{
+        setReceived(false);
+        const file=fields.get("file");
+        if(!(file instanceof File)||!file.size||file.size>10*1024*1024)throw new Error("Elige un archivo de hasta 10 MB.");
+        await api(base+"/soil-analyses",{method:"POST",body:fields});
+        setReceived(true);
+      })}>
+        <label>Formato del análisis<select name="format" value={format} onChange={e=>setFormat(e.target.value)}>
+          <option value="pdf">PDF</option><option value="image">Imagen JPG, PNG o WebP</option><option value="geojson">GeoJSON de puntos</option>
+        </select></label>
+        <label>Archivo privado · hasta 10 MB<input key={format} type="file" name="file" required accept={format==="image"?"image/jpeg,image/png,image/webp":format==="pdf"?".pdf":".geojson,.json"}/></label>
+        <label>Fecha de muestreo (si la conoces)<input type="date" name="sampled_on"/></label>
+        <label>Laboratorio (opcional)<input name="source" maxLength={180}/></label>
+        <p>El equipo técnico revisará el informe antes de usarlo en tu parcela.</p>
+        <button disabled={busy} className="button button-green">{busy?"Enviando…":"Enviar a revisión"}</button>
+        {received&&<p role="status">Análisis recibido. Pendiente de revisión.</p>}
+      </form>}
       {labDrafts.data?.map(draft => <p key={draft.id}>Seguimiento de laboratorio · Borrador · {new Date(draft.created_at).toLocaleDateString()}</p>)}
       {rows.map(row => <details key={row.id}>
         <summary>{row.source || "Fuente sin registrar"} · {row.sampled_on || "Fecha sin registrar"} · {row.review_status === "validated" ? "Datos validados" : row.review_status === "draft" ? "Borrador" : "Revisión pendiente"}</summary>
+        {row.readings?.length>0&&<Readings rows={row.readings}/>}
+        {row.review_notes&&<p>{row.review_notes}</p>}
         <SoilIssues issues={row.issues??[]} />
         {row.validated_parameters?.map((field:Row,index:number)=><p key={index}>{field.label} · {field.value} {field.unit} · {field.table}</p>)}
         <p>{({ extracted: "Texto recuperado, requiere revisión", unreadable: "No se obtuvo texto legible", unavailable: "Extractor no disponible", pending: "Extracción pendiente" } as Row)[row.extraction_status]}</p>
@@ -341,7 +364,7 @@ export function FarmerLibrary({crop,onReport}: {crop:Crop;onReport:(entry:Row)=>
     const category = searchable || view === "favorites" ? filter : view;
     if (category && (category === "pests" ? !["pest","disease"].includes(entry.category) : category !== entry.category)) continue;
     if (view === "favorites" && !(reactions[entry.id] ?? entry.engagement)?.favorite) continue;
-    if (searchable && search && !normalize([entry.title,entry.classification,entry.symptoms,entry.body].join(" ")).includes(search)) continue;
+    if (searchable && search && !normalize([entry.title,entry.classification,entry.symptoms,guideSectionText(entry.sections),entry.body].join(" ")).includes(search)) continue;
     const stages:string[]=entry.stages??[];
     const stage=stages.includes(crop.stage) ? crop.stage : stages[0] || "";
     const group=groups.get(stage)??[];
@@ -440,7 +463,7 @@ function GuideDetail({parcel,entry,engagement,onReaction,onReport}: {parcel:stri
   function listen(){
     window.speechSynthesis.cancel();
     if(speaking){setSpeaking(false);return;}
-    const voice=new SpeechSynthesisUtterance([entry.title,entry.classification,entry.symptoms,entry.body].filter(Boolean).join(". "));
+    const voice=new SpeechSynthesisUtterance([entry.title,entry.classification,entry.symptoms,guideSectionText(entry.sections),entry.body].filter(Boolean).join(". "));
     voice.lang="es-PE";voice.rate=.95;
     voice.onend=()=>setSpeaking(false);
     voice.onerror=e=>{setSpeaking(false);if(!["interrupted","canceled"].includes(e.error))setMessage("No se pudo reproducir el audio en este dispositivo.");};
@@ -464,7 +487,7 @@ function GuideDetail({parcel,entry,engagement,onReaction,onReport}: {parcel:stri
     finally {setBusy(false);}
   }
   async function share() {
-    const text = ["🌱 "+entry.title+" · AgroCIC",entry.classification,entry.symptoms,entry.body,entry.source].filter(Boolean).join("\n\n");
+    const text = ["🌱 "+entry.title+" · AgroCIC",entry.classification,entry.symptoms,guideSectionText(entry.sections),entry.body,entry.source].filter(Boolean).join("\n\n");
     try {
       const files=shareImage&&navigator.canShare?.({files:[shareImage]})?[shareImage]:undefined;
       if (navigator.share) await navigator.share({title:entry.title,text,...(files?{files}:{})});
@@ -490,6 +513,9 @@ function GuideDetail({parcel,entry,engagement,onReaction,onReport}: {parcel:stri
       <button type="button" className="button button-green" onClick={()=>onReport(entry)}>Completar reporte</button></>}
     </div>}
     {symptoms.length > 0 && <section><h3>{entry.category==="work"?"Pasos de la labor":"Síntomas"}</h3><ul>{symptoms.map((symptom,index)=><li key={index}>{symptom}</li>)}</ul></section>}
+    {entry.sections?.map((part:GuideSection,index:number)=><section key={index}>
+      <h3>{part.title}</h3><p className="field-guide-body">{part.content}</p>
+    </section>)}
     <p className="field-guide-body">{entry.body}</p>
     {entry.source && <details className="guide-credit"><summary>Fuentes y créditos</summary>
       {String(entry.source).split(/(https?:\/\/[^\s]+)/g).map((part,i)=>part.startsWith("https://")?<a key={i} href={part} target="_blank" rel="noopener noreferrer">{part}</a>:part)}

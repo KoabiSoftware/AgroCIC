@@ -40,6 +40,7 @@ import {
 } from "lucide-react";
 import { Brand } from "./brand";
 import { AppearanceButton } from "./appearance";
+import {ProgramSummary} from "./coffee-program";
 import { CalculationAmounts, FarmerLibrary, ParcelServices } from "./parcel-services";
 import { useSoilRevision } from "./soil-live";
 import { useAuth, useApi } from "./auth-provider";
@@ -688,6 +689,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
                       {incomplete.length===0 && <button type="button" className="button parcel-hero-button field-mobile-only" onClick={()=>open("crop",selected)}>Editar ficha</button>}
                     </div>}
                   </ParcelHero>
+                  <button className="button button-outline" type="button" onClick={()=>open("parcel-service",undefined,"soil")}><FileText size={17}/> Subir análisis</button>
                   {summary.error && (
                     <ErrorNotice message={summary.error} onRetry={reload} />
                   )}
@@ -853,7 +855,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
                       <dl>
                         <div><dt>Trasplante</dt><dd>{latestPlan?.details?.transplanted_on ? date(latestPlan.details.transplanted_on) : "Por completar"}</dd></div>
                         <div><dt>Densidad</dt><dd>{latestPlan?.details?.plants_per_ha ? `${latestPlan.details.plants_per_ha} plantas/ha` : "Por completar"}</dd></div>
-                        <div><dt>Modalidad</dt><dd>{({chemical:"Química",organic:"Orgánica"} as Row)[latestPlan?.details?.fertilization_mode] || "Por completar"}</dd></div>
+                        <div><dt>Modalidad</dt><dd>{({chemical:"Convencional",organic:"Orgánica"} as Row)[latestPlan?.details?.fertilization_mode] || "Por completar"}</dd></div>
                         <div><dt>Última prefloración</dt><dd>{latestPlan?.details?.last_preflowering_on ? date(latestPlan.details.last_preflowering_on) : "Por completar"}</dd></div>
                       </dl>
                       <button type="button" className="button parcel-hero-button" disabled={!planReady} onClick={()=>open("plan",editablePlan)}>
@@ -865,6 +867,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
                   <div className={`field-apply-grid${pending.length || taskResults.length ? " has-agenda" : ""}`}>
                     <section className="card field-apply-plan">
                       <div className="field-card-title"><Leaf size={23} aria-hidden="true"/><h2>Plan de fertilización</h2></div>
+                      <button className="button button-outline" type="button" onClick={()=>open("parcel-service",undefined,"soil")}><FileText size={17}/> Subir análisis</button>
                       {plans.error && <ErrorNotice message={plans.error} onRetry={reload} />}
                       {!planReady && plans.loading ? <Loading /> : planReady && <>
                         {latestPlan ? <div className="field-plan-current">
@@ -1662,7 +1665,7 @@ function FertilizationForm({crop,previous,busy,onClose,onSubmit}:{
     </div>
     <div className="form-stack" hidden={step!==1}>
       <Select name="fertilization_mode" label="¿Cómo vas a fertilizar?" value={initial.fertilization_mode} required={false}
-        options={[{value:"",label:"Por definir"},{value:"chemical",label:"Química"},{value:"organic",label:"Orgánica"}]}/>
+        options={[{value:"",label:"Por definir"},{value:"chemical",label:"Convencional"},{value:"organic",label:"Orgánica"}]}/>
       <label className="field">Densidad (plantas/ha)<input name="plants_per_ha" type="number" min="1" step="1" defaultValue={initial.plants_per_ha}/></label>
       <label className="field">Meta por campaña (qq/ha)<input name="target_yield_qq_ha" type="number" min="0.01" step="any" defaultValue={initial.target_yield_qq_ha}/><small>Un quintal equivale a 46 kg de café pergamino seco.</small></label>
       {[["transplanted_on","Fecha de trasplante"],["last_application","Fecha de la última fertilización"],["last_preflowering_on","Fecha de la última prefloración (si corresponde)"]].map(([name,title])=>
@@ -1675,7 +1678,7 @@ function FertilizationForm({crop,previous,busy,onClose,onSubmit}:{
     <div className="form-stack" hidden={step!==2}>
       <Input name="goal" label="Nombre del plan" value={initial.goal || initial.objective || "Plan de fertilización"}/>
       <Textarea name="notes" label="Observaciones" value={previous?.notes} hint="Agrega detalles que ayuden a entender tu parcela."/>
-      <p>AgroCIC busca referencias de suelo aprobadas cerca de tu parcela cuando guardas el plan.</p>
+      <p>Tu análisis validado tiene prioridad. Si falta, se buscan referencias aprobadas hasta 15 km, según altitud y vigencia.</p>
     </div>
     <div className="modal-actions">
       <button type="button" className="button button-outline" onClick={step===0?onClose:()=>setStep(step-1)}>{step===0 ? "Cancelar" : "Atrás"}</button>
@@ -1697,6 +1700,8 @@ function RegionalRecommendation({calculation,onLocate}:{calculation:Row;onLocate
     <p role="status">{calculation.farmer_message}</p>
     {calculation.diagnostics?.some((issue:Row)=>issue.code==="reference_location_pending") &&
       <button className="button button-outline" type="button" onClick={onLocate}>Ubicar mi parcela</button>}
+    {calculation.workbook&&<ProgramSummary program={calculation.workbook}/>}
+    {source&&!calculation.saved_plan&&<p>{source.type==="own"?"Análisis propio":source.message} · {source.sampled_on}{source.distance_km!=null&&" · "+source.distance_km.toFixed(2)+" km"}</p>}
     {calculation.saved_plan && source && <>
       <p>Referencia de suelo de {source.locality}{source.sampled_on ? ` · Muestreo del ${date(source.sampled_on)}` : ""}</p>
       {source.type==="weak_reference" && <p>{source.message}</p>}

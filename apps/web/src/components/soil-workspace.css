@@ -61,3 +61,10 @@
 .workspace .geo-map .leaflet-control-attribution a{color:#00517d}
 .geo-map .leaflet-control-scale-line{font-size:10px}
 @media(max-width:540px){.geo-toolbar .geo-reset{margin-left:0}.workspace .geo-toolbar button{padding:6px 8px;font-size:12px}}
+
+.coffee-program { min-width:0; overflow-wrap:anywhere; }
+.coffee-program fieldset { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:12px; }
+.coffee-program .program-conflict { background:#fff0ef; border:1px solid #b32822; color:#8d1717; padding:16px; border-radius:12px; }
+.coffee-program:has(.program-conflict) { border:2px solid #bd3933; background:color-mix(in srgb,#ef4444 10%,var(--app-surface)); }
+.coffee-program details { margin-block:10px; }
+.coffee-program summary { cursor:pointer; font-weight:700; }

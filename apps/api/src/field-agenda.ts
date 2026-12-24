@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, Inject, Param, ParseUUIDPipe, Post, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, Inject, Param, Query, DefaultValuePipe, ParseIntPipe, ParseUUIDPipe, Post, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsIn, IsInt, IsObject, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength } from 'class-validator';
 import sharp from 'sharp';
@@ -83,6 +83,22 @@ export class FieldAgendaController {
     const entry=await ctx.db.from('field_followups').insert({task_id:id,outcome:body.outcome});
     if(entry.error?.code!=='23505')unwrap(entry);
     return unwrap(await ctx.db.from('field_followups').select('*').eq('task_id',id).single());
+  }
+
+  @Roles('agronomist','admin') @Get('agronomy/guidance/folders')
+  async folders(@Context() ctx:AuthRequest, @Query('page',new DefaultValuePipe(0),ParseIntPipe) page:number){
+    if(page<0) throw new BadRequestException('Página inválida.');
+    return unwrap(await ctx.db.from('guidance_folders').select('*')
+      .order('latest',{ascending:false}).order('crop_id').range(page*50,page*50+50));
+  }
+
+  @Roles('agronomist','admin') @Get('agronomy/guidance/parcel/:id')
+  async parcelHistory(@Context() ctx:AuthRequest, @Param('id',uuid) id:string,
+    @Query('page',new DefaultValuePipe(0),ParseIntPipe) page:number){
+    if(page<0) throw new BadRequestException('Página inválida.');
+    return unwrap(await ctx.db.from('parcel_guidance').select('id,created_at,evidence,recommendation')
+      .eq('crop_id',id).order('created_at',{ascending:false}).order('id',{ascending:false})
+      .range(page*20,page*20+19));
   }
 
   @Roles('agronomist','admin') @Get('agronomy/guidance') async monitoring(@Context() ctx:AuthRequest){

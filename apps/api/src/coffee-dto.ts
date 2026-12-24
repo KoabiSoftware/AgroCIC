@@ -42,7 +42,13 @@ export class CaseProposal {
 export class LabDraft {
   @IsOptional() @IsUUID() analysis_id?: string;
 }
+class GuideSection {
+  @IsString() @Matches(/\S/) @MaxLength(120) title: string;
+  @IsString() @Matches(/\S/) @MaxLength(10000) content: string;
+}
 export class LibraryEntry {
+  @ValidateIf((_,value)=>value!==undefined) @IsArray() @ArrayMaxSize(20)
+  @ValidateNested({each:true}) @Type(()=>GuideSection) sections?: GuideSection[];
   @IsString() @MinLength(1) @MaxLength(200) title: string;
   @IsIn(['pest','disease','deficiency','work']) category: string;
   @IsOptional() @IsUUID() crop_type_id?: string | null;

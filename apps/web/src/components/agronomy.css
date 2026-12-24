@@ -145,3 +145,36 @@
  .agronomy-desk .soil-stats svg{display:none}
  .agronomy-desk .soil-workspace .soil-stats button:not(.button-green){grid-template-columns:1fr}
 }
+
+.guide-section-editor {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--ag-line);
+  background: var(--ag-wash);
+  border-radius: 12px;
+  min-width: 0;
+}
+.guide-section-editor button { justify-self: end; }
+.agronomy-desk .parcel-folder > summary {
+  display: grid;
+  grid-template-columns: auto minmax(0,1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+}
+.parcel-folder > summary::-webkit-details-marker { display: none; }
+.parcel-folder > summary svg { color: var(--ag-green); }
+.parcel-folder > summary small { display: block; font-weight: 400; margin-top: 4px; }
+.parcel-folder > summary span:last-child {
+  background: var(--ag-wash);
+  border-radius: 10px;
+  padding: 6px 10px;
+  font-size: 13px;
+}
+.parcel-folder > div { border-left: 2px solid var(--ag-line); padding-left: 14px; }
+.history-pages { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: center; margin-top: 14px; }
+@media (max-width: 550px) {
+  .agronomy-desk .parcel-folder > summary { grid-template-columns: auto minmax(0,1fr); }
+  .parcel-folder > summary span:last-child { grid-column: 2; justify-self: start; }
+}

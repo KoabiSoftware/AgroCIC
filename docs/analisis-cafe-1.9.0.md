@@ -1,0 +1,23 @@
+# Análisis de suelo y programa de café 1.9.0
+
+## Operación
+
+1. En **Aplicar → Plan de fertilización → Subir análisis**, el titular elige PDF, foto JPG/PNG/WebP o GeoJSON de puntos. Puede informar la fecha de muestreo y el laboratorio. El original queda en el almacenamiento privado, con un máximo de 10 MB.
+2. En **Suelo y fertilización → Análisis de suelo**, filtrar por **En revisión** y abrir el código de muestra. El administrador o agrónomo con acceso a la parcela coteja el archivo. Los puntos múltiples se revisan por separado en el original. No se promedian. El contenido de un informe y la extracción automática son datos provisionales.
+3. Usar **Editar identificación, ubicación o resultados** para confirmar la fecha, la profundidad en cm, el código, la procedencia, las coordenadas, la altitud y las observaciones sobre método y representatividad. En **Completar campos de Interpretación 1.9.0** revisar los resultados con sus unidades. Dejar vacíos los datos ausentes. Elegir **Aceptar análisis y validar datos**, justificar y guardar.
+4. La muestra propia validada más reciente tiene prioridad. Revisar la tabla de interpretación. Para calcular, usar la superficie de la parcela, los años, la densidad, la meta de producción y las fuentes. Registrar en kg por parcela las cantidades realmente aplicadas en la campaña. Comprobar el saldo y cada abonamiento antes de aprobar. El sistema no infiere la composición de productos ajenos al catálogo.
+5. La aprobación se muestra en **Aplicar**. Un cambio de revisión, de superficie, de etapa, una incompatibilidad del plan o una aplicación posterior requieren revisar la recomendación. En una omisión no se suma producto. La redistribución de cantidades pendientes y la verificación del historial las confirma el responsable técnico.
+
+## Correspondencia con las fuentes locales
+
+- **MUESTREOS Y REGLAS.xlsx**, Reglas C6:C17. Se usan meses calendario desde la toma. Hasta 12 meses es vigente, después de 12 se verifica manejo, después de 18 se advierte y después de 24 queda como histórico. Las bandas combinan distancia horizontal y diferencia absoluta de altitud con límites inclusivos de 5 km y 50 m, 10 km y 100 m, 15 km y 200 m. La última banda es orientativa. Los métodos publicados pueden ser más restrictivos. Un punto vecino requiere cotejo de compatibilidad. La hoja Muestreos no acredita por sí sola la aprobación de los 49 puntos.
+- **fertilidad.pdf**, páginas 1 a 3, y **AGROCIC-VERSION-1.9.0.xlsx**, Interpretación D18:D30. Se priorizan las categorías del libro. Las bandas contiguas se completan con el límite superior anterior. Para calcio entre 2 y menos de 5 meq/100 g se muestra una advertencia porque D26 no define ese intervalo. El potasio disponible en ppm y el intercambiable en meq/100 g se mantienen separados.
+- **Calculos** G5:G14, M8:M12 y S8:S12. Se usan área de una hectárea, profundidad, densidad aparente y mineralización. Las cantidades fijas de extracción del ejemplo en G16, M14 y S14 se sustituyen por la búsqueda por meta de **Formula de abonamiento** B5:E17 usada en **Fertilizantes** D11:F11. No se interpolan metas. Se conservan las filas de 70 y 200 qq/ha tal como aparecen en el archivo.
+- **Fertilizantes** C22:E22 y C27:G54. La mezcla busca una solución no negativa de N, P₂O₅ y K₂O. Si no existe, limita cada producto al nutriente que se agota primero. En convencional se completan déficits con fuentes simples. En orgánico se restringen los principales a guano de isla, roca fosfórica y sulfato de potasio. Los déficits pendientes se indican explícitamente. Especial está deshabilitado.
+- **Recomendación** C7:K18. Los principales se dividen en 2 a 5 partes. Los complementos seleccionados se asignan al inicio salvo la distribución de ulexita por edad. Los valores internos no se redondean al repartir. La pantalla muestra kg/ha, kg/parcela y g/planta. El caso de 50 qq/ha, 5 años, 2 ha y 5.000 plantas/ha es una prueba de regresión, no un valor predeterminado para otras parcelas.
+
+## Pendientes técnicos
+
+La celda H42 de Calculos contiene un error de referencia. Recomendación D16 busca sulfato de magnesio en una tabla que incluye sulfato de manganeso. Ninguna de esas dos cantidades se completa por conjetura. Tampoco se prescriben dosis de vivero ni se asignan precios comerciales a partir de los importes del ejemplo. Los análisis de agricultores permanecen privados y no se publican automáticamente como referencias de terceros.
+
+En una instalación existente, aplicar en orden las migraciones de Supabase de 20261223 antes de publicar la API y los clientes. La API usa la clave de servicio únicamente en el servidor. Para instalaciones nuevas, el esquema está incluido en supabase/bootstrap.sql.
