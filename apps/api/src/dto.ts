@@ -4,10 +4,16 @@ import { Transform } from 'class-transformer';
 import { normalizeYoutubeUrl, youtubeWatchUrl } from './youtube';
 import { courseVideoPath } from './course-media';
 const phonePattern = /^(?:[0-9]{9})?$/;
-const phoneError = {message:'Ingresa exactamente 9 dígitos o deja el teléfono vacío.'};
+const phoneError = {message:'Ingresa 9 dígitos, con o sin el prefijo +51.'};
+const NormalizePhone = () => Transform(({value}) => {
+ if(typeof value !== 'string') return value;
+ const phone = value.trim();
+ return /^(?:\+51[\s-]*)?[0-9](?:[\s-]*[0-9]){8}$/.test(phone)
+   ? phone.replace(/^\+51/, '').replace(/[\s-]/g, '') : phone;
+}, {toClassOnly:true});
 export class ProfileDto {
  @ApiPropertyOptional() @IsOptional() @IsString() @MinLength(1) @MaxLength(120) full_name?: string;
- @ApiPropertyOptional() @IsOptional() @IsString() @Matches(phonePattern,phoneError) phone?: string;
+ @ApiPropertyOptional() @IsOptional() @IsString() @NormalizePhone() @Matches(phonePattern,phoneError) phone?: string;
  @ApiPropertyOptional() @IsOptional() @IsObject() notification_preferences?: Record<string,boolean>;
  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(300) avatar_path?: string;
 }
@@ -74,7 +80,7 @@ export class PlanReviewDto {
 export class RoleDto { @IsIn(['farmer','agronomist','admin']) role: string; }
 export class EditAccountDto extends RoleDto {
  @IsString() @MaxLength(120) @Matches(/\S/) full_name: string;
- @IsOptional() @IsString() @Matches(phonePattern,phoneError) phone?: string;
+ @IsOptional() @IsString() @NormalizePhone() @Matches(phonePattern,phoneError) phone?: string;
 }
 export class CreateAccountDto extends EditAccountDto {
  @IsEmail() @MaxLength(254) email: string;

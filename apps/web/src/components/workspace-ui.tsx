@@ -252,10 +252,9 @@ export function Input({
         max={max}
         step={step}
         maxLength={type === "text" ? 250 : undefined}
-        inputMode={type === "tel" ? "numeric" : undefined}
-        pattern={type === "tel" ? "[0-9]{9}" : undefined}
-        title={type === "tel" ? "Ingresa exactamente 9 dígitos o deja el teléfono vacío." : undefined}
-        placeholder={placeholder ?? (type === "tel" ? "9 dígitos sin +51" : undefined)}
+        pattern={type === "tel" ? "\\s*(?:\\+51[\\s\\-]*)?[0-9](?:[\\s\\-]*[0-9]){8}\\s*" : undefined}
+        title={type === "tel" ? "Ingresa 9 dígitos, con o sin el prefijo +51." : undefined}
+        placeholder={placeholder ?? (type === "tel" ? "+51 999 999 999" : undefined)}
       />
       {hint && <small>{hint}</small>}
     </label>

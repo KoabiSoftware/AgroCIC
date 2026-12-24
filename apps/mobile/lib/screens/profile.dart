@@ -650,12 +650,13 @@ class _EditProfilePageState extends State<EditProfilePage> {
           formField(
             'Teléfono (opcional)',
             phone,
-            keyboardType: TextInputType.number,
-            hint: '9 dígitos sin +51',
+            keyboardType: TextInputType.phone,
+            hint: '+51 999 999 999',
             validator: (value) =>
-                value == null || value.isEmpty || RegExp(r'^[0-9]{9}$').hasMatch(value)
+                value == null || value.trim().isEmpty ||
+                    RegExp(r'^(?:\+51[\s-]*)?[0-9](?:[\s-]*[0-9]){8}$').hasMatch(value.trim())
                     ? null
-                    : 'Ingresa exactamente 9 dígitos.',
+                    : 'Ingresa 9 dígitos, con o sin el prefijo +51.',
           ),
           Surface(
             child: Column(

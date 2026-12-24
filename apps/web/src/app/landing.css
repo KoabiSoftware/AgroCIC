@@ -74,16 +74,15 @@
 .landing-logo span span { color: #e94815; }
 .landing .floating-header {
   position: fixed;
-  top: 0;
-  left: 0;
-  transform: none;
-  width: 100%;
-  min-height: 66px;
-  padding: 8px max(24px, calc((100% - var(--landing-width)) / 2));
-  border: 0;
-  border-bottom: 1px solid #dde4d8;
-  border-radius: 0;
-  box-shadow: none;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(1080px, calc(100% - 48px));
+  min-height: 60px;
+  padding: 8px 14px 8px 22px;
+  border: 1px solid #d9e1d5;
+  border-radius: 999px;
+  box-shadow: 0 6px 22px #173a2214, 0 2px 4px #173a220a;
   gap: 24px;
   z-index: 50;
   background: #fffffff0;
@@ -129,6 +128,7 @@
   gap: 16px;
 }
 .landing .header-actions .button {
+  border-radius: 999px;
   min-height: 32px;
   padding: 7px 12px;
   font-size: 11px;
@@ -627,8 +627,10 @@
   .landing .section { width: calc(100% - 2 * var(--mobile-gutter)); scroll-margin-top: calc(var(--mobile-header-height) + var(--mobile-header-top) + 12px); }
   .landing .floating-header,
   .landing[data-scrolled="true"] .floating-header {
-    min-height: calc(var(--mobile-header-height) + var(--mobile-header-top));
-    padding: var(--mobile-header-top) var(--mobile-gutter) 6px;
+    top: var(--mobile-header-top);
+    width: calc(100% - 2 * var(--mobile-gutter));
+    min-height: var(--mobile-header-height);
+    padding: 4px 8px 4px 12px;
     gap: clamp(5px, 1.7vw, 12px); background: #fffffff8; border-color: #dedbcd;
   }
   .landing-logo { font-size: clamp(17px, 5vw, 22px); gap: 3px; }
@@ -640,7 +642,7 @@
   .landing .mobile-menu-button { flex: 0 0 36px; width: 36px; height: 40px; color: var(--forest); }
   .landing .mobile-menu-button svg { width: clamp(21px, 5.7vw, 28px); height: auto; }
   .landing .mobile-nav {
-    left: auto; right: var(--mobile-gutter); width: min(320px, calc(100vw - 2 * var(--mobile-gutter)));
+    left: auto; right: 0; width: min(320px, calc(100vw - 2 * var(--mobile-gutter)));
     max-height: calc(100svh - var(--mobile-header-height) - var(--mobile-header-top) - 24px); overflow-y: auto;
   }
   .landing .mobile-nav a { min-height: 44px; display: flex; align-items: center; }

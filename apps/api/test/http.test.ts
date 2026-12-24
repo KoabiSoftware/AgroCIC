@@ -6,6 +6,19 @@ import { Test } from '@nestjs/testing';
 import { ValidationPipe } from '@nestjs/common';
 // Test the tsc-compiled classes: Nest's emitted decorator metadata is part of the contract.
 const {AppModule,configureApiRoutes}=require('../dist/main');
+test('Profile and admin forms store nine local digits for Peruvian phone formats',async()=>{
+ const {ProfileDto,EditAccountDto,CreateAccountDto}=require('../dist/dto');
+ const pipe=new ValidationPipe({transform:true,whitelist:true});
+ for(const metatype of [ProfileDto,EditAccountDto,CreateAccountDto]){
+  const payload=metatype===ProfileDto?{}:{full_name:'Test User',role:'farmer',email:'sample@example.org',password:'sample-password'};
+  const parse=(phone:unknown)=>pipe.transform({...payload,phone},{type:'body',metatype});
+  for(const phone of ['999999999','999 999 999','+51999999999','+51 999 999 999','999-999-999'])
+   assert.equal((await parse(phone)).phone,'999999999');
+  for(const phone of ['99999999','9999999999','+51 999 999 99','+52 999 999 999','999a999999'])
+   await assert.rejects(parse(phone),/Bad Request/);
+  for(const phone of ['',null,undefined])assert.equal((await parse(phone)).phone,phone);
+ }
+});
 const {SupabaseFactory}=require('../dist/security');
 const {csvCell,observationGuidance}=require('../dist/domain');
 const {CourseDto,UpdateCourseDto,LessonDto,UpdateLessonDto}=require('../dist/dto');
