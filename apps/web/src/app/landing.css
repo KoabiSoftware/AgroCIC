@@ -1,12 +1,13 @@
 /* Landing-only refinements: keep the authenticated workspace unchanged. */
 .landing {
-  --landing-width: 1040px;
+  --landing-width: 1120px;
+  --section-gutter: 24px;
   --motion-ease: cubic-bezier(0.22, 1, 0.36, 1);
   position: relative;
   overflow: clip;
 }
 .landing .section {
-  width: min(var(--landing-width), calc(100% - 64px));
+  width: min(var(--landing-width), calc(100% - 2 * var(--section-gutter)));
   scroll-margin-top: 92px;
 }
 .landing .section h2 {
@@ -581,7 +582,6 @@
   .landing .footer-divider { display: none; }
 }
 @media (max-width: 800px) {
-  .landing .section { width: calc(100% - 40px); }
   .landing .floating-header nav { display: none; }
   .landing .section h2 { font-size: 29px; }
   .landing .feature-visual { height: 155px; }
@@ -591,7 +591,6 @@
   .landing .footer { padding: 23px; }
 }
 @media (max-width: 550px) {
-  .landing .section { width: calc(100% - 32px); }
   .landing .section h2 { font-size: 28px; letter-spacing: -1px; }
   .landing .kicker { font-size: 8px; letter-spacing: 1.5px; margin-bottom: 10px; }
   .landing .crop-section { padding: 34px 0 35px; }
@@ -630,12 +629,13 @@
 @media (max-width: 800px) {
   .landing {
     --mobile-gutter: clamp(12px, 3vw, 24px);
+    --section-gutter: clamp(10px, 2.5vw, 20px);
     --mobile-header-top: max(8px, env(safe-area-inset-top));
     --mobile-header-height: clamp(50px, 11.7vw, 68px);
     --hero-paper: #fbf5e9;
     background: var(--hero-paper);
   }
-  .landing .section { width: calc(100% - 2 * var(--mobile-gutter)); scroll-margin-top: calc(var(--mobile-header-height) + var(--mobile-header-top) + 12px); }
+  .landing .section { scroll-margin-top: calc(var(--mobile-header-height) + var(--mobile-header-top) + 12px); }
   .landing .floating-header,
   .landing[data-scrolled="true"] .floating-header {
     top: var(--mobile-header-top);
@@ -732,7 +732,7 @@
   .landing .section h2 { font-size: clamp(1.58rem, 5.7vw, 2.35rem); }
   .landing .kicker { font-size: .62rem; }
   .landing .crop-section { width: 100%; }
-  .landing .crop-section .section-heading, .landing .crop-section .carousel-controls { width: calc(100% - 2 * var(--mobile-gutter)); margin-inline: auto; }
+  .landing .crop-section .section-heading, .landing .crop-section .carousel-controls { width: calc(100% - 2 * var(--section-gutter)); margin-inline: auto; }
   .landing .carousel-buttons { padding-top: 0; align-self: flex-end; }
   .landing .carousel-buttons button { width: 39px; height: 39px; }
   .landing .crop-card { height: clamp(256px, 59vw, 310px); }
