@@ -189,7 +189,7 @@ export default function Landing() {
     const root = landing.current;
     if (!root || !("IntersectionObserver" in window)) return;
     const elements = root.querySelectorAll<HTMLElement>(
-      ".hero-copy, .hero-landscape img, .hero-product, .section-heading, .features-section > .kicker, .features-section > h2, .feature-card, .intelligence, .how-section, .faq-section, .final-cta, .footer",
+      ".hero-copy, .hero-landscape img, .hero-product, .section-heading, .features-section > .kicker, .features-section > h2, .feature-card, .intelligence, .how-section, .faq-section, .final-cta",
     );
     const reveal = new IntersectionObserver((entries) => {
       entries.forEach((entry) => {
@@ -602,7 +602,7 @@ export default function Landing() {
           loading="lazy"
         />
       </section>
-      <footer className="section footer">
+      <footer className="footer">
         <div>
           <Brand dark />
           <span className="footer-divider" />
