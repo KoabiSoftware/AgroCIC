@@ -1008,8 +1008,10 @@ test('PostgreSQL migrations, tenant isolation, permissions and atomic workflows'
  await t.test('Private farmer submissions require ownership and manual review',async()=>{
   const path='farmer/'+fieldOwner+'/'+fieldCrop+'/sample.pdf';
   await db.query("insert into storage.objects(bucket_id,name) values('agrocic-soil',$1)",[path]);
-  const sql="select * from submit_parcel_analysis($1,$2,current_date,'QA','[]')";
+  const today="(now() at time zone 'America/Lima')::date";
+  const sql=`select * from submit_parcel_analysis($1,$2,${today},'QA','[]')`;
   await rejectsAs(F2,sql,[fieldCrop,path],'42501');
+  await rejectsAs(fieldOwner,sql.replace(today,`${today}+1`),[fieldCrop,path],'22023');
   const row=(await asUser(fieldOwner,()=>scalar(sql,[fieldCrop,path])));
   assert.equal(row.review_status,'pending');
   await rejectsAs(fieldOwner,sql,[fieldCrop,path],'42501');
