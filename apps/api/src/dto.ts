@@ -3,11 +3,11 @@ import { PartialType, OmitType, ApiProperty, ApiPropertyOptional } from '@nestjs
 import { Transform } from 'class-transformer';
 import { normalizeYoutubeUrl, youtubeWatchUrl } from './youtube';
 import { courseVideoPath } from './course-media';
-const phonePattern = /^(?:[+]?(?:[ ()-]*[0-9]){7,15}[ ()-]*)?$/;
-const phoneError = {message:'Ingresa un teléfono de 7 a 15 dígitos o deja el campo vacío.'};
+const phonePattern = /^(?:[0-9]{9})?$/;
+const phoneError = {message:'Ingresa exactamente 9 dígitos o deja el teléfono vacío.'};
 export class ProfileDto {
  @ApiPropertyOptional() @IsOptional() @IsString() @MinLength(1) @MaxLength(120) full_name?: string;
- @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(32) @Matches(phonePattern,phoneError) phone?: string;
+ @ApiPropertyOptional() @IsOptional() @IsString() @Matches(phonePattern,phoneError) phone?: string;
  @ApiPropertyOptional() @IsOptional() @IsObject() notification_preferences?: Record<string,boolean>;
  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(300) avatar_path?: string;
 }
@@ -74,7 +74,7 @@ export class PlanReviewDto {
 export class RoleDto { @IsIn(['farmer','agronomist','admin']) role: string; }
 export class EditAccountDto extends RoleDto {
  @IsString() @MaxLength(120) @Matches(/\S/) full_name: string;
- @IsOptional() @IsString() @MaxLength(32) @Matches(phonePattern,phoneError) phone?: string;
+ @IsOptional() @IsString() @Matches(phonePattern,phoneError) phone?: string;
 }
 export class CreateAccountDto extends EditAccountDto {
  @IsEmail() @MaxLength(254) email: string;

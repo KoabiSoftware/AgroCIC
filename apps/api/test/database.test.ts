@@ -1006,11 +1006,12 @@ test('PostgreSQL migrations, tenant isolation, permissions and atomic workflows'
  });
  await runSql('202612230002_farmer_soil.sql');
  await runSql('202612240001_profile_phone.sql');
- await t.test('Profile phones accept formatted numbers or no number and reject arbitrary text',async()=>{
+ await runSql('202612240002_nine_digit_phone.sql');
+ await t.test('Optional profile phones must contain exactly nine digits',async()=>{
   const sql='update profiles set phone=$1 where id=$2 returning phone';
-  for(const value of ['abc:_1234567','123','1234567890123456','99+9999999'])
+  for(const value of ['12345678','1234567890','+51987654321','987 654 321','98765432a','987-654-321'])
    await rejectsAs(F1,sql,[value,F1],'23514');
-  for(const value of ['+51 (987) 654-321','987654321','',null])
+  for(const value of ['987654321','012345678','',null])
    assert.equal((await asUser(F1,()=>scalar(sql,[value,F1]))).phone,value);
  });
  await t.test('Private farmer submissions require ownership and manual review',async()=>{
