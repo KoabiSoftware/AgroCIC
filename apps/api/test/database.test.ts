@@ -1005,6 +1005,14 @@ test('PostgreSQL migrations, tenant isolation, permissions and atomic workflows'
   assert.equal((await asUser(F2,()=>db.query(folders,[fieldCrop]))).rows.length,0);
  });
  await runSql('202612230002_farmer_soil.sql');
+ await runSql('202612240001_profile_phone.sql');
+ await t.test('Profile phones accept formatted numbers or no number and reject arbitrary text',async()=>{
+  const sql='update profiles set phone=$1 where id=$2 returning phone';
+  for(const value of ['abc:_1234567','123','1234567890123456','99+9999999'])
+   await rejectsAs(F1,sql,[value,F1],'23514');
+  for(const value of ['+51 (987) 654-321','987654321','',null])
+   assert.equal((await asUser(F1,()=>scalar(sql,[value,F1]))).phone,value);
+ });
  await t.test('Private farmer submissions require ownership and manual review',async()=>{
   const path='farmer/'+fieldOwner+'/'+fieldCrop+'/sample.pdf';
   await db.query("insert into storage.objects(bucket_id,name) values('agrocic-soil',$1)",[path]);

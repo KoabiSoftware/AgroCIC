@@ -251,7 +251,9 @@ export function Input({
         min={min}
         max={max}
         step={step}
-        maxLength={type === "text" ? 250 : undefined}
+        maxLength={type === "text" ? 250 : type === "tel" ? 32 : undefined}
+        pattern={type === "tel" ? "\\+?(?:[ \\(\\)\\-]*[0-9]){7,15}[ \\(\\)\\-]*" : undefined}
+        title={type === "tel" ? "Ingresa de 7 a 15 dígitos o deja el campo vacío." : undefined}
         placeholder={placeholder}
       />
       {hint && <small>{hint}</small>}

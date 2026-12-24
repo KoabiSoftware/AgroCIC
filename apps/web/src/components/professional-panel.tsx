@@ -1142,7 +1142,7 @@ function ProfessionalPanelSession({ initialModule,initialSection,accountPage }:P
           {edit.kind === "account" && (
             <form className="form-stack" onSubmit={save}>
               <label className="field">Nombre completo<input name="full_name" defaultValue={edit.row?.full_name} required maxLength={120} /></label>
-              <label className="field">Teléfono (opcional)<input type="tel" name="phone" defaultValue={edit.row?.phone} maxLength={32} /></label>
+              <Input label="Teléfono (opcional)" type="tel" name="phone" value={edit.row?.phone} />
               {edit.row ? <p className="notice-small">{edit.row.email}</p> : <>
                 <label className="field">Correo de acceso<input type="email" name="email" required maxLength={254} autoComplete="off" /></label>
                 <label className="field">Contraseña inicial<input type="password" name="password" required minLength={10} maxLength={72} autoComplete="new-password" /></label>
