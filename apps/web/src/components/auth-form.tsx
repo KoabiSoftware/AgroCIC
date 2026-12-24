@@ -173,8 +173,8 @@ function AuthFormSession({ mode: initialMode }: { mode: string }) {
     <main className="auth-layout auth-compact">
       <div className="auth-wrap">
         <header className="auth-topbar">
-          <Brand />
-          <div className="auth-topbar-actions"><AppearanceButton /><Link className="auth-back" href="/"><ArrowLeft size={14} />Volver al inicio</Link></div>
+          <Link className="auth-back" href="/"><ArrowLeft size={14} />Volver al inicio</Link>
+          <AppearanceButton />
         </header>
         <div className="auth-shell">
       <aside className="auth-photo" aria-label="Tu primera parcela en AgroCIC">

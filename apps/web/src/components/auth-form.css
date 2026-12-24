@@ -10,9 +10,6 @@
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
   min-height: 42px; margin-bottom: 12px;
 }
-.auth-compact .auth-topbar .brand { color: inherit; font-size: 20px; }
-.auth-compact .auth-topbar .brand { --logo-height: 54px; }
-.auth-compact .auth-topbar-actions { display: flex; align-items: center; gap: 12px; }
 .auth-compact .auth-back { position: static; min-height: 40px; color: #425c42; font-size: .85rem; }
 .auth-compact .auth-shell {
   display: grid; grid-template-columns: minmax(0, 1.06fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr);

@@ -269,15 +269,15 @@ export default function Landing() {
 
   return (
     <main className="landing" ref={landing}>
-      <link rel="preload" as="image" href="/agrocic-color.webp" fetchPriority="high" />
       <span className="header-sentinel" aria-hidden="true" />
       <a className="skip-link" href="#contenido">
         Saltar al contenido
       </a>
-      <div className="landing-logo">
-        <Brand />
-      </div>
       <header className="floating-header">
+        <Link className="landing-logo" href="/" aria-label="AgroCIC, inicio">
+          <img src="/images/logo-icon.webp" width={42} height={42} alt="" fetchPriority="high" />
+          <span>Agro<span>CIC</span></span>
+        </Link>
         <span className="header-progress" aria-hidden="true"><span /></span>
         <nav aria-label="Navegación principal">
           <a href="#plataforma" aria-current={activeSection === "plataforma" ? "location" : undefined}>Plataforma</a>
