@@ -78,13 +78,14 @@
   top: 14px;
   left: 50%;
   transform: translateX(-50%);
-  width: min(880px, calc(100% - 48px));
+  width: max-content;
+  max-width: calc(100% - 24px);
   min-height: 60px;
-  padding: 8px 14px 8px 22px;
+  padding: 8px 12px 8px 16px;
   border: 1px solid #d9e1d5;
   border-radius: 999px;
   box-shadow: 0 6px 22px #173a2214, 0 2px 4px #173a220a;
-  gap: 24px;
+  gap: 36px;
   z-index: 50;
   background: #fffffff0;
   transition: width 450ms var(--motion-ease), background 350ms, box-shadow 350ms, border-color 350ms;
@@ -95,9 +96,8 @@
   box-shadow: 0 8px 30px #173a221c, 0 1px 4px #173a2210;
 }
 .landing .floating-header nav {
-  flex: 0 1 390px;
-  justify-content: space-between;
-  gap: 16px;
+  gap: 26px;
+  white-space: nowrap;
   font-size: 12px;
 }
 .landing .floating-header nav a {
@@ -639,7 +639,7 @@
   .landing .floating-header,
   .landing[data-scrolled="true"] .floating-header {
     top: var(--mobile-header-top);
-    width: calc(100% - 2 * var(--mobile-gutter));
+    width: min(420px, calc(100% - 2 * var(--mobile-gutter)));
     min-height: var(--mobile-header-height);
     padding: 4px 8px 4px 12px;
     gap: clamp(5px, 1.7vw, 12px); background: #fffffff8; border-color: #dedbcd;
