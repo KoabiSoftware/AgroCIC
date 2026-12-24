@@ -305,13 +305,8 @@
   font-size: 8px;
 }
 
-.landing .section.crop-section {
-  width: 100%;
+.landing .crop-section {
   padding: 44px 0 48px;
-}
-.landing .crop-section .section-heading {
-  width: min(var(--landing-width), calc(100% - 64px));
-  margin-inline: auto;
 }
 .landing .section-heading {
   gap: 24px;
@@ -599,7 +594,7 @@
   .landing .section { width: calc(100% - 32px); }
   .landing .section h2 { font-size: 28px; letter-spacing: -1px; }
   .landing .kicker { font-size: 8px; letter-spacing: 1.5px; margin-bottom: 10px; }
-  .landing .section.crop-section { padding: 34px 0 35px; }
+  .landing .crop-section { padding: 34px 0 35px; }
   .landing .crop-section .section-heading { align-items: flex-start; gap: 14px; }
   .landing .crop-section h2 { font-size: 27px; }
   .landing .section-heading p { font-size: 12px; line-height: 1.6; margin-top: 10px; }
@@ -736,6 +731,7 @@
 
   .landing .section h2 { font-size: clamp(1.58rem, 5.7vw, 2.35rem); }
   .landing .kicker { font-size: .62rem; }
+  .landing .crop-section { width: 100%; }
   .landing .crop-section .section-heading, .landing .crop-section .carousel-controls { width: calc(100% - 2 * var(--mobile-gutter)); margin-inline: auto; }
   .landing .carousel-buttons { padding-top: 0; align-self: flex-end; }
   .landing .carousel-buttons button { width: 39px; height: 39px; }
