@@ -541,3 +541,42 @@
  .profile-shortcuts strong{font-size:15px}
  .workspace .profile-shortcuts button{padding:12px}
 }
+
+
+/* A quiet, icon-only rail when the farmer collapses the desktop navigation. */
+@media(min-width:1024px){
+  .workspace.farmer-app-layout.sidebar-collapsed{
+    --farmer-sidebar-width:64px;
+    grid-template-columns:var(--farmer-sidebar-width) minmax(0,1fr);
+    padding-inline-start:0;
+  }
+  .workspace.farmer-app-layout.sidebar-collapsed .farmer-navigation{
+    inset:0 auto auto;
+    width:100%;
+    height:100dvh;
+    margin:0;
+    padding:10px 8px;
+    gap:9px;
+    border:0;
+    border-right:1px solid var(--app-border);
+    border-radius:0;
+    background:transparent;
+    box-shadow:none;
+    align-items:center;
+    overflow-y:auto;
+  }
+  .farmer-app-layout.sidebar-collapsed .farmer-navigation .sidebar-heading{margin:0 0 7px;justify-content:center;min-height:38px;width:100%}
+  .farmer-app-layout.sidebar-collapsed .farmer-navigation .sidebar-heading>span{display:none}
+  .farmer-app-layout.sidebar-collapsed .farmer-navigation .sidebar-toggle{background:transparent;border:0;border-radius:50%;width:42px;height:42px;color:var(--app-muted)}
+  .farmer-app-layout.sidebar-collapsed .farmer-navigation .sidebar-toggle:hover{background:var(--app-raised);color:var(--app-text)}
+  .farmer-app-layout.sidebar-collapsed .farmer-navigation>button{width:44px;height:44px;min-height:44px;flex:0 0 44px;border-radius:50%;padding:0;background:none;display:grid;place-items:center;grid-template-columns:1fr;gap:0;color:var(--app-muted)}
+  .farmer-app-layout.sidebar-collapsed .farmer-navigation>button:hover,.farmer-app-layout.sidebar-collapsed .farmer-navigation>button[aria-current=page]{background:var(--app-raised);color:var(--app-text)}
+  .farmer-app-layout.sidebar-collapsed .farmer-navigation>button[aria-current=page] span{background:transparent}
+  .farmer-app-layout.sidebar-collapsed .farmer-navigation>button[aria-label=Perfil]{margin-top:auto}
+  .farmer-app-layout.sidebar-collapsed .farmer-navigation .sidebar-signature{order:-1;margin:0 0 5px;padding:5px 0;border:0;--logo-height:34px}
+  .farmer-app-layout.sidebar-collapsed .farmer-navigation .sidebar-signature .brand-mark{width:31px;height:34px;background-image:url("/images/logo-icon.webp");background-size:contain;background-position:center;background-repeat:no-repeat}
+}
+.workspace.farmer-app-layout.apply-workspace .workspace-topbar{background:transparent;border:0;border-radius:0;margin:0;padding:7px clamp(12px,2vw,28px);min-height:48px;box-shadow:none}
+.workspace.farmer-app-layout.apply-workspace .workspace-topbar .workspace-module-title{font-size:1rem;color:var(--app-muted);font-weight:650}
+.workspace.farmer-app-layout.apply-workspace .workspace-body{max-width:none;padding:0 clamp(8px,1.5vw,22px) 0}
+@media(max-width:1023px){.workspace.farmer-app-layout.apply-workspace .workspace-body{padding-bottom:calc(77px + env(safe-area-inset-bottom))}}

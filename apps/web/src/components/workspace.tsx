@@ -959,24 +959,23 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
                 } as Row)[modal.type]||"Continuar"}:undefined}
                 onBack={()=>{closeModal();setFailure("");}}
                 menu={<>
-                  <div className="plan-chat-bubble bot apply-menu-bubble">
-                    <div className="apply-menu-title"><span className="apply-menu-icon"><Sprout size={19}/></span><strong>¿En qué te ayudo hoy?</strong></div>
-                    {latestPlan?<span className="apply-menu-status">Mi plan: {label(latestPlan.status)}</span>:<p>Elige una opción para comenzar.</p>}
-                    {plans.error&&!planReady&&<ErrorNotice message="No se pudo cargar tu plan. Intenta de nuevo." onRetry={reload}/>}
+                  {latestPlan&&<div className="plan-chat-bubble bot">Estado de tu plan: <strong>{label(latestPlan.status)}</strong>.</div>}
+                  {plans.error&&!planReady&&<div className="plan-chat-bubble bot"><ErrorNotice message="No se pudo cargar tu plan. Intenta de nuevo." onRetry={reload}/></div>}
+                  <div className="apply-reply-area">
                     <div className="apply-chat-actions apply-menu-grid">
-                      <ApplyAction primary title={latestPlan?"Actualizar mi plan":"Comenzar mi plan"} description="Responde paso a paso" icon={<MessageCircle size={18}/>} disabled={!planReady||busy} onClick={()=>open("plan",editablePlan)}/>
-                      {latestPlan&&<ApplyAction title="Ver mi plan" description="Consulta tus datos registrados" icon={<FileText size={18}/>} disabled={busy} onClick={()=>open("plan-detail",latestPlan)}/>}
-                      <ApplyAction title="Análisis de suelo" description="Subir o consultar informes" icon={<FileText size={18}/>} disabled={busy} onClick={()=>open("parcel-service",undefined,"soil")}/>
-                      <ApplyAction title="Recomendación" description="Consulta el estado de tu plan" icon={<Leaf size={18}/>} disabled={busy} onClick={()=>open("apply-recommendation")}/>
-                      <ApplyAction title={"Mis labores"+(pending.length?" ("+pending.length+")":"")} description="Consulta tus tareas pendientes" icon={<CalendarDays size={18}/>} disabled={busy} onClick={()=>open("apply-agenda")}/>
-                      <ApplyAction title="Seguimiento" description="Evolución de tus observaciones" icon={<History size={18}/>} disabled={busy} onClick={()=>open("apply-followup")}/>
+                      <ApplyAction primary title={latestPlan?"Actualizar mi plan":"Comenzar mi plan"} icon={<MessageCircle size={18}/>} disabled={!planReady||busy} onClick={()=>open("plan",editablePlan)}/>
+                      {latestPlan&&<ApplyAction title="Ver mi plan" icon={<FileText size={18}/>} disabled={busy} onClick={()=>open("plan-detail",latestPlan)}/>}
+                      <ApplyAction title="Análisis de suelo" icon={<FileText size={18}/>} disabled={busy} onClick={()=>open("parcel-service",undefined,"soil")}/>
+                      <ApplyAction title="Recomendación" icon={<Leaf size={18}/>} disabled={busy} onClick={()=>open("apply-recommendation")}/>
+                      <ApplyAction title={"Mis labores"+(pending.length?" ("+pending.length+")":"")} icon={<CalendarDays size={18}/>} disabled={busy} onClick={()=>open("apply-agenda")}/>
+                      <ApplyAction title="Seguimiento" icon={<History size={18}/>} disabled={busy} onClick={()=>open("apply-followup")}/>
                     </div>
                     {!planReady&&plans.loading&&<Loading/>}
                     {(plans.data?.length??0)>1&&<details><summary>Planes anteriores</summary><div className="apply-chat-actions">
                       {(plans.data??[]).filter(plan=>plan.id!==latestPlan?.id).map(plan=><ApplyAction key={plan.id} title={plan.details?.goal||"Plan anterior"} description={date(plan.created_at)} icon={<History size={18}/>} disabled={busy} onClick={()=>open("plan-detail",plan)}/>)}
                     </div></details>}
                   </div>
-                  {fullTasks.data?.calculation?.farmer_message&&<div className="plan-chat-bubble bot apply-status-bubble"><div className="apply-menu-title"><span className="apply-menu-icon"><Leaf size={18}/></span><strong>Estado de tu parcela</strong></div><p>{fullTasks.data.calculation.farmer_message}</p></div>}
+                  {fullTasks.data?.calculation?.farmer_message&&<div className="plan-chat-bubble bot"><strong>Estado de tu parcela</strong><p>{fullTasks.data.calculation.farmer_message}</p></div>}
                 </>}>
                 {inlineApply&&modal?.type==="plan"?sharedApplyContent:inlineApply&&modal&&["plan-detail","parcel-service","task-guide"].includes(modal.type)?<div className="plan-chat-bubble bot apply-chat-rich">{sharedApplyContent}</div>:null}
                 {inlineApply&&modal?.type==="apply-recommendation"&&<div className="plan-chat-bubble bot apply-chat-rich">
@@ -1481,7 +1480,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
     </>
   );
   return (
-    <div className={embedded ? `workspace-main farmer-workspace${fieldExperience ? " field-in-panel" : ""}` : `workspace farmer-workspace farmer-app-layout ${sidebar.className}`}>
+    <div className={(embedded ? `workspace-main farmer-workspace${fieldExperience ? " field-in-panel" : ""}` : `workspace farmer-workspace farmer-app-layout ${sidebar.className}`)+(view==="tasks"&&selected?" apply-workspace":"")}>
       {content}
     </div>
   );

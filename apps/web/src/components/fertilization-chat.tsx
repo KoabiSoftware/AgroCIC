@@ -71,14 +71,14 @@ export function FertilizationChat({crop,previous,userId,recordId,busy,onClose,on
     <input type="hidden" name="plan_record_id" value={draft.recordId}/>
     {!inline&&<header className="plan-chat-header">
       <AssistantAvatar/>
-      <div><strong>Asistente de campo</strong><small>Guía automática · Sin IA</small></div>
+      <div><strong>Asistente de campo</strong></div>
       <span className="plan-chat-count">{Math.min(draft.step+1,planQuestions.length)} de {planQuestions.length}</span>
     </header>}
     {inline&&<small className="plan-chat-count">Pregunta {Math.min(draft.step+1,planQuestions.length)} de {planQuestions.length}</small>}
     <div className="plan-chat-progress" role="progressbar" aria-label="Avance del plan" aria-valuemin={0} aria-valuemax={planQuestions.length} aria-valuenow={draft.step}><span style={{width:(draft.step/planQuestions.length*100)+"%"}}/></div>
-    <div className="plan-chat-status">
-      {!online?<><WifiOff size={15}/> Sin conexión. {localSaved?"Tu borrador se guarda en este dispositivo.":"No se pudo guardar el borrador."}</>:localSaved?"Puedes continuar después: tus respuestas se guardan en este dispositivo.":"No se pudo guardar localmente. Mantén abierto el formulario."}
-    </div>
+    {(!online||!localSaved)&&<div className="plan-chat-status" role="status">
+      {!online?<><WifiOff size={15}/> Sin conexión. {localSaved?"Borrador guardado en este dispositivo.":"No se pudo guardar el borrador."}</>:"No se pudo guardar el borrador. Mantén abierto el formulario."}
+    </div>}
     <div className="plan-chat-transcript" ref={viewport} role="log" aria-label="Conversación del plan">
       <div className="plan-chat-bubble bot"><strong>{inline?"Preparemos tu plan":"¡Hola!"}</strong><p>Te haré unas preguntas cortas. Si no sabes algo, puedes dejarlo para después.</p></div>
       {planQuestions.slice(0,draft.step).map((q,index)=><div className="plan-chat-turn" key={q.key}>
