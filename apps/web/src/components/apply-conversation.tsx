@@ -1,6 +1,6 @@
 "use client";
 import {useCallback,useEffect,useId,useRef,useState,type ReactNode} from "react";
-import {CheckCircle2,ChevronLeft,ChevronRight,ChevronUp,MapPin,MessagesSquare,X} from "lucide-react";
+import {CheckCircle2,ChevronRight,ChevronUp,MapPin,MessagesSquare,X} from "lucide-react";
 import {label,type Crop} from "@/lib/types";
 import {AssistantSequence,ApplyHistoryContext,flattenChatMessages,type ChatHistoryLine} from "./assistant-sequence";
 import "./fertilization-chat.css";
@@ -18,9 +18,9 @@ export function ApplyAction({title,description,icon,onClick,disabled,primary=fal
   </button>;
 }
 
-export function ApplyConversation({crop,crops,onSelect,active,menu,actions,children,onBack,busy,notice,error,reviewAction}:{
+export function ApplyConversation({crop,crops,onSelect,active,menu,actions,children,busy,notice,error,reviewAction}:{
   crop:Crop;crops:Crop[];onSelect:(crop:Crop)=>void;active?:{key:string;label:string;summary?:string};menu:ReactNode;actions?:ReactNode;children?:ReactNode;reviewAction?:ReactNode;
-  onBack:()=>void;busy:boolean;notice?:string;error?:string;
+  busy:boolean;notice?:string;error?:string;
 }){
   const transcript=useRef<HTMLDivElement>(null);
   const trigger=useRef<HTMLButtonElement>(null);
@@ -86,7 +86,7 @@ export function ApplyConversation({crop,crops,onSelect,active,menu,actions,child
             <img className="apply-floating-mascot" src="/images/gallito.webp" alt="" draggable={false}/>
             <span>Asistente de campo <ChevronRight size={15} aria-hidden="true"/></span>
           </button>
-          {actions&&<button type="button" className="apply-shortcut-icon" aria-label={actionsOpen?"Ocultar opciones del chat":"Mostrar opciones del chat"} title="Opciones del chat" aria-expanded={actionsOpen} aria-controls={actionsId} onClick={()=>setActionsOpen(open=>!open)}><MessagesSquare size={18} aria-hidden="true"/></button>}
+          {actions&&<button type="button" className="apply-shortcut-icon" aria-label={actionsOpen?"Ocultar opciones del chat":"Mostrar opciones del chat"} title="Opciones del chat" aria-expanded={actionsOpen} aria-controls={actionsId} onClick={()=>setActionsOpen(open=>!open)}><MessagesSquare size={16} aria-hidden="true"/></button>}
         </header>
         <div className="apply-chat-transcript" ref={transcript} role="region" aria-label="Conversación de Aplicar">
           <div className="apply-chat-thread">
@@ -104,7 +104,6 @@ export function ApplyConversation({crop,crops,onSelect,active,menu,actions,child
         {actions&&<footer className="apply-action-dock" aria-label="Opciones de Aplicar">
           <div className="apply-dock-heading">
             <button type="button" className="apply-dock-toggle" aria-expanded={actionsOpen} aria-controls={actionsId} onClick={()=>setActionsOpen(open=>!open)}><span>Opciones</span><ChevronUp size={17} className={actionsOpen?"":"closed"} aria-hidden="true"/></button>
-            {active&&<button type="button" className="apply-chat-back" disabled={busy} onClick={onBack}><ChevronLeft size={16}/> Volver a opciones</button>}
           </div>
           <div id={actionsId} hidden={!actionsOpen}>{actions}</div>
         </footer>}

@@ -953,7 +953,6 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
                   "task-guide":modal.row?.blocked_reason||"Consulta las indicaciones de la labor."
                 } as Row)[modal.type]}:undefined}
                 reviewAction={latestPlan&&["draft","changes_requested"].includes(latestPlan.status)?<button type="button" className="button button-green" disabled={busy} onClick={()=>void askPlanReview(latestPlan)}>Solicitar revisión</button>:null}
-                onBack={()=>{closeModal();setFailure("");}}
                 menu={<>
                   {latestPlan&&<div className="plan-chat-bubble bot"><strong>{farmerPlanStatus(latestPlan.status).title}</strong>{!["draft","changes_requested"].includes(latestPlan.status)&&<p>{farmerPlanStatus(latestPlan.status).next}</p>}</div>}
                   {plans.error&&!planReady&&<div className="plan-chat-bubble bot"><ErrorNotice message="No se pudo cargar tu plan. Intenta de nuevo." onRetry={reload}/></div>}
