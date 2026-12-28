@@ -1,0 +1,107 @@
+"use client";
+import "./fertilization-chat.css";
+import {useEffect,useRef,useState,type FormEvent} from "react";
+import {CheckCircle2,ChevronLeft,Sprout,WifiOff} from "lucide-react";
+import type {Crop,Row} from "@/lib/types";
+import {answerText,initialPlanChat,planDraftKey,planQuestions,readPlanDraft,updatePlanAnswer,valueKeys,type PlanChatDraft} from "@/lib/fertilization-chat";
+
+const today=()=>new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Lima",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+
+export function FertilizationChat({crop,previous,userId,recordId,busy,onClose,onSubmit}:{
+  crop:Crop;previous?:Row;userId:string;recordId:string;busy:boolean;onClose:()=>void;onSubmit:(event:FormEvent<HTMLFormElement>)=>Promise<boolean>;
+}){
+  const [storageKey]=useState(()=>planDraftKey(userId,crop.id,previous?.id??"new"));
+  const [initial]=useState(()=>initialPlanChat({...crop},previous));
+  const [draft,setDraft]=useState<PlanChatDraft>(()=>readPlanDraft(null,initial,recordId));
+  const [typing,setTyping]=useState(true);
+  const [online,setOnline]=useState(true);
+  const [localSaved,setLocalSaved]=useState(true);
+  const [sending,setSending]=useState(false);
+  const completed=useRef(false);
+  const viewport=useRef<HTMLDivElement>(null);
+  const editor=useRef<HTMLDivElement>(null);
+  const question=planQuestions[draft.step];
+  const save=(next:PlanChatDraft)=>{
+    setDraft(next);
+    try{localStorage.setItem(storageKey,JSON.stringify(next));setLocalSaved(true);}
+    catch{setLocalSaved(false);}
+  };
+  const setValue=(key:string,value:string)=>save({...draft,values:updatePlanAnswer(draft.values,key,value)});
+  useEffect(()=>{
+    try{setDraft(readPlanDraft(localStorage.getItem(storageKey),initial,recordId));}
+    catch{setLocalSaved(false);}
+  },[storageKey,initial,recordId]);
+  useEffect(()=>{
+    const update=()=>setOnline(navigator.onLine);
+    update();
+    window.addEventListener("online",update);window.addEventListener("offline",update);
+    return ()=>{window.removeEventListener("online",update);window.removeEventListener("offline",update);};
+  },[]);
+  useEffect(()=>{
+    setTyping(true);
+    const timer=window.setTimeout(()=>setTyping(false),window.matchMedia("(prefers-reduced-motion: reduce)").matches?0:420);
+    return ()=>window.clearTimeout(timer);
+  },[draft.step]);
+  useEffect(()=>{
+    const el=viewport.current;if(el)el.scrollTop=el.scrollHeight;
+  },[draft.step,typing]);
+  const advance=(chosen?:string)=>{
+    if(!question||typing||busy||sending)return;
+    if(chosen===undefined&&editor.current&&Array.from(editor.current.querySelectorAll<HTMLInputElement|HTMLTextAreaElement|HTMLSelectElement>("input,textarea,select")).some(el=>!el.reportValidity()))return;
+    const values=chosen===undefined?draft.values:updatePlanAnswer(draft.values,question.key,chosen);
+    save({...draft,values,step:Math.min(planQuestions.length,draft.step+1)});
+  };
+  const back=(step:number)=>save({...draft,step:Math.max(0,step)});
+  const final=!question;
+  const submit=async(event:FormEvent<HTMLFormElement>)=>{
+    event.preventDefault();
+    if(!final){advance();return;}
+    if(!online||busy||sending||completed.current)return;
+    setSending(true);
+    try{
+      if(await onSubmit(event)){
+        completed.current=true;
+        try{localStorage.removeItem(storageKey);}catch{}
+      }
+    }finally{setSending(false);}
+  };
+  return <form className="plan-chat" onSubmit={submit}>
+    {valueKeys.map(key=><input key={key} type="hidden" name={key} value={draft.values[key]??""}/>)}
+    <input type="hidden" name="plan_record_id" value={draft.recordId}/>
+    <header className="plan-chat-header">
+      <span className="plan-chat-avatar"><Sprout size={23}/></span>
+      <div><strong>Asistente de campo</strong><small>Guía automática · Sin IA</small></div>
+      <span className="plan-chat-count">{Math.min(draft.step+1,planQuestions.length)} de {planQuestions.length}</span>
+    </header>
+    <div className="plan-chat-progress" role="progressbar" aria-label="Avance del plan" aria-valuemin={0} aria-valuemax={planQuestions.length} aria-valuenow={draft.step}><span style={{width:(draft.step/planQuestions.length*100)+"%"}}/></div>
+    <div className="plan-chat-status">
+      {!online?<><WifiOff size={15}/> Sin conexión. {localSaved?"Tu borrador se guarda en este dispositivo.":"No se pudo guardar el borrador."}</>:localSaved?"Puedes continuar después: tus respuestas se guardan en este dispositivo.":"No se pudo guardar localmente. Mantén abierto el formulario."}
+    </div>
+    <div className="plan-chat-transcript" ref={viewport} role="log" aria-label="Conversación del plan">
+      <div className="plan-chat-bubble bot"><strong>¡Hola!</strong><p>Vamos a preparar tu plan para {crop.name}. Te haré unas preguntas cortas. Si no sabes algo, puedes dejarlo para después.</p></div>
+      {planQuestions.slice(0,draft.step).map((q,index)=><div className="plan-chat-turn" key={q.key}>
+        <div className="plan-chat-bubble bot">{q.prompt}</div>
+        <div className="plan-chat-bubble farmer"><span>{answerText(q,draft.values)}</span><button type="button" className="plan-chat-edit" disabled={busy||sending} onClick={()=>back(index)} aria-label={"Editar: "+q.prompt}>Editar</button></div>
+      </div>)}
+      {typing?<div className="plan-chat-bubble bot plan-chat-typing" aria-label="Preparando la siguiente pregunta"><i/><i/><i/><small>Escribiendo…</small></div>:question?<div className="plan-chat-bubble bot" key={question.key}><strong>{question.prompt}</strong>{question.hint&&<p>{question.hint}</p>}</div>:<div className="plan-chat-bubble bot"><CheckCircle2 size={19}/><strong>¡Ya tenemos tus datos!</strong><p>Revisa tus respuestas y guarda la configuración. El equipo técnico revisará los datos; no se generan dosis sin una base validada.</p></div>}
+    </div>
+    <div className="plan-chat-composer">
+      {!typing&&question&&<div ref={editor} className="plan-chat-editor">
+        {question.options?<div className="plan-chat-options">{question.options.map(option=><button key={option.value} type="button" className={"plan-chat-option"+(draft.values[question.key]===option.value?" selected":"")} onClick={()=>advance(option.value)}>{option.label}</button>)}</div>:
+        <div className="plan-chat-inputs">
+          {question.type==="notes"?<textarea aria-label={question.prompt} rows={3} maxLength={10000} value={draft.values[question.key]} onChange={e=>setValue(question.key,e.target.value)} placeholder="Escribe tu respuesta…"/>:
+            <input aria-label={question.prompt} type={question.type==="age"?"number":question.type} min={question.min} max={question.type==="date"?today():question.max} step={question.step} maxLength={question.type==="text"?question.key==="variety"?120:180:undefined} value={draft.values[question.key]} onChange={e=>setValue(question.key,e.target.value)} placeholder="Escribe tu respuesta…"/>}
+          {question.type==="age"&&<select aria-label="Unidad de edad" value={draft.values.age_unit} onChange={e=>setValue("age_unit",e.target.value)}><option value="months">Meses</option><option value="years">Años</option></select>}
+          {question.unit&&<small>{question.unit}</small>}
+          <button type="button" className="button button-green" onClick={()=>advance()}>Confirmar</button>
+          <button type="button" className="plan-chat-skip" onClick={()=>advance("")}>No lo sé / Omitir</button>
+        </div>}
+      </div>}
+      {final&&!typing&&<button className="button button-green plan-chat-save" disabled={!online||busy||sending} type="submit">{busy||sending?"Guardando…":online?"Guardar mi plan":"Esperando conexión para guardar"}</button>}
+      <div className="plan-chat-footer">
+        {draft.step>0?<button className="button button-outline" type="button" disabled={busy||sending} onClick={()=>back(draft.step-1)}><ChevronLeft size={16}/> Atrás</button>:<span/>}
+        <button type="button" className="button button-outline" disabled={busy||sending} onClick={onClose}>Continuar después</button>
+      </div>
+    </div>
+  </form>;
+}

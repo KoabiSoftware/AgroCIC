@@ -1,4 +1,5 @@
 import type { ApiClient } from "./api";
+import {isPlanDraftForParcel} from "./fertilization-chat";
 
 export type PendingFieldRecord = {
   id: string;
@@ -61,6 +62,12 @@ export const offlineDownload = <T>(userId: string, path: string) => transact<T |
 export const saveOfflineDownload = (userId: string, path: string, value: unknown) => transact("downloads", "readwrite", store => store.put(value, [userId, path]));
 
 export async function removeOfflineParcel(userId: string, cropId: string) {
+  try {
+    for(let i=localStorage.length-1;i>=0;i--){
+      const key=localStorage.key(i);
+      if(key&&isPlanDraftForParcel(key,userId,cropId))localStorage.removeItem(key);
+    }
+  }catch{/* The IndexedDB cleanup still runs if local storage is unavailable. */}
   const db = await database();
   return new Promise<void>((resolve, reject) => {
     const transaction = db.transaction(["records", "downloads"], "readwrite");

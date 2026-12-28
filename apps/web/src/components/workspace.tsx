@@ -1,6 +1,8 @@
 "use client";
 import "./farmer-workspace.css";
 import {FieldGuidance} from "./field-guidance";
+import {FertilizationChat} from "./fertilization-chat";
+import {MessageCircle} from "lucide-react";
 import { landingImage, useLandingStatus } from "./platform-status";
 import { useState, useEffect, useCallback, useId, useRef, FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
@@ -540,10 +542,10 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
   }
   async function submitPlan(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!selected || !modal?.recordId) return;
+    if (!selected || !modal?.recordId) return false;
     const d = new FormData(e.currentTarget);
     let message = "Configuración guardada. Consulta el estado en Aplicar.";
-    await action(async () => {
+    return action(async () => {
       const body = {
         notes: String(d.get("notes") || ""),
         details: {
@@ -562,7 +564,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
         },
       };
       const outcome = await patch<Row>(`/crops/${selected.id}/fertilization-setup`,{
-        plan_id:modal.row?.id || modal.recordId,plan:body,
+        plan_id:modal.row?.id || String(d.get("plan_record_id") || modal.recordId),plan:body,
         parcel:{stage:d.get("stage"),area_ha:d.get("area_ha") ? Number(d.get("area_ha")) : null,variety:String(d.get("variety") || "").trim()},
       });
       if (outcome.calculation_status === "calculated") message = "Tu plan de fertilización está listo.";
@@ -852,23 +854,20 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
               {selected && (
                 <>
                   <ParcelHero crop={selected} crops={crops.data??[]} mode="apply" onSelect={crop=>selectCrop(crop,"tasks")}>
-                    <div className="parcel-hero-details">
+                    <details className="parcel-hero-details">
+                      <summary>Ver datos de mi parcela</summary>
                       <dl>
                         <div><dt>Trasplante</dt><dd>{latestPlan?.details?.transplanted_on ? date(latestPlan.details.transplanted_on) : "Por completar"}</dd></div>
                         <div><dt>Densidad</dt><dd>{latestPlan?.details?.plants_per_ha ? `${latestPlan.details.plants_per_ha} plantas/ha` : "Por completar"}</dd></div>
                         <div><dt>Modalidad</dt><dd>{({chemical:"Convencional",organic:"Orgánica"} as Row)[latestPlan?.details?.fertilization_mode] || "Por completar"}</dd></div>
                         <div><dt>Última prefloración</dt><dd>{latestPlan?.details?.last_preflowering_on ? date(latestPlan.details.last_preflowering_on) : "Por completar"}</dd></div>
                       </dl>
-                      <button type="button" className="button parcel-hero-button" disabled={!planReady} onClick={()=>open("plan",editablePlan)}>
-                        <Pencil size={17} aria-hidden="true"/> Editar datos y fechas
-                      </button>
-                    </div>
+                    </details>
                   </ParcelHero>
-                  <FieldGuidance key={selected.id} selected={selected.id} data={fullTasks.data??undefined} queue={pendingRecords} results={taskResults} refresh={reload} open={task=>open("task-guide",task)}/>
                   <div className={`field-apply-grid${pending.length || taskResults.length ? " has-agenda" : ""}`}>
                     <section className="card field-apply-plan">
-                      <div className="field-card-title"><Leaf size={23} aria-hidden="true"/><h2>Plan de fertilización</h2></div>
-                      <button className="button button-outline" type="button" onClick={()=>open("parcel-service",undefined,"soil")}><FileText size={17}/> Subir análisis</button>
+                      <div className="field-card-title"><Leaf size={23} aria-hidden="true"/><h2>Mi plan de fertilización</h2></div>
+                      <div className="plan-chat-entry"><MessageCircle size={28} aria-hidden="true"/><div><strong>Preparemos tu plan juntos</strong><p>Responde una pregunta a la vez. Avanza sin conexión y envía tu plan cuando vuelva la señal.</p></div></div>
                       {plans.error && <ErrorNotice message={plans.error} onRetry={reload} />}
                       {!planReady && plans.loading ? <Loading /> : planReady && <>
                         {latestPlan ? <div className="field-plan-current">
@@ -876,7 +875,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
                           <button className="button button-outline" type="button" onClick={()=>open("plan-detail",latestPlan)}>Ver mi plan</button>
                         </div> : <p>Completa los datos de tu cultivo para empezar.</p>}
                         <button type="button" className="button button-green" onClick={()=>open("plan",editablePlan)}>
-                          <Sprout size={17} aria-hidden="true"/> {latestPlan ? "Personalizar mi plan" : "Crear mi plan de fertilización"}
+                          <MessageCircle size={18} aria-hidden="true"/> {latestPlan ? "Actualizar mi plan paso a paso" : "Comenzar mi plan"}
                         </button>
                         {(plans.data?.length ?? 0) > 1 && <details>
                           <summary>Planes anteriores</summary>
@@ -888,6 +887,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
                           </div>
                         </details>}
                       </>}
+                      <button className="button button-outline" type="button" onClick={()=>open("parcel-service",undefined,"soil")}><FileText size={17}/> Subir análisis de suelo</button>
                       {fullTasks.error && <ErrorNotice message="No se pudo consultar la recomendación." onRetry={reload} />}
                       {fullTasks.data?.calculation ? <RegionalRecommendation calculation={fullTasks.data.calculation}
                         onLocate={()=>open("crop",selected)} /> : planReady && !latestPlan?.details?.fertilization_mode && <div className="fertilization-status">
@@ -923,6 +923,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
                       </ul>}
                     </section>}
                   </div>
+                  <FieldGuidance key={selected.id} selected={selected.id} data={fullTasks.data??undefined} queue={pendingRecords} results={taskResults} refresh={reload} open={task=>open("task-guide",task)}/>
                 </>
               )}
             </>
@@ -1275,7 +1276,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
             <FarmerReportForm key={modal.recordId} kind={modal.kind} entryTitle={modal.row?.title} fromGuide={!!modal.row?.library_entry_id} cameraPhoto={modal.cameraPhoto} followup={!!modal.row?.parent_report_id} busy={busy} onClose={closeModal} onSubmit={submitReport} />
           )}
           {modal.type === "plan" && selected && (
-            <FertilizationForm key={modal.recordId} crop={selected} previous={modal.row ?? latestPlan ?? undefined} busy={busy} onClose={closeModal} onSubmit={submitPlan} />
+            <FertilizationChat key={modal.recordId} crop={selected} previous={modal.row ?? latestPlan ?? undefined} userId={scope.userId || auth.profile.id} recordId={modal.recordId!} busy={busy} onClose={closeModal} onSubmit={submitPlan} />
           )}
           {modal.type === "task-guide" && modal.row && <TaskGuide key={modal.row.id} task={modal.row} busy={busy} onRecord={(status,steps)=>recordTaskResult(modal.row!,status,steps)} />}
           {modal.type === "report-detail" && modal.row && (
@@ -1521,7 +1522,7 @@ function modalTitle(m: ModalState) {
         "parcel-service": ({calculations:"Plan de abonamiento",soil:"Análisis de suelo",messages:"Soporte de la parcela"} as Row)[m.kind??""] || "Servicios de la parcela",
         report: "Registra lo que observas",
         "task-guide": m.row?.title || "Detalle de la labor",
-        plan: "Prepara tu plan",
+        plan: "Asistente de fertilización",
         "report-detail": "Detalle del reporte",
         "plan-detail": "Tu plan de fertilización",
         archive: "Archivar cultivo",
@@ -1601,96 +1602,10 @@ function FarmerReportForm({kind: initialKind, entryTitle, fromGuide, cameraPhoto
 
 const limaCalendar = new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Lima",year:"numeric",month:"2-digit",day:"2-digit"});
 const limaClock = new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Lima",hourCycle:"h23",hour:"2-digit",minute:"2-digit",second:"2-digit"});
-const limaDay = (value?: string) => limaCalendar.format(value ? new Date(value) : new Date());
 const limaDateTime = () => {
   const now = new Date();
   return `${limaCalendar.format(now)}T${limaClock.format(now)}`;
 };
-
-function FertilizationForm({crop,previous,busy,onClose,onSubmit}:{
-  crop:Crop;previous?:Row;busy:boolean;onClose:()=>void;onSubmit:(event:FormEvent<HTMLFormElement>)=>void;
-}) {
-  const {post}=useApi();
-  const initial=previous?.details || {};
-  const [step,setStep]=useState(0);
-  const [stage,setStage]=useState(crop.stage || "unknown");
-  const [experience,setExperience]=useState(initial.application_history || "");
-  const [answers,setAnswers]=useState<Record<string,string>>({});
-  const [assessment,setAssessment]=useState("");
-  const [questionnaireId,setQuestionnaireId]=useState(initial.stage_questionnaire_id || "");
-  const [assessing,setAssessing]=useState(false);
-  const questionnaire=useResource<Row>(`/crops/${crop.id}/stage-questionnaire`);
-  const questions:Row[]=questionnaire.data?.questions ?? [];
-  const steps=["Datos del cafetal","Fertilización y fechas","Confirmar configuración"];
-  async function suggestStage() {
-    if (assessing || !questionnaire.data) return;
-    setAssessing(true);
-    setAssessment("");
-    try {
-      const result=await post<Row>(`/crops/${crop.id}/stage-questionnaire`,{version_id:questionnaire.data.id,answers});
-      if(result.stage){setStage(result.stage);setQuestionnaireId(result.version_id);}
-      else setQuestionnaireId("");
-      setAssessment(result.stage ? `Etapa sugerida por el cuestionario aprobado. ${label(result.stage)}. Confirma que coincide con lo que ves.` : "Las respuestas requieren confirmación del equipo técnico.");
-    } catch {setAssessment("No se pudo evaluar la etapa. Comprueba las respuestas e inténtalo de nuevo.");}
-    finally {setAssessing(false);}
-  }
-  return <form className="form-stack farmer-wizard" onSubmit={event=>{
-    if(step<2){event.preventDefault();return;}
-    onSubmit(event);
-  }}>
-    <p className="muted">Paso {step+1} de {steps.length}</p>
-    <h3>{steps[step]}</h3>
-    <div className="form-stack" hidden={step!==0}>
-      <label className="field">Extensión de la parcela (ha)<input name="area_ha" type="number" min="0.0001" max="10000000" step="0.0001" defaultValue={crop.area_ha}/></label>
-      <Input name="variety" label="Variedad de café" value={crop.variety || initial.variety}/>
-      <div className="form-grid">
-        <label className="field">Edad del cafetal<input name="age" type="number" min="0" step="1" defaultValue={initial.age_months ?? ""}/></label>
-        <Select name="age_unit" label="Unidad de edad" options={[{value:"months",label:"Meses"},{value:"years",label:"Años"}]}/>
-      </div>
-      <Input name="terrain" label="Topografía o pendiente" value={initial.terrain}/>
-      <label className="field">Etapa actual<select name="stage" value={stage} onChange={event=>{setStage(event.target.value);setQuestionnaireId("");}}>
-        {options(["unknown","nursery","growing","productive","harvest"]).map(option=><option key={option.value} value={option.value}>{option.label}</option>)}
-      </select></label>
-      <input type="hidden" name="stage_questionnaire_id" value={questionnaireId}/>
-      {questions.length > 0 && <details>
-        <summary>Ayúdame a reconocer la etapa</summary>
-        {questions.map(question=><label key={question.id} className="field">{question.prompt}
-          <select value={answers[question.id] || ""} onChange={event=>setAnswers({...answers,[question.id]:event.target.value})}>
-            <option value="">Elige una respuesta</option>{question.options.map((option:Row)=><option key={option.id} value={option.id}>{option.label}</option>)}
-          </select>
-        </label>)}
-        <button type="button" className="button button-outline" disabled={assessing || !questions.every(question=>answers[question.id])} onClick={suggestStage}>Consultar etapa</button>
-        {assessment && <p role="status">{assessment}</p>}
-      </details>}
-    </div>
-    <div className="form-stack" hidden={step!==1}>
-      <Select name="fertilization_mode" label="¿Cómo vas a fertilizar?" value={initial.fertilization_mode} required={false}
-        options={[{value:"",label:"Por definir"},{value:"chemical",label:"Convencional"},{value:"organic",label:"Orgánica"}]}/>
-      <label className="field">Densidad (plantas/ha)<input name="plants_per_ha" type="number" min="1" step="1" defaultValue={initial.plants_per_ha}/></label>
-      <label className="field">Meta por campaña (qq/ha)<input name="target_yield_qq_ha" type="number" min="0.01" step="any" defaultValue={initial.target_yield_qq_ha}/><small>Un quintal equivale a 46 kg de café pergamino seco.</small></label>
-      {[["transplanted_on","Fecha de trasplante"],["last_application","Fecha de la última fertilización"],["last_preflowering_on","Fecha de la última prefloración (si corresponde)"]].map(([name,title])=>
-        <label key={name} className="field">{title}<input name={name} type="date" max={limaDay()} defaultValue={initial[name]?.slice(0,10)}/></label>)}
-      <label className="field">¿Ya fertilizaste en esta campaña?<select name="application_history" value={experience} onChange={event=>setExperience(event.target.value)}>
-        <option value="">Por confirmar</option><option value="none">Todavía no</option><option value="previous">Quiero continuar lo que inicié</option>
-      </select></label>
-      {experience === "previous" && <p>Indica la fecha de la última aplicación y agrega en Observaciones lo que recuerdes. El equipo técnico revisará cómo continuar.</p>}
-    </div>
-    <div className="form-stack" hidden={step!==2}>
-      <Input name="goal" label="Nombre del plan" value={initial.goal || initial.objective || "Plan de fertilización"}/>
-      <Textarea name="notes" label="Observaciones" value={previous?.notes} hint="Agrega detalles que ayuden a entender tu parcela."/>
-      <p>Tu análisis validado tiene prioridad. Si falta, se buscan referencias aprobadas hasta 15 km, según altitud y vigencia.</p>
-    </div>
-    <div className="modal-actions">
-      <button type="button" className="button button-outline" onClick={step===0?onClose:()=>setStep(step-1)}>{step===0 ? "Cancelar" : "Atrás"}</button>
-      {step<2 ? <button type="button" className="button button-green" onClick={event=>{
-        const fields=event.currentTarget.form?.querySelectorAll<HTMLInputElement>(".farmer-wizard > div:not([hidden]) input");
-        if(!fields || Array.from(fields).every(field=>field.reportValidity())) setStep(step+1);
-      }}>Continuar</button> : <>
-        <button type="submit" className="button button-green" disabled={busy}>{busy ? "Guardando…" : "Guardar configuración"}</button>
-      </>}
-    </div>
-  </form>;
-}
 
 function RegionalRecommendation({calculation,onLocate}:{calculation:Row;onLocate:()=>void}) {
   const source=calculation.source;
