@@ -90,7 +90,7 @@ export function isPlanDraftForParcel(key:string,userId:string,cropId:string):boo
   catch{return false;}
 }
 export type PlanChatDraft={version:1;step:number;values:PlanChatValues;recordId:string};
-export function readPlanDraft(raw:string|null,defaults:PlanChatValues,fallbackId:string,initialStep=0):PlanChatDraft {
+export function readPlanDraft(raw:string|null,defaults:PlanChatValues,fallbackId:string,initialStep=0,resumeMissing=initialStep>0):PlanChatDraft {
   const fallback:PlanChatDraft={version:1,step:initialStep,values:defaults,recordId:fallbackId};
   try{
     const d=JSON.parse(raw??"null");
@@ -100,6 +100,7 @@ export function readPlanDraft(raw:string|null,defaults:PlanChatValues,fallbackId
     for(const q of planQuestions)if(q.options&&!q.options.some(o=>o.value===values[q.key]))values[q.key]=defaults[q.key];
     if(!["months","years"].includes(values.age_unit))values.age_unit="months";
     const recordId=typeof d.recordId==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(d.recordId)?d.recordId:fallbackId;
-    return {version:1,step:d.step,values,recordId};
+    const earliest=resumeMissing?nextIncompletePlanStep(values):-1;
+    return {version:1,step:earliest>=0&&earliest<d.step?earliest:d.step,values,recordId};
   }catch{return fallback;}
 }

@@ -6,10 +6,14 @@ export function relatedOfficialGuides(entries:Row[],crop:Row,history:Row[]):Row[
  if(!yellow&&!spots)return [];
  return entries.filter(entry=>entry.published&&entry.official_drive_package_id&&entry.crop_type_id===crop.crop_type_id&&Array.isArray(entry.stages)&&entry.stages.includes(crop.stage)&&/hojas/i.test(entry.symptoms||"")&&((yellow&&/amarill/i.test(entry.symptoms||""))||(spots&&/manchas/i.test(entry.symptoms||"")))).slice(0,3);
 }
+export function generalOfficialGuides(entries:Row[],crop:Row):Row[]{
+ return entries.filter(entry=>entry.published&&entry.official_drive_package_id&&entry.crop_type_id===crop.crop_type_id&&Array.isArray(entry.stages)&&entry.stages.includes(crop.stage)).slice(0,3);
+}
 export function automaticRecommendationMessage(calculation:Row){
  if(calculation.workbook||calculation.saved_plan&&calculation.result)return calculation.farmer_message||"Tu recomendación está disponible.";
  const codes=new Set((calculation.diagnostics??[]).map((r:Row)=>r.code));
  const soilIssue=(calculation.diagnostics??[]).find((r:Row)=>["own_soil_pending","own_soil_draft","own_soil_required"].includes(r.code));
+ if(calculation.guidance_basis){const setup=(calculation.diagnostics??[]).find((r:Row)=>r.code==='official_191_setup');return setup?.message??calculation.guidance_basis.message;}
  if(soilIssue)return soilIssue.message;
  const setup=(calculation.diagnostics??[]).find((r:Row)=>r.code==="official_191_setup");
  if(setup)return setup.message;

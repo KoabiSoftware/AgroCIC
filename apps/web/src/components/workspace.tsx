@@ -6,7 +6,7 @@ import {FertilizationChat} from "./fertilization-chat";
 import {ApplyConversation,ApplyAction} from "./apply-conversation";
 import {FarmerAgronomistSupport} from "./agronomist-support";
 import {farmerPlanStatus} from "@/lib/farmer-plan-status";
-import {automaticRecommendationMessage,relatedOfficialGuides} from "@/lib/automatic-guidance";
+import {automaticRecommendationMessage,relatedOfficialGuides,generalOfficialGuides} from "@/lib/automatic-guidance";
 import {MessageCircle} from "lucide-react";
 import { landingImage, useLandingStatus } from "./platform-status";
 import { useState, useEffect, useCallback, useId, useRef, FormEvent, type ReactNode } from "react";
@@ -945,7 +945,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
                 } as Row)[modal.type]}:undefined}
                 menu={<>
                   {latestPlan&&<div className="plan-chat-bubble bot apply-chat-rich"><strong>Tu plan está guardado</strong>
-                    {fullTasks.error?<ErrorNotice message="No se pudo consultar la recomendación." onRetry={reload}/>:fullTasks.loading?<p role="status">Consultando tu recomendación…</p>:fullTasks.data?.calculation?<><RegionalRecommendation calculation={fullTasks.data.calculation} checking={agendaChecking} onLocate={()=>open("crop",selected)} onEditPlan={()=>open("plan",editablePlan)} onSoil={()=>open("parcel-service",undefined,"soil")}/><OfficialObservationGuidance crop={selected} guidance={fullTasks.data.guidance}/></>:<p>La recomendación se actualizará cuando estén disponibles los datos oficiales.</p>}</div>}
+                    {fullTasks.error?<ErrorNotice message="No se pudo consultar la recomendación." onRetry={reload}/>:fullTasks.loading?<p role="status">Consultando tu recomendación…</p>:fullTasks.data?.calculation?<><RegionalRecommendation key={selected.id} calculation={fullTasks.data.calculation} checking={agendaChecking||busy} onLocate={()=>open("crop",selected)} onEditPlan={()=>open("plan",editablePlan)} onSoil={()=>open("parcel-service",undefined,"soil")} onAltitude={(value)=>action(()=>post("/soil-workspace/parcels/"+selected.id+"/altitude",{altitude_m:value}),"Altitud guardada.",false)}/><OfficialObservationGuidance crop={selected} guidance={fullTasks.data.guidance}/></>:<p>La recomendación se actualizará cuando estén disponibles los datos oficiales.</p>}</div>}
                   {latestSoil&&<div className="plan-chat-bubble bot"><strong>Análisis de suelo: {soilStatus}</strong></div>}
                   {plans.error&&!planReady&&<div className="plan-chat-bubble bot"><ErrorNotice message="No se pudo cargar tu plan. Intenta de nuevo." onRetry={reload}/></div>}
                 </>}
@@ -966,7 +966,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
                 {inlineApply&&modal?.type==="plan"?sharedApplyContent:inlineApply&&modal&&["plan-detail","parcel-service","task-guide"].includes(modal.type)?<div className="plan-chat-bubble bot apply-chat-rich">{sharedApplyContent}</div>:null}
                 {inlineApply&&modal?.type==="agronomist-support"&&<div className="plan-chat-bubble bot apply-chat-rich"><FarmerAgronomistSupport key={selected.id} cropId={selected.id} premium={auth.profile.modality==="premium"}/></div>}
                 {inlineApply&&modal?.type==="apply-recommendation"&&<div className="plan-chat-bubble bot apply-chat-rich">
-                  {fullTasks.error?<ErrorNotice message="No se pudo consultar la recomendación." onRetry={reload}/>:fullTasks.loading&&!fullTasks.data?<p role="status">Consultando tu recomendación…</p>:fullTasks.data?.calculation?<><RegionalRecommendation calculation={fullTasks.data.calculation} checking={agendaChecking} onLocate={()=>open("crop",selected)} onEditPlan={()=>open("plan",editablePlan)} onSoil={()=>open("parcel-service",undefined,"soil")}/><OfficialObservationGuidance crop={selected} guidance={fullTasks.data.guidance}/></>:<p>Completa los datos de tu cultivo para consultar el estado de tu plan.</p>}
+                  {fullTasks.error?<ErrorNotice message="No se pudo consultar la recomendación." onRetry={reload}/>:fullTasks.loading&&!fullTasks.data?<p role="status">Consultando tu recomendación…</p>:fullTasks.data?.calculation?<><RegionalRecommendation key={selected.id} calculation={fullTasks.data.calculation} checking={agendaChecking||busy} onLocate={()=>open("crop",selected)} onEditPlan={()=>open("plan",editablePlan)} onSoil={()=>open("parcel-service",undefined,"soil")} onAltitude={(value)=>action(()=>post("/soil-workspace/parcels/"+selected.id+"/altitude",{altitude_m:value}),"Altitud guardada.",false)}/><OfficialObservationGuidance crop={selected} guidance={fullTasks.data.guidance}/></>:<p>Completa los datos de tu cultivo para consultar el estado de tu plan.</p>}
                   {fullTasks.data&&!fullTasks.loading&&pending.filter(t=>!t.blocked_reason&&t.rule).length>0&&<section><h3>Labores recomendadas</h3>{pending.filter(t=>!t.blocked_reason&&t.rule).slice(0,3).map(t=><div key={t.id} className="apply-chat-task"><strong>{t.title}</strong><button type="button" className="button button-outline" disabled={agendaChecking} onClick={()=>open("task-guide",t)}>Ver indicaciones</button></div>)}</section>}
                 </div>}
                 {inlineApply&&modal?.type==="apply-agenda"&&<div className="plan-chat-bubble bot apply-chat-rich">
@@ -1573,29 +1573,40 @@ const limaDateTime = () => {
 
 function OfficialObservationGuidance({crop,guidance}:{crop:Crop;guidance?:Row|null}) {
   const history:Row[]=guidance?.history??[];
-  const catalog=useResource<Row[]>(history.length?"/library?q=":null);
+  const catalog=useResource<Row[]>("/library?q=");
   const related=relatedOfficialGuides(catalog.data??[],crop,history);
-  return history.length>0?<div className="automatic-observation-guidance">
-    <h3>Según tus observaciones</h3><p>{guidance?.note}</p>
-    {related.length>0&&<><strong>Fichas oficiales para contrastar síntomas</strong><p>No es un diagnóstico ni una indicación de aplicar productos.</p>{related.map(entry=><details key={entry.id}><summary>{entry.title}</summary><p>{entry.symptoms}</p>{(entry.sections??[]).filter((part:Row)=>String(part.title).includes("condiciones favorables")).slice(0,2).map((part:Row,index:number)=><div key={index}><strong>{part.title}</strong><p>{part.content}</p></div>)}<small>{entry.source}</small></details>)}</>}
+  const entries=related.length?related:generalOfficialGuides(catalog.data??[],crop);
+  return history.length||entries.length?<div className="automatic-observation-guidance">
+    <h3>{history.length?"Según tus observaciones":"Cuidado de tu cultivo"}</h3>{history.length&&guidance?.note&&<p>{guidance.note}</p>}
+    {entries.length>0&&<><strong>{related.length?"Fichas oficiales para contrastar síntomas":"Guías oficiales para tu etapa de cultivo"}</strong><p>{related.length?"No es un diagnóstico ni una indicación de aplicar productos.":"Información general para reconocer señales y cuidar el cultivo."}</p>{entries.map(entry=><details key={entry.id}><summary>{entry.title}</summary><p>{entry.symptoms}</p>{(entry.sections??[]).filter((part:Row)=>String(part.title).includes("condiciones favorables")).slice(0,2).map((part:Row,index:number)=><div key={index}><strong>{part.title}</strong><p>{part.content}</p></div>)}<small>Fuente: material oficial de AgroCIC.</small></details>)}</>}
   </div>:null;
 }
 
-function RegionalRecommendation({calculation,onLocate,onEditPlan,onSoil,checking=false}:{calculation:Row;onLocate:()=>void;onEditPlan:()=>void;onSoil:()=>void;checking?:boolean}) {
+const fmtRegional=(n:number)=>n.toLocaleString("es-PE",{maximumFractionDigits:2});
+function RegionalRecommendation({calculation,onLocate,onEditPlan,onSoil,onAltitude,checking=false}:{calculation:Row;onLocate:()=>void;onEditPlan:()=>void;onSoil:()=>void;onAltitude:(value:number)=>Promise<unknown>;checking?:boolean}) {
+  const [altitude,setAltitude]=useState("");
   const source=calculation.source;
   const issues=calculation.diagnostics??[];
   const setup=issues.find((issue:Row)=>issue.code==="official_191_setup");
-  const soil=issues.find((issue:Row)=>["own_soil_pending","own_soil_draft","own_soil_required"].includes(issue.code));
+  const soil=issues.find((issue:Row)=>["own_soil_pending","own_soil_draft","own_soil_required","own_soil_optional"].includes(issue.code));
+  const basis=calculation.guidance_basis;
+  const altPending=issues.some((issue:Row)=>issue.code==="reference_altitude_pending");
   const history:Row[]=(calculation.runs??[]).filter((run:Row)=>run.status==="calculated" && run.id!==calculation.saved_plan?.id);
   return <div className="fertilization-status">
     <h3>Recomendación para tu parcela</h3>
     <p role="status">{checking&&(calculation.workbook||calculation.saved_plan&&calculation.result)?"Comprobando si tu recomendación sigue vigente…":automaticRecommendationMessage(calculation)}</p>
-    {!calculation.workbook&&setup&&<>{soil&&<p>{setup.message}</p>}<button className="button button-green" type="button" disabled={checking} onClick={onEditPlan}>Completar mi plan</button></>}
-    {!calculation.workbook&&soil&&<button className="button button-outline" type="button" disabled={checking} onClick={onSoil}>{soil.code==="own_soil_pending"?"Ver análisis en revisión":"Subir o actualizar análisis"}</button>}
+    {!calculation.workbook&&setup&&<button className="button button-green" type="button" disabled={checking} onClick={onEditPlan}>Completar mi plan</button>}
+    {basis&&!calculation.workbook&&<div className="regional-orientation"><strong>{basis.label}</strong>{setup&&<p>{basis.message}</p>}
+      {basis.own_analysis_status==="pending"&&<p>Tu análisis propio sigue en revisión. La orientación continúa con las fuentes oficiales.</p>}
+      {source&&basis.kind==="regional"&&<p>Referencia regional autorizada, no es una medición de tu parcela.{source.distance_km!=null&&" · "+source.distance_km.toFixed(1)+" km"}</p>}
+      {calculation.regional_summary&&<details><summary>{calculation.regional_summary.sampleCount} muestras oficiales en un radio de {calculation.regional_summary.radiusKm} km</summary><p>Rangos observados, no resultados medidos en tu terreno.{calculation.regional_summary.altitudeIncomplete?" Falta verificar la altitud para comprobar compatibilidad.":""}</p>{calculation.regional_summary.ranges.map((r:Row)=><p key={r.label}>{r.label}: {fmtRegional(r.min)}{r.min!==r.max?" – "+fmtRegional(r.max):""} {r.unit} · {r.count} muestras</p>)}</details>}
+    </div>}
+    {!calculation.workbook&&soil&&<button className="button button-outline" type="button" disabled={checking} onClick={onSoil}>{soil.code==="own_soil_pending"?"Ver análisis en revisión":"Subir análisis de suelo (opcional)"}</button>}
+    {basis&&altPending&&<details className="regional-altitude"><summary>Completar altitud (opcional)</summary><form onSubmit={e=>{e.preventDefault();if(altitude.trim()&&Number.isFinite(Number(altitude)))void onAltitude(Number(altitude));}}><label>Altitud en metros sobre el nivel del mar<input aria-label="Altitud de la parcela" type="number" min="-500" max="9000" step="any" value={altitude} onChange={e=>setAltitude(e.target.value)} required placeholder="Ej. 900"/></label><button type="submit" className="button button-outline" disabled={checking||!altitude.trim()}>Guardar altitud</button></form></details>}
     {calculation.diagnostics?.some((issue:Row)=>issue.code==="reference_location_pending") &&
       <button className="button button-outline" type="button" disabled={checking} onClick={onLocate}>Ubicar mi parcela</button>}
     {!checking&&calculation.workbook&&<ProgramSummary program={calculation.workbook}/>}
-    {source&&!calculation.saved_plan&&<p>{source.type==="own"?"Análisis propio":source.message} · {source.sampled_on}{source.distance_km!=null&&" · "+source.distance_km.toFixed(2)+" km"}</p>}
+    {source&&!calculation.saved_plan&&!basis&&<p>{source.type==="own"?"Análisis propio":source.message} · {source.sampled_on}{source.distance_km!=null&&" · "+source.distance_km.toFixed(2)+" km"}</p>}
     {!checking && calculation.saved_plan && source && <>
       <p>Referencia de suelo de {source.locality}{source.sampled_on ? ` · Muestreo del ${date(source.sampled_on)}` : ""}</p>
       {source.type==="weak_reference" && <p>{source.message}</p>}

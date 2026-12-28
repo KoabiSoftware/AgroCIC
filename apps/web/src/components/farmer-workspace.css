@@ -571,3 +571,5 @@
 .workspace.farmer-app-layout.apply-workspace .workspace-main{max-width:none;margin-inline:0}
 .workspace.farmer-app-layout.apply-workspace .workspace-body{max-width:none;padding:0 0 0}
 @media(max-width:1023px){.workspace.farmer-app-layout.apply-workspace .workspace-body{padding-bottom:calc(90px + env(safe-area-inset-bottom))}}
+
+.regional-orientation{display:grid;gap:.3rem;padding:.75rem 0}.regional-orientation p{margin:0}.regional-altitude{margin-top:.6rem}.regional-altitude form{display:grid;gap:.6rem;margin-top:.55rem}.regional-altitude input{width:100%;max-width:240px;box-sizing:border-box}

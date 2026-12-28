@@ -4,6 +4,7 @@ import { AuthRequest, SupabaseFactory } from './security';
 import { sampleAge } from './coffee-program';
 import { coffeeProgram191 } from './coffee-191';
 import { coffee191PlanFields } from './coffee-191-setup';
+import {regionalObservations} from './regional-observations';
 import {officialSoilSourceHashes} from './official-drive';
 import { parcelDistrict } from './parcel-location';
 import { chooseReference, measuredField, normalized, runMethod, type Method, type Reference, type SoilField } from './soil-methods';
@@ -81,26 +82,28 @@ export class SoilParcelService {
       }else add('own_pending','Análisis propio validado','El programa oficial de este cultivo aún no está disponible.','Agrónomo');
     }else if(isCoffee191&&pendingOwn){
       status='pending_criteria';
-      if(pendingOwn.review_status==='pending')add('own_soil_pending','Análisis en revisión','Tu análisis de suelo ya fue enviado. Espera su validación para calcular las dosis.','Equipo técnico');
-      else add('own_soil_draft','Análisis sin enviar','Termina y envía tu análisis de suelo para su validación.','Agricultor');
+      if(pendingOwn.review_status==='pending')add('own_soil_pending','Análisis en revisión','Tu análisis propio está en revisión. Mientras tanto, AgroCIC consulta las referencias y guías oficiales disponibles.','Equipo técnico');
+      else add('own_soil_draft','Análisis sin enviar','Tu análisis está como borrador; puedes enviarlo después. AgroCIC también consulta su información oficial.','Agricultor');
     }else if(isCoffee191&&!method){
       status='pending_criteria';
-      add('own_soil_required','Análisis de suelo requerido',own?'Tu análisis anterior ya no está vigente. Adjunta uno actualizado.':'Sube tu análisis de suelo para calcular las dosis.','Agricultor');
+      add('own_soil_optional','Análisis propio opcional',own?'Tu análisis anterior ya no está vigente. Usamos información regional y guías oficiales mientras tanto.':'No necesitas subir un análisis para recibir orientación. AgroCIC consulta la información oficial de tu zona.','Agricultor');
     }else if(!mode) add('modality_missing','Datos incompletos','Selecciona la modalidad de fertilización en Aplicar.','Agricultor');
     else if(!admin) add('method_service_unavailable','Evaluación no disponible','El equipo debe revisar la configuración del servidor de cálculos.','Administración');
     else if(!method) add('method_unpublished','Método sin publicar','Publica un método operativo para el cultivo y modalidad.','Agrónomo con permiso técnico');
     else if(!criteria) add('reference_criteria_pending','Método pendiente de habilitar para referencias',
       'Publica una versión del método que apruebe el uso de muestras georreferenciadas y sus criterios de selección.','Agrónomo con permiso técnico');
 
+    // MUESTREOS Y REGLAS.xlsx, Reglas C6–C11. Regional guidance without an approved managed method is never a specific dose.
+    const referenceFields=isCoffee191?[{code:'ph',unit:'pH'},{code:'organic_matter',unit:'%'},{code:'cec',unit:'meq/100 g'},{code:'phosphorus',unit:'ppm'},{code:'potassium_available',unit:'ppm'},{code:'calcium_exchangeable',unit:'meq/100 g'},{code:'magnesium_exchangeable',unit:'meq/100 g'}]:[];
     const limits=criteria??{strong:{max_km:5,max_altitude_m:50},weak:{max_km:15,max_altitude_m:200},
-      weak_behavior:'warn_only' as const,max_age_days:731,required_fields:[],excluded_departments:[]};
-    if(!chosen && admin && !pendingOwn) {
+      weak_behavior:'warn_only' as const,max_age_days:731,required_fields:referenceFields,excluded_departments:[]};
+    if(!chosen && admin) {
       if(point.latitude==null||point.longitude==null) {
         status='missing_data';
         add('reference_location_pending','Falta ubicar la parcela','Marca la ubicación de tu parcela para buscar muestras en tu zona.','Agricultor');
       }else if(point.altitude_m==null){
         status='missing_data';
-        add('reference_altitude_pending','Altitud pendiente','El equipo técnico debe confirmar la altitud requerida por el método.','Equipo técnico');
+        add('reference_altitude_pending','Altitud pendiente','Si conoces la altitud de tu parcela, regístrala para buscar referencias más representativas.','Equipo técnico');
       }else {
         const territory=await parcelDistrict(String(point.latitude),String(point.longitude));
         const candidates:Reference[]=[];
@@ -139,6 +142,20 @@ export class SoilParcelService {
         }
       }
     }
+    // Validated official data with missing authorization/parameters are descriptive only, not references for dosage.
+    let regionalSummary:ReturnType<typeof regionalObservations>=null;
+    if(isCoffee191&&status!=='own'&&admin&&!chosen&&point.latitude!=null&&point.longitude!=null){
+      const latitudeMargin=15/110;
+      const regionalRows:Row[]=[];
+      for(let start=0;;start+=500){
+        const rows=unwrap<Row[]>(await admin.from('soil_analyses').select('latitude,longitude,altitude_m,sampled_on,validated_parameters')
+          .eq('sample_type','reference').in('source_sha256',officialSoilSourceHashes).eq('review_status','validated')
+          .is('retired_at',null).is('owner_id',null).gte('latitude',point.latitude-latitudeMargin).lte('latitude',point.latitude+latitudeMargin)
+          .order('id').range(start,start+499));
+        regionalRows.push(...rows);if(rows.length<500)break;
+      }
+      regionalSummary=regionalObservations(point,regionalRows as Parameters<typeof regionalObservations>[1],today);
+    }
     const publicSource=chosen && {...chosen,type:status,message:messages[status],measurements:{
       ph:measuredField(fields,'ph','pH'),cec:measuredField(fields,'cec','meq/100 g'),organic_matter:measuredField(fields,'organic_matter','%')
     }};
@@ -171,12 +188,13 @@ export class SoilParcelService {
       weak_reference_no_dose:'El equipo técnico debe revisar la referencia antes de recomendar cantidades.',
       recalculation_not_configured:'El equipo técnico debe revisar cómo continuar con las aplicaciones que registraste.',
     };
-    const coffeeBlock=diagnostics.find(i=>['own_soil_pending','own_soil_draft','own_soil_required'].includes(i.code))??diagnostics.find(i=>i.code==='official_191_setup');
-    const farmerMessage=coffeeBlock&&!workbook?coffeeBlock.message:status==='own'?(workbook?'Tu plan de fertilización se calculó automáticamente con tu análisis de suelo validado.':diagnostics.find(i=>i.code==='official_191_required')?.message??'Tu análisis fue validado. Completa la configuración del plan.'):farmerMessages[diagnostics[0]?.code]??messages.pending_criteria;
+    const coffeeBlock=diagnostics.find(i=>i.code==='official_191_setup');
+    const guidanceBasis=isCoffee191&&status!=='own'?{kind:chosen?'regional':regionalSummary?'regional_observations':'official_guides',label:chosen?'Referencia de suelo de tu zona':regionalSummary?'Datos de suelo de la zona':'Orientación con información oficial',message:chosen?'AgroCIC usa una muestra regional autorizada como referencia. No es una medición de tu parcela.':regionalSummary?'Consulta los rangos observados en las muestras oficiales de la zona. Son orientativos, no resultados de tu parcela ni una base para indicar dosis.':'AgroCIC utiliza las guías oficiales y tus observaciones. Aún no hay una referencia de suelo compatible confirmada para indicar cantidades.',own_analysis_status:pendingOwn?.review_status??(own?'historical':'none')}:null;
+    const farmerMessage=coffeeBlock&&!workbook?coffeeBlock.message:guidanceBasis?guidanceBasis.message:status==='own'?(workbook?'Tu plan de fertilización se calculó automáticamente con tu análisis de suelo validado.':diagnostics.find(i=>i.code==='official_191_required')?.message??'Tu análisis fue validado. Completa la configuración del plan.'):farmerMessages[diagnostics[0]?.code]??messages.pending_criteria;
     return {status:result?'calculated':'pending_configuration',result,interpretations,source:publicSource??null,source_status:status,
       source_message:messages[status],missing:diagnostics.map(item=>item.message),diagnostics,recalculation:recalcIssue,
       farmer_message:farmerMessage,parcel,plan_revision:planVersion?.revision??null,
-      workbook,own_reviewed_analysis:status==='own'?chosen?.id:null,method:status!=='own'&&version ? {id:version.id,version:version.version} : null,continuation,
+      workbook,guidance_basis:guidanceBasis,regional_summary:regionalSummary,own_reviewed_analysis:status==='own'?chosen?.id:null,method:status!=='own'&&version ? {id:version.id,version:version.version} : null,continuation,
       inputs,input_details:method?.inputs.map(variable=>({key:variable.key,field:variable.field,unit:variable.unit,from:variable.from,value:inputs?.[variable.key]??null})),
       reason:messages[status]};
   }
@@ -208,7 +226,7 @@ export class SoilParcelService {
     const saved=latest && !requiresRecalculation && evaluation.result && this.sameInputs(latest,evaluation) &&
       latest.plan_revision===evaluation.plan_revision ? latest : null;
     const ready=!!evaluation.result && !saved && !requiresRecalculation;
-    const farmerMessage=requiresRecalculation ? evaluation.diagnostics.find(i=>['own_soil_pending','own_soil_draft','own_soil_required'].includes(i.code))?.message??evaluation.diagnostics.find(i=>i.code==='official_191_setup'||i.code==='official_191_required')?.message??'Actualiza los abonamientos registrados para recalcular tu plan.' :
+    const farmerMessage=requiresRecalculation ? evaluation.diagnostics.find(i=>i.code==='official_191_setup'||i.code==='official_191_required')?.message??evaluation.guidance_basis?.message??'Actualiza los abonamientos registrados para recalcular tu plan.' :
       saved ? 'Tu recomendación de fertilización está disponible.' : ready ? 'Tu recomendación está en preparación.' : evaluation.farmer_message;
     return {...evaluation,result:saved?.result??null,farmer_message:farmerMessage,
       proposed_result:null,

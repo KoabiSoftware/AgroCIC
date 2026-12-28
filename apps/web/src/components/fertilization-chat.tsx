@@ -17,7 +17,7 @@ export function FertilizationChat({crop,previous,userId,recordId,busy,onClose,on
   const [initial]=useState(()=>initialPlanChat({...crop},previous));
   const [startStep]=useState(()=>previous?nextIncompletePlanStep(initial):-1);
   const upgrading=startStep>=0;
-  const [draft,setDraft]=useState<PlanChatDraft>(()=>readPlanDraft(null,initial,recordId,Math.max(0,startStep)));
+  const [draft,setDraft]=useState<PlanChatDraft>(()=>readPlanDraft(null,initial,recordId,Math.max(0,startStep),upgrading));
   const [typing,setTyping]=useState(true);
   const [online,setOnline]=useState(true);
   const [localSaved,setLocalSaved]=useState(true);
@@ -46,9 +46,9 @@ export function FertilizationChat({crop,previous,userId,recordId,busy,onClose,on
   };
   const setValue=(key:string,value:string)=>save({...draft,values:updatePlanAnswer(draft.values,key,value)});
   useEffect(()=>{
-    try{setDraft(readPlanDraft(localStorage.getItem(storageKey),initial,recordId,Math.max(0,startStep)));}
+    try{setDraft(readPlanDraft(localStorage.getItem(storageKey),initial,recordId,Math.max(0,startStep),upgrading));}
     catch{setLocalSaved(false);}
-  },[storageKey,initial,recordId,startStep]);
+  },[storageKey,initial,recordId,startStep,upgrading]);
   useEffect(()=>{
     const update=()=>setOnline(navigator.onLine);
     update();
@@ -72,6 +72,7 @@ export function FertilizationChat({crop,previous,userId,recordId,busy,onClose,on
     if(question.type==="prior"&&chosen==="[]")values={...values,completed_applications:""};
     setTyping(true);
     let next=draft.step+1;if(upgrading){const missing=nextIncompletePlanStep(values,next);next=missing<0?planQuestions.length:missing;}else if(planQuestions[next]?.type==="prior"&&values.application_history!=="previous")next++;
+    if(next>=planQuestions.length&&!planQuestions.find(q=>q.key==='target_yield_qq_ha')?.options?.some(o=>o.value===values.target_yield_qq_ha))next=planQuestions.findIndex(q=>q.key==='target_yield_qq_ha');
     save({...draft,values,step:Math.min(planQuestions.length,next)});
   };
   const back=(step:number)=>{if(planQuestions[step]?.type==="prior"&&draft.values.application_history!=="previous")step--;if(step!==draft.step)setTyping(true);save({...draft,step:Math.max(0,step)});};
@@ -80,6 +81,7 @@ export function FertilizationChat({crop,previous,userId,recordId,busy,onClose,on
     event.preventDefault();
     if(!final){advance();return;}
     if(!online||busy||sending||completed.current)return;
+    if(!planQuestions.find(q=>q.key==='target_yield_qq_ha')?.options?.some(o=>o.value===draft.values.target_yield_qq_ha)){back(planQuestions.findIndex(q=>q.key==='target_yield_qq_ha'));return;}
     setSending(true);
     try{
       if(await onSubmit(event)){
@@ -107,7 +109,7 @@ export function FertilizationChat({crop,previous,userId,recordId,busy,onClose,on
         <div className="plan-chat-bubble bot">{q.prompt}</div>
         <div className="plan-chat-bubble farmer"><span>{answerText(q,draft.values)}</span><button type="button" className="plan-chat-edit" disabled={busy||sending} onClick={()=>back(index)} aria-label={"Editar: "+q.prompt}>Editar</button></div>
       </div>)}
-      {typing?<TypingBubble/>:question?<div className="plan-chat-bubble bot" key={question.key}><strong>{question.prompt}</strong>{question.hint&&<p>{question.hint}</p>}</div>:<div className="plan-chat-bubble bot"><CheckCircle2 size={19}/><strong>¡Ya tenemos tus datos!</strong><p>Revisa tus respuestas y guarda la configuración. Con un análisis de suelo validado y los datos completos, AgroCIC calculará tu recomendación.</p></div>}
+      {typing?<TypingBubble/>:question?<div className="plan-chat-bubble bot" key={question.key}><strong>{question.prompt}</strong>{question.hint&&<p>{question.hint}</p>}</div>:<div className="plan-chat-bubble bot"><CheckCircle2 size={19}/><strong>¡Ya tenemos tus datos!</strong><p>Revisa tus respuestas y guarda la configuración. AgroCIC usará tu información y las referencias disponibles. Subir un análisis de suelo propio es opcional.</p></div>}
     <div className="plan-chat-composer">
       {!typing&&question&&<div ref={editor} className="plan-chat-editor plan-chat-bubble bot">
         {question.type==="sources"?<div className="plan-chat-inputs plan-chat-source-fields">{draft.values.fertilization_mode==="organic"?<><p>Fuentes orgánicas principales: {coffee191Organic.join(", ")}.</p><button type="button" className="button button-green" onClick={()=>advance()}>Confirmar</button></>:draft.values.fertilization_mode==="chemical"?<>{coffee191Names.map((group,i)=><label key={i}>{["Fuente nitrogenada","Fuente fosforada","Fuente potásica"][i]}<select value={sources[i]||""} onChange={e=>setValue("fertilizer_sources",JSON.stringify(Array.from({length:3},(_,j)=>i===j?e.target.value:sources[j]||"")))}><option value="">Elegir</option>{group.map(n=><option key={n}>{n}</option>)}</select></label>)}<button type="button" className="button button-green" disabled={sources.length!==3||sources.some((n:string)=>!n)||new Set(sources).size!==3} onClick={()=>advance()}>Confirmar</button><button type="button" className="plan-chat-skip" onClick={()=>advance("[]")}>Elegir después</button></>:<button type="button" className="button button-green" onClick={()=>advance("[]")}>Elegir después</button>}</div>:question.type==="prior"?<div className="plan-chat-inputs plan-chat-prior-fields"><label>Abonamientos ya realizados<input type="number" min={1} max={Math.max(1,Number(draft.values.application_count||5)-1)} value={draft.values.completed_applications} onChange={e=>setValue("completed_applications",e.target.value)}/></label><small>Registra kg reales aplicados en toda la parcela, por producto.</small>{applied.map((a,i)=><div key={i}><select aria-label={"Fertilizante aplicado "+(i+1)} value={a.name} onChange={e=>setValue("applied_fertilizers",JSON.stringify(applied.map((v,j)=> j===i?{...v,name:e.target.value}:v)))}><option value="">Seleccionar</option>{priorNames.map(n=><option key={n}>{n}</option>)}</select><input aria-label={"Kilogramos aplicados "+(i+1)} type="number" min="0.001" step="any" value={a.kg} onChange={e=>setValue("applied_fertilizers",JSON.stringify(applied.map((v,j)=>j===i?{...v,kg:e.target.value}:v)))}/><button type="button" className="plan-chat-skip" onClick={()=>setValue("applied_fertilizers",JSON.stringify(applied.filter((_,j)=>i!==j)))}>Quitar</button></div>)}<button type="button" className="button button-outline" disabled={applied.length>=50} onClick={()=>setValue("applied_fertilizers",JSON.stringify([...applied,{name:"",kg:""}]))}>Agregar producto</button><button type="button" className="button button-green" disabled={!draft.values.completed_applications||applied.length===0||applied.some(a=>!a.name||!(Number(a.kg)>0))} onClick={()=>advance()}>Confirmar</button><button type="button" className="plan-chat-skip" onClick={()=>advance("[]")}>No recuerdo cantidades</button></div>:question.options?<div className="plan-chat-options">{question.options.map(option=><button key={option.value} type="button" className={"plan-chat-option"+(draft.values[question.key]===option.value?" selected":"")} onClick={()=>advance(option.value)}>{option.label}</button>)}</div>:
