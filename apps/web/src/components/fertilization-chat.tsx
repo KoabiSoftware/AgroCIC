@@ -1,9 +1,9 @@
 "use client";
 import "./fertilization-chat.css";
-import {useEffect,useRef,useState,type FormEvent} from "react";
+import {useContext,useEffect,useRef,useState,type FormEvent} from "react";
 import {CheckCircle2,ChevronLeft,WifiOff} from "lucide-react";
 import {AssistantAvatar} from "./apply-conversation";
-import {TypingBubble} from "./assistant-sequence";
+import {TypingBubble,ApplyHistoryContext,type ChatHistoryLine} from "./assistant-sequence";
 import type {Crop,Row} from "@/lib/types";
 import {answerText,initialPlanChat,planDraftKey,planQuestions,readPlanDraft,updatePlanAnswer,valueKeys,type PlanChatDraft} from "@/lib/fertilization-chat";
 
@@ -23,6 +23,16 @@ export function FertilizationChat({crop,previous,userId,recordId,busy,onClose,on
   const viewport=useRef<HTMLDivElement>(null);
   const editor=useRef<HTMLDivElement>(null);
   const question=planQuestions[draft.step];
+  const recordTranscript=useContext(ApplyHistoryContext);
+  useEffect(()=>{
+    if(!recordTranscript)return;
+    const lines:ChatHistoryLine[]=[];
+    for(const q of planQuestions.slice(0,draft.step)){
+      lines.push({side:"bot",text:q.prompt},{side:"farmer",text:answerText(q,draft.values)});
+    }
+    if(question&&!typing)lines.push({side:"bot",text:question.prompt});
+    recordTranscript(lines);
+  },[draft.step,draft.values,question,typing,recordTranscript]);
   const save=(next:PlanChatDraft)=>{
     setDraft(next);
     try{localStorage.setItem(storageKey,JSON.stringify(next));setLocalSaved(true);}

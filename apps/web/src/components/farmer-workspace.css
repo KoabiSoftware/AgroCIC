@@ -1,5 +1,4 @@
 .farmer-workspace .workspace-sidebar { background: var(--app-bg); }
-.farmer-workspace .workspace-topbar { background: var(--app-bg); }
 .farmer-workspace .workspace-sidebar nav button,
 .farmer-workspace .workspace-sidebar nav > a { color: var(--app-muted); }
 .farmer-workspace .workspace-sidebar nav button:hover,
@@ -171,10 +170,8 @@
 .workspace.farmer-app-layout { display: block; }
 .farmer-app-layout .workspace-main { max-width: 1180px; margin-inline: auto; }
 .workspace.farmer-app-layout .workspace-topbar {
-  position: sticky; top: 8px; z-index: 20; display: flex; justify-content: space-between; align-items: center;
-  flex-wrap: nowrap;
-  margin-inline: clamp(10px, 2.4vw, 28px); padding: 8px clamp(8px, 1.4vw, 18px);
-  background: var(--app-surface); border: 1px solid var(--app-border); border-radius: 18px;
+  display:flex; justify-content:space-between; align-items:center;
+  flex-wrap:wrap;
 }
 .farmer-app-layout .workspace-topbar > div { display: flex; flex-wrap: nowrap; align-items: center; gap: clamp(4px, 1vw, 10px); }
 .farmer-app-layout .workspace-topbar .icon-button { min-width: 44px; min-height: 44px; }
@@ -296,7 +293,6 @@
   right: max(18px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom));
 }
 .panel-layout .field-in-panel .workspace-body { padding-bottom: 88px; }
-.panel-layout .field-in-panel .workspace-topbar { background: var(--app-surface); }
 .empty-parcel {
   display: grid; justify-items: center; align-content: center; text-align: center;
   min-height: clamp(295px, 49svh, 430px); padding: clamp(18px, 3vw, 36px) 12px;
@@ -312,7 +308,6 @@
 @media (max-width: 639px) {
   .empty-parcel { min-height: 0; padding-block: clamp(26px, 6vh, 56px); }
   .panel-layout .field-in-panel .field-camera { width: 48px; height: 48px; border-radius: 15px; right: max(14px, env(safe-area-inset-right)); bottom: max(14px, env(safe-area-inset-bottom)); }
-  .panel-layout .field-in-panel .workspace-topbar .appearance-toggle { z-index: 12; bottom: calc(max(14px, env(safe-area-inset-bottom)) + 58px); }
   .panel-layout .field-in-panel .account-trigger > span:not(.account-avatar) { display: none; }
   .panel-layout .field-in-panel .workspace-body { padding-bottom: 130px; }
 }
@@ -350,11 +345,9 @@
   .workspace.farmer-app-layout .account-trigger { padding:3px; }
   .workspace.farmer-app-layout .account-trigger > :not(.account-avatar) { display:none; }
   .workspace.farmer-app-layout .appearance-toggle {
-    position: fixed; inset: auto max(14px, env(safe-area-inset-right)) var(--mobile-field-buttons-bottom) auto;
-    display: grid; place-items: center; width: 48px; height: 48px; padding: 0;
-    background: var(--app-surface); border: 1px solid var(--app-border); border-radius: 15px; box-shadow: var(--app-shadow);
+    position:static; inset:auto; display:grid; place-items:center; width:44px; height:44px; padding:0;
+    background:var(--app-raised); border:0; border-radius:12px; box-shadow:none; flex:none;
   }
-  .workspace.farmer-app-layout:has(.field-camera) .appearance-toggle { bottom: calc(var(--mobile-field-buttons-bottom) + 58px); }
   .workspace.farmer-app-layout .workspace-body { padding-top: .55rem; padding-bottom: calc(135px + env(safe-area-inset-bottom)); }
   .farmer-workspace .parcel-hero-home { padding: .75rem; }
   .parcel-hero-home .parcel-hero-content { gap: .45rem; }
@@ -575,7 +568,6 @@
   .farmer-app-layout.sidebar-collapsed .farmer-navigation>button[aria-label=Perfil]{margin-top:auto}
   .farmer-app-layout.sidebar-collapsed .farmer-navigation .sidebar-signature{display:none}
 }
-.workspace.farmer-app-layout.apply-workspace .workspace-topbar{background:transparent;border:0;border-radius:0;margin:0;padding:7px clamp(12px,2vw,28px);min-height:48px;box-shadow:none}
-.workspace.farmer-app-layout.apply-workspace .workspace-topbar .workspace-module-title{font-size:1rem;color:var(--app-muted);font-weight:650}
-.workspace.farmer-app-layout.apply-workspace .workspace-body{max-width:none;padding:0 clamp(8px,1.5vw,22px) 0}
-@media(max-width:1023px){.workspace.farmer-app-layout.apply-workspace .workspace-body{padding-bottom:calc(77px + env(safe-area-inset-bottom))}}
+.workspace.farmer-app-layout.apply-workspace .workspace-main{max-width:none;margin-inline:0}
+.workspace.farmer-app-layout.apply-workspace .workspace-body{max-width:none;padding:0 0 0}
+@media(max-width:1023px){.workspace.farmer-app-layout.apply-workspace .workspace-body{padding-bottom:calc(90px + env(safe-area-inset-bottom))}}

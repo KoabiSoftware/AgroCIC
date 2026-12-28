@@ -1,17 +1,19 @@
 /* Open, messenger-style conversation. The profile is optional, not a permanent card. */
-.apply-conversation{width:100%;margin:0 auto;container-type:inline-size}
+.apply-conversation{width:100%;margin:0 auto;container-type:inline-size;background-color:var(--app-bg);background-image:url("/images/agrocic-chat-wallpaper.svg");background-size:420px 420px;background-repeat:repeat}
+.apply-workspace .workspace-body{max-width:none;width:100%;min-height:calc(100dvh - 48px);background-color:var(--app-bg);background-image:url("/images/agrocic-chat-wallpaper.svg");background-size:420px 420px;background-repeat:repeat}
+.apply-workspace .workspace-body .apply-conversation{background:transparent}
 .apply-conversation-grid{display:grid;grid-template-columns:minmax(0,1fr);min-height:0;align-items:stretch}
 .apply-chat-main{display:flex;flex-direction:column;min-width:0;height:clamp(430px,calc(100dvh - 76px),1200px)}
-.apply-conversation-header{display:flex;justify-content:center;align-items:center;flex-shrink:0;padding:.3rem 1rem .8rem}
+.apply-conversation-header{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:.12rem;flex-shrink:0;padding:.3rem 1rem .45rem}
 .apply-profile-trigger{display:flex;flex-direction:column;align-items:center;gap:.2rem;background:none;border:0;color:var(--app-text);font:inherit;cursor:pointer;padding:.1rem .5rem;border-radius:24px}
 .apply-profile-trigger:focus-visible{outline:2px solid var(--app-accent);outline-offset:4px}
-.apply-floating-mascot{width:54px;height:62px;object-fit:contain;filter:drop-shadow(0 3px 6px #0000001a)}
+.apply-floating-mascot{width:58px;height:66px;object-fit:contain;filter:drop-shadow(0 3px 6px #0000001a)}
 .apply-profile-trigger>span{display:flex;align-items:center;gap:.25rem;border-radius:20px;background:var(--app-raised);padding:.4rem .75rem;font-weight:650;font-size:.86rem;line-height:1.2}
 .apply-profile-trigger[aria-expanded=true]>span svg{transform:rotate(90deg)}
 .apply-mascot-avatar{position:relative;display:block;overflow:hidden;flex:0 0 44px;width:44px;height:44px;border-radius:50%;background:#fbede2;border:1px solid #e9b997}
 .apply-mascot-avatar img{position:absolute;max-width:none;width:242%;height:auto;left:-63%;top:-7%;pointer-events:none}
 .apply-mascot-avatar.large{width:116px;height:116px;flex:none;margin:0 auto}
-.apply-chat-transcript{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;background-color:var(--app-bg);background-image:url("/images/agrocic-chat-wallpaper.svg");background-size:420px 420px;background-repeat:repeat;padding:.25rem clamp(.65rem,3vw,2rem) 1.25rem}
+.apply-chat-transcript{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;background:transparent;padding:.25rem clamp(.65rem,3vw,2rem) 1.25rem}
 .apply-chat-thread{display:flex;flex-direction:column;gap:.8rem;width:100%;max-width:850px;margin:0 auto;min-width:0}
 .apply-chat-thread>.plan-chat-bubble,.apply-chat-content>.plan-chat-bubble.bot{max-width:min(88%,730px);font-size:1rem;padding:.85rem 1.1rem;border-radius:22px;box-shadow:none;border:0;line-height:1.5}
 .apply-chat-thread>.plan-chat-bubble.bot{border-bottom-left-radius:8px;background:var(--app-raised)}
@@ -117,3 +119,11 @@
 .apply-action-dock-back .apply-chat-back{background:transparent}
 @container(max-width:720px){.apply-action-dock .apply-menu-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @container(max-width:460px){.apply-action-dock{width:calc(100% - 12px);margin:.4rem auto;padding:.42rem .45rem .5rem;border-radius:16px}.apply-action-dock .apply-action{min-height:39px;padding:.38rem .45rem;gap:.35rem}.apply-action-dock .apply-action-arrow{display:none}.apply-action-dock .apply-action-text strong{font-size:.78rem}.apply-action-dock .apply-action-icon{flex-basis:17px}}
+
+.apply-dock-heading{display:flex;align-items:center;gap:.4rem}.apply-dock-heading .apply-dock-toggle{flex:1}.apply-dock-heading .apply-chat-back{flex:none;min-height:34px;padding:.35rem .6rem;font-size:.77rem}.apply-review-action{align-self:flex-start;max-width:94%}.apply-review-action .button{border-radius:22px;min-height:44px}.apply-chat-thread .plan-chat-bubble{overflow-wrap:anywhere;white-space:pre-wrap}
+
+.apply-shortcut-icon{display:grid;place-items:center;width:34px;height:32px;border-radius:50%;color:var(--app-muted);background:transparent;border:0;cursor:pointer}
+.apply-shortcut-icon:hover{background:var(--app-raised);color:var(--app-text)}
+.apply-profile-trigger>span{border:1px solid var(--app-border)}
+
+@media(max-width:1023px){.apply-workspace .apply-chat-main{height:max(340px,calc(100dvh - 150px - env(safe-area-inset-bottom)));max-height:none}.apply-workspace .apply-action-dock .apply-action{min-height:44px}.apply-workspace .apply-action-dock{margin-bottom:.65rem}.apply-workspace .apply-chat-transcript{padding-bottom:.7rem}}

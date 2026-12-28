@@ -1,8 +1,8 @@
 "use client";
-import {useEffect,useId,useRef,useState,type ReactNode} from "react";
-import {CheckCircle2,ChevronLeft,ChevronRight,ChevronUp,MapPin,X} from "lucide-react";
+import {useCallback,useEffect,useId,useRef,useState,type ReactNode} from "react";
+import {CheckCircle2,ChevronLeft,ChevronRight,ChevronUp,MapPin,MessagesSquare,X} from "lucide-react";
 import {label,type Crop} from "@/lib/types";
-import {AssistantSequence,flattenChatMessages} from "./assistant-sequence";
+import {AssistantSequence,ApplyHistoryContext,flattenChatMessages,type ChatHistoryLine} from "./assistant-sequence";
 import "./fertilization-chat.css";
 import "./apply-conversation.css";
 
@@ -18,8 +18,8 @@ export function ApplyAction({title,description,icon,onClick,disabled,primary=fal
   </button>;
 }
 
-export function ApplyConversation({crop,crops,onSelect,active,menu,actions,children,onBack,busy,notice,error}:{
-  crop:Crop;crops:Crop[];onSelect:(crop:Crop)=>void;active?:{key:string;label:string};menu:ReactNode;actions?:ReactNode;children?:ReactNode;
+export function ApplyConversation({crop,crops,onSelect,active,menu,actions,children,onBack,busy,notice,error,reviewAction}:{
+  crop:Crop;crops:Crop[];onSelect:(crop:Crop)=>void;active?:{key:string;label:string;summary?:string};menu:ReactNode;actions?:ReactNode;children?:ReactNode;reviewAction?:ReactNode;
   onBack:()=>void;busy:boolean;notice?:string;error?:string;
 }){
   const transcript=useRef<HTMLDivElement>(null);
@@ -32,10 +32,44 @@ export function ApplyConversation({crop,crops,onSelect,active,menu,actions,child
   const closeProfile=()=>{setProfileOpen(false);trigger.current?.focus();};
   const scrollToLatest=()=>{const el=transcript.current;if(el)el.scrollTop=el.scrollHeight;};
   const greeting=<div className="plan-chat-bubble bot apply-intro-bubble"><strong>¡Hola!</strong><p>¿Qué te gustaría hacer hoy en <b>{crop.name}</b>?</p></div>;
-  const confirmation=notice?<div className="plan-chat-bubble bot apply-chat-success" role="status"><CheckCircle2 size={19}/>{notice}</div>:null;
+  const [initialMessages,setInitialMessages]=useState<ReactNode[]>(()=>flattenChatMessages(menu));
+  const [history,setHistory]=useState<(ChatHistoryLine&{id:number;animate?:boolean})[]>([]);
+  const nextId=useRef(0);
+  const previous=useRef<typeof active>(undefined);
+  const latestNotice=useRef("");
+  const started=useRef(false);
+  const snapshots=useRef(new Map<string,ChatHistoryLine[]>());
+  const recordTranscript=useCallback((lines:ChatHistoryLine[])=>{
+    if(active?.key)snapshots.current.set(active.key,lines);
+  },[active?.key]);
   useEffect(()=>{
-    const el=transcript.current;if(el)el.scrollTop=active||notice||error?el.scrollHeight:0;
-  },[active?.key,notice,error]);
+    if(!started.current&&!active&&!initialMessages.length){
+      const messages=flattenChatMessages(menu);
+      if(messages.length)setInitialMessages(messages);
+    }
+  },[active,initialMessages.length,menu]);
+  useEffect(()=>{
+    const additions:(ChatHistoryLine&{animate?:boolean})[]=[];
+    const prior=previous.current;
+    if(prior&&prior.key!==active?.key){
+      additions.push({side:"farmer",text:prior.label});
+      const recorded=snapshots.current.get(prior.key);
+      if(recorded?.length)additions.push(...recorded);
+      else if(prior.summary)additions.push({side:"bot",text:prior.summary});
+      snapshots.current.delete(prior.key);
+    }
+    if(active)started.current=true;
+    previous.current=active;
+    if(notice&&notice!==latestNotice.current){
+      additions.push({side:"bot",text:notice,animate:true});
+    }
+    latestNotice.current=notice??"";
+    if(additions.length){
+      const records=additions.map(entry=>({...entry,id:++nextId.current}));
+      setHistory(current=>[...current,...records]);
+    }
+  },[active?.key,active?.label,active?.summary,notice]);
+  useEffect(()=>{if(active||history.length||notice||error)scrollToLatest();},[active?.key,history.length,notice,error]);
   useEffect(()=>{
     if(!profileOpen)return;
     closeButton.current?.focus();
@@ -52,18 +86,26 @@ export function ApplyConversation({crop,crops,onSelect,active,menu,actions,child
             <img className="apply-floating-mascot" src="/images/gallito.webp" alt="" draggable={false}/>
             <span>Asistente de campo <ChevronRight size={15} aria-hidden="true"/></span>
           </button>
+          {actions&&<button type="button" className="apply-shortcut-icon" aria-label={actionsOpen?"Ocultar opciones del chat":"Mostrar opciones del chat"} title="Opciones del chat" aria-expanded={actionsOpen} aria-controls={actionsId} onClick={()=>setActionsOpen(open=>!open)}><MessagesSquare size={18} aria-hidden="true"/></button>}
         </header>
         <div className="apply-chat-transcript" ref={transcript} role="region" aria-label="Conversación de Aplicar">
           <div className="apply-chat-thread">
-            {active?<>{greeting}<div className="plan-chat-bubble farmer">{active.label}</div>
-              <AssistantSequence key={active.key} messages={[<div className="apply-chat-content">{children}</div>]} onProgress={scrollToLatest}/>
-              {confirmation}
-            </>:<AssistantSequence key="menu" messages={[greeting,...(confirmation?[confirmation]:[]),...flattenChatMessages(menu)]} onProgress={scrollToLatest}/>}
+            <AssistantSequence key="welcome" messages={[greeting,...initialMessages]} onProgress={scrollToLatest}/>
+            {history.map(message=>message.animate?
+              <AssistantSequence key={message.id} messages={[<div className="plan-chat-bubble bot apply-chat-success" role="status"><CheckCircle2 size={18}/>{message.text}</div>]} onProgress={scrollToLatest}/>:
+              <div key={message.id} className={"plan-chat-bubble "+message.side}>{message.text}</div>)}
+            {active&&<><div className="plan-chat-bubble farmer">{active.label}</div>
+              <AssistantSequence key={active.key} messages={[<ApplyHistoryContext.Provider value={recordTranscript}><div className="apply-chat-content">{children}</div></ApplyHistoryContext.Provider>]} onProgress={scrollToLatest}/>
+            </>}
+            {!active&&reviewAction&&<div className="apply-review-action">{reviewAction}</div>}
             {error&&<div className="plan-chat-bubble bot apply-chat-error" role="alert">{error}</div>}
           </div>
         </div>
-        {active?<footer className="apply-action-dock apply-action-dock-back"><button type="button" className="apply-chat-back" disabled={busy} onClick={onBack}><ChevronLeft size={16}/> Volver a opciones</button></footer>:actions&&<footer className="apply-action-dock" aria-label="Opciones de Aplicar">
-          <button type="button" className="apply-dock-toggle" aria-expanded={actionsOpen} aria-controls={actionsId} onClick={()=>setActionsOpen(open=>!open)}><span>Opciones</span><ChevronUp size={17} className={actionsOpen?"":"closed"} aria-hidden="true"/></button>
+        {actions&&<footer className="apply-action-dock" aria-label="Opciones de Aplicar">
+          <div className="apply-dock-heading">
+            <button type="button" className="apply-dock-toggle" aria-expanded={actionsOpen} aria-controls={actionsId} onClick={()=>setActionsOpen(open=>!open)}><span>Opciones</span><ChevronUp size={17} className={actionsOpen?"":"closed"} aria-hidden="true"/></button>
+            {active&&<button type="button" className="apply-chat-back" disabled={busy} onClick={onBack}><ChevronLeft size={16}/> Volver a opciones</button>}
+          </div>
           <div id={actionsId} hidden={!actionsOpen}>{actions}</div>
         </footer>}
       </div>

@@ -1,7 +1,10 @@
 "use client";
-import {Children,Fragment,isValidElement,useEffect,useState,type ReactNode,type ReactElement} from "react";
+import {Children,Fragment,isValidElement,createContext,useEffect,useState,type ReactNode,type ReactElement} from "react";
 
 /** A local visual effect. It never contacts a server or a language model. */
+export type ChatHistoryLine={side:"bot"|"farmer";text:string};
+export const ApplyHistoryContext=createContext<((lines:ChatHistoryLine[])=>void)|null>(null);
+
 export function TypingBubble(){
   return <div className="plan-chat-bubble bot plan-chat-typing" role="status" aria-label="Escribiendo"><i/><i/><i/><small>Escribiendo…</small></div>;
 }

@@ -152,6 +152,8 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
   const [profilePane,setProfilePane]=useState("parcel");
   useEffect(()=>{navAttempt.current++;setPreparing("");},[view]);
   const [pendingRecords,setPendingRecords]=useState<PendingFieldRecord[]>([]);
+  const [savedPlanUpdate,setSavedPlanUpdate]=useState<{cropId:string;plan:Row}|null>(null);
+  const planReviewSaving=useRef(false);
   const [syncing,setSyncing]=useState(false);
   const [syncError,setSyncError]=useState("");
   const syncLock=useRef(false);
@@ -267,7 +269,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
   const open = (type: string, row?: Row, kind?: string, cameraPhoto?: File) => {
     setFailure("");
     const inlineApply=view==="tasks"&&["plan","plan-detail","parcel-service","task-guide","apply-agenda","apply-recommendation","apply-followup"].includes(type);
-    setModal({ type, row, kind, cameraPhoto, inlineApply, inlineCropId:inlineApply?activeCropId:undefined, recordId: ['task-guide','report','plan'].includes(type) ? createUuid() : undefined,
+    setModal({ type, row, kind, cameraPhoto, inlineApply, inlineCropId:inlineApply?activeCropId:undefined, recordId: inlineApply||['task-guide','report','plan'].includes(type) ? createUuid() : undefined,
       photoIds: type === 'report' ? Array.from({length:3}, createUuid) : undefined });
   };
   async function addParcel() {
@@ -384,10 +386,12 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
     ) as Row[];
   const pending = tasks.filter(t=>!["completed","skipped"].includes(t.status) &&
     !pendingRecords.some(record=>record.collection==="activities" && record.body.task_id===t.id));
-  const latestPlan = plans.data
+  const persistedPlan = plans.data
     ? plans.data.slice().sort((a,b)=>String(b.updated_at).localeCompare(String(a.updated_at)) || String(b.id).localeCompare(String(a.id)))[0]
     : selected?.latest_plan;
-  const planReady = selected?.latest_plan !== undefined || plans.data !== null;
+  const recentPlan=savedPlanUpdate?.cropId===activeCropId?savedPlanUpdate?.plan:undefined;
+  const latestPlan=recentPlan&&(!persistedPlan||String(recentPlan.updated_at??"")>=String(persistedPlan.updated_at??""))?recentPlan:persistedPlan;
+  const planReady = !!recentPlan || selected?.latest_plan !== undefined || plans.data !== null;
   const taskResults = tasks.filter(task=>task.status === "completed" || task.status === "skipped");
   const editablePlan = latestPlan && ["draft","changes_requested"].includes(latestPlan.status) ? latestPlan : undefined;
   const lastReport = summary.data?.reports?.[0];
@@ -551,7 +555,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
     e.preventDefault();
     if (!selected || !modal?.recordId) return false;
     const d = new FormData(e.currentTarget);
-    let message = "Tus datos se guardaron. Puedes solicitar revisión desde Ver mi plan.";
+    let message = "Tus datos se guardaron correctamente.";
     return action(async () => {
       const body = {
         notes: String(d.get("notes") || ""),
@@ -574,8 +578,19 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
         plan_id:modal.row?.id || String(d.get("plan_record_id") || modal.recordId),plan:body,
         parcel:{stage:d.get("stage"),area_ha:d.get("area_ha") ? Number(d.get("area_ha")) : null,variety:String(d.get("variety") || "").trim()},
       });
+      if(outcome.plan?.id&&outcome.plan.crop_id===selected.id)setSavedPlanUpdate({cropId:selected.id,plan:outcome.plan});
       if (outcome.calculation_status === "calculated") message = "Tu plan de fertilización está listo.";
     }, ()=>message);
+  }
+  async function askPlanReview(plan:Row) {
+    if(!selected||!plan?.id||plan.crop_id!==selected.id||busy||planReviewSaving.current||!["draft","changes_requested"].includes(plan.status))return;
+    planReviewSaving.current=true;
+    try {
+      await action(async()=>{
+        const updated=await post<Row>("/plans/"+plan.id+"/request-review");
+        if(updated?.id===plan.id)setSavedPlanUpdate({cropId:selected.id,plan:updated});
+      },"Tu plan se envió a revisión.");
+    }finally{planReviewSaving.current=false;}
   }
   const sharedApplyContent=modal&&selected?<>
           {modal.type === "plan" && selected && (
@@ -593,32 +608,13 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
                   modal.row.details?.objective ||
                   "Plan de fertilización"}
               </h3>
-              <p>{farmerPlanStatus(modal.row.status).next}</p>
-              {modal.row.notes&&<p className="detail-notes">{modal.row.notes}</p>}
-              {modal.row.details && (
-                <div className="guidance-box">
-                  <h3>Datos para la revisión</h3>
-                  <p>
-                    Etapa:{" "}
-                    {label(
-                      modal.row.details.stage || selected?.stage || "unknown",
-                    )}
-                  </p>
-                  <p>
-                    Superficie:{" "}
-                    {modal.row.details.area_ha ||
-                      selected?.area_ha ||
-                      "Por completar"}{" "}
-                    ha
-                  </p>
-                  {modal.row.details.last_application && (
-                    <p>
-                      Última aplicación:{" "}
-                      {date(modal.row.details.last_application)}
-                    </p>
-                  )}
-                </div>
-              )}
+              {modal.row.details && <details className="apply-plan-details"><summary>Datos registrados</summary>
+                <p>Etapa: {label(modal.row.details.stage || selected?.stage || "unknown")}</p>
+                <p>Superficie: {modal.row.details.area_ha ?? selected?.area_ha ?? "Por completar"} ha</p>
+                {modal.row.details.plants_per_ha&&<p>Densidad: {modal.row.details.plants_per_ha} plantas/ha</p>}
+                {modal.row.details.last_application&&<p>Última aplicación: {date(String(modal.row.details.last_application).slice(0,10)+"T12:00:00")}</p>}
+                {modal.row.notes&&<p>{modal.row.notes}</p>}
+              </details>}
               {modal.row.soil_analysis_path && (
                 <SignedDocument path={modal.row.soil_analysis_path} />
               )}
@@ -644,21 +640,13 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
                   <button
                     className="button button-green"
                     disabled={busy}
-                    onClick={() =>
-                      action(
-                        () => post(`/plans/${modal.row!.id}/request-review`),
-                        "Plan enviado a revisión.",
-                      )
-                    }
+                    onClick={()=>void askPlanReview(modal.row!)}
                   >
                     Solicitar revisión
                   </button>
                 </div>
               )}
-              <p className="notice-small">
-                El estado de revisión acompaña al plan. No se generan dosis a
-                partir de una fotografía o del número de registros.
-              </p>
+
             </>
           )}
           {modal.type === 'parcel-service' && selected && (
@@ -956,10 +944,18 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
                   "apply-agenda":"Consultar mis labores",
                   "apply-recommendation":"Ver recomendación",
                   "apply-followup":"Consultar seguimiento"
-                } as Row)[modal.type]||"Continuar"}:undefined}
+                } as Row)[modal.type]||"Continuar",summary:({
+                  "plan-detail":modal.row?("Plan: "+(modal.row.details?.goal||"Mi plan")+". "+farmerPlanStatus(modal.row.status).title+"."):"",
+                  "parcel-service":modal.kind==="soil"?"Consulta o adjunta tu análisis de suelo.":"",
+                  "apply-agenda":fullTasks.data?("Labores pendientes: "+pending.length+"."):"Consulta tus labores.",
+                  "apply-recommendation":fullTasks.data?.calculation?.farmer_message||"Consulta el estado de tu recomendación.",
+                  "apply-followup":fullTasks.data?.guidance?.note||"Consulta el seguimiento de tu parcela.",
+                  "task-guide":modal.row?.blocked_reason||"Consulta las indicaciones de la labor."
+                } as Row)[modal.type]}:undefined}
+                reviewAction={latestPlan&&["draft","changes_requested"].includes(latestPlan.status)?<button type="button" className="button button-green" disabled={busy} onClick={()=>void askPlanReview(latestPlan)}>Solicitar revisión</button>:null}
                 onBack={()=>{closeModal();setFailure("");}}
                 menu={<>
-                  {latestPlan&&<div className="plan-chat-bubble bot"><strong>{farmerPlanStatus(latestPlan.status).title}</strong><p>{farmerPlanStatus(latestPlan.status).next}</p></div>}
+                  {latestPlan&&<div className="plan-chat-bubble bot"><strong>{farmerPlanStatus(latestPlan.status).title}</strong>{!["draft","changes_requested"].includes(latestPlan.status)&&<p>{farmerPlanStatus(latestPlan.status).next}</p>}</div>}
                   {plans.error&&!planReady&&<div className="plan-chat-bubble bot"><ErrorNotice message="No se pudo cargar tu plan. Intenta de nuevo." onRetry={reload}/></div>}
                 </>}
                 actions={<>
