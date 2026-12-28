@@ -6,7 +6,7 @@ import {AssistantAvatar} from "./apply-conversation";
 import {TypingBubble,ApplyHistoryContext,type ChatHistoryLine} from "./assistant-sequence";
 import {coffee191Names,coffee191Organic} from "@/lib/coffee-191-catalog";
 import type {Crop,Row} from "@/lib/types";
-import {answerText,initialPlanChat,planDraftKey,planQuestions,readPlanDraft,updatePlanAnswer,valueKeys,type PlanChatDraft} from "@/lib/fertilization-chat";
+import {answerText,initialPlanChat,nextIncompletePlanStep,planDraftKey,planQuestions,readPlanDraft,updatePlanAnswer,valueKeys,type PlanChatDraft} from "@/lib/fertilization-chat";
 
 const today=()=>new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Lima",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
 
@@ -15,7 +15,9 @@ export function FertilizationChat({crop,previous,userId,recordId,busy,onClose,on
 }){
   const [storageKey]=useState(()=>planDraftKey(userId,crop.id,previous?.id??"new"));
   const [initial]=useState(()=>initialPlanChat({...crop},previous));
-  const [draft,setDraft]=useState<PlanChatDraft>(()=>readPlanDraft(null,initial,recordId));
+  const [startStep]=useState(()=>previous?nextIncompletePlanStep(initial):-1);
+  const upgrading=startStep>=0;
+  const [draft,setDraft]=useState<PlanChatDraft>(()=>readPlanDraft(null,initial,recordId,Math.max(0,startStep)));
   const [typing,setTyping]=useState(true);
   const [online,setOnline]=useState(true);
   const [localSaved,setLocalSaved]=useState(true);
@@ -44,9 +46,9 @@ export function FertilizationChat({crop,previous,userId,recordId,busy,onClose,on
   };
   const setValue=(key:string,value:string)=>save({...draft,values:updatePlanAnswer(draft.values,key,value)});
   useEffect(()=>{
-    try{setDraft(readPlanDraft(localStorage.getItem(storageKey),initial,recordId));}
+    try{setDraft(readPlanDraft(localStorage.getItem(storageKey),initial,recordId,Math.max(0,startStep)));}
     catch{setLocalSaved(false);}
-  },[storageKey,initial,recordId]);
+  },[storageKey,initial,recordId,startStep]);
   useEffect(()=>{
     const update=()=>setOnline(navigator.onLine);
     update();
@@ -69,7 +71,7 @@ export function FertilizationChat({crop,previous,userId,recordId,busy,onClose,on
     if(question.type==="prior"&&values.application_history==="previous"&&chosen===undefined){try{values={...values,applied_fertilizers:JSON.stringify(applied.filter(a=>a.name&&Number(a.kg)>0).map(a=>({name:a.name,kg:Number(a.kg)})))};}catch{}}
     if(question.type==="prior"&&chosen==="[]")values={...values,completed_applications:""};
     setTyping(true);
-    let next=draft.step+1;if(planQuestions[next]?.type==="prior"&&values.application_history!=="previous")next++;
+    let next=draft.step+1;if(upgrading){const missing=nextIncompletePlanStep(values,next);next=missing<0?planQuestions.length:missing;}else if(planQuestions[next]?.type==="prior"&&values.application_history!=="previous")next++;
     save({...draft,values,step:Math.min(planQuestions.length,next)});
   };
   const back=(step:number)=>{if(planQuestions[step]?.type==="prior"&&draft.values.application_history!=="previous")step--;if(step!==draft.step)setTyping(true);save({...draft,step:Math.max(0,step)});};
@@ -100,7 +102,7 @@ export function FertilizationChat({crop,previous,userId,recordId,busy,onClose,on
       {!online?<><WifiOff size={15}/> Sin conexión. {localSaved?"Borrador guardado en este dispositivo.":"No se pudo guardar el borrador."}</>:"No se pudo guardar el borrador. Mantén abierto el formulario."}
     </div>}
     <div className="plan-chat-transcript" ref={viewport} role="log" aria-label="Conversación del plan">
-      <div className="plan-chat-bubble bot"><strong>{inline?"Preparemos tu plan":"¡Hola!"}</strong><p>Te haré unas preguntas cortas. Si no sabes algo, puedes dejarlo para después.</p></div>
+      <div className="plan-chat-bubble bot"><strong>{inline?"Preparemos tu plan":"¡Hola!"}</strong><p>{upgrading?"Tus respuestas anteriores se conservan. Completemos únicamente los datos que faltan.":"Te haré unas preguntas cortas. Si no sabes algo, puedes dejarlo para después."}</p></div>
       {planQuestions.slice(0,draft.step).map((q,index)=><div className="plan-chat-turn" key={q.key}>
         <div className="plan-chat-bubble bot">{q.prompt}</div>
         <div className="plan-chat-bubble farmer"><span>{answerText(q,draft.values)}</span><button type="button" className="plan-chat-edit" disabled={busy||sending} onClick={()=>back(index)} aria-label={"Editar: "+q.prompt}>Editar</button></div>

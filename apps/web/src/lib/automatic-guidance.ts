@@ -9,8 +9,12 @@ export function relatedOfficialGuides(entries:Row[],crop:Row,history:Row[]):Row[
 export function automaticRecommendationMessage(calculation:Row){
  if(calculation.workbook||calculation.saved_plan&&calculation.result)return calculation.farmer_message||"Tu recomendación está disponible.";
  const codes=new Set((calculation.diagnostics??[]).map((r:Row)=>r.code));
+ const soilIssue=(calculation.diagnostics??[]).find((r:Row)=>["own_soil_pending","own_soil_draft","own_soil_required"].includes(r.code));
+ if(soilIssue)return soilIssue.message;
+ const setup=(calculation.diagnostics??[]).find((r:Row)=>r.code==="official_191_setup");
+ if(setup)return setup.message;
  if(codes.has("official_191_required"))return calculation.farmer_message||"Completa los datos necesarios para calcular tu plan.";
- if(calculation.requires_recalculation||codes.has("recalculation_not_configured"))return "Aún no hay una fórmula oficial operativa para recalcular las dosis considerando tus aplicaciones anteriores. Tus datos se conservan; no necesitas enviar el plan a revisión.";
+ if(calculation.requires_recalculation||codes.has("recalculation_not_configured"))return "Actualiza los fertilizantes y cantidades que ya aplicaste. Tus datos se conservan; no necesitas volver a crear tu plan.";
  if(codes.has("method_unpublished")||codes.has("own_pending")||codes.has("reference_criteria_pending"))return "Tus datos ya están guardados. Todavía no hay un cálculo oficial de dosis disponible para estas condiciones. No debes enviar el plan a revisión.";
  if(codes.has("reference_location_pending"))return "Ubica tu parcela para consultar las referencias oficiales de suelo de tu zona.";
  if(codes.has("reference_altitude_pending")||codes.has("reference_no_match")||codes.has("weak_reference_no_dose"))return "Aún no se dispone de una referencia de suelo adecuada para calcular cantidades. Puedes adjuntar tu análisis de suelo si lo tienes; tu plan ya está guardado.";

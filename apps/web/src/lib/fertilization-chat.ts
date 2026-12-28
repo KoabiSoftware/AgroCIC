@@ -1,4 +1,4 @@
-import {coffee191Targets,coffee191Organic} from './coffee-191-catalog.ts';
+import {coffee191Targets,coffee191Organic,coffee191Names} from './coffee-191-catalog.ts';
 export type PlanChatValues=Record<string,string>;
 export type AnswerOption={value:string;label:string};
 export type PlanQuestion={
@@ -60,6 +60,26 @@ export function answerText(question:PlanQuestion,values:PlanChatValues):string {
 export function updatePlanAnswer(values:PlanChatValues,key:string,value:string):PlanChatValues {
   return {...values,[key]:value,...(key==="stage"&&values.stage!==value?{stage_questionnaire_id:""}:{}),...(key==="fertilization_mode"&&values.fertilization_mode!==value?{fertilizer_sources:"[]"}:{}),...(key==="application_history"&&value!=="previous"?{applied_fertilizers:"[]",completed_applications:""}:{})};
 }
+// Resume a saved plan at the first missing 1.9.1 field; never replace legacy values by guessing.
+export function nextIncompletePlanStep(v:PlanChatValues,start=0):number{
+ const positive=(s:string)=>Number.isFinite(Number(s))&&Number(s)>0;
+ const ageMonths=Number(v.age)*(v.age_unit==="years"?12:1);
+ let sources:string[]=[];let applied:Array<{name:string;kg:number}>=[];
+ try{sources=JSON.parse(v.fertilizer_sources||"[]");if(!Array.isArray(sources))sources=[]}catch{}
+ try{applied=JSON.parse(v.applied_fertilizers||"[]");if(!Array.isArray(applied))applied=[]}catch{}
+ const needed:Record<string,boolean>={
+  area_ha:!positive(v.area_ha),age:!Number.isFinite(ageMonths)||ageMonths<12||ageMonths>=252,
+  stage:!["productive","harvest","growing","nursery"].includes(v.stage),
+  fertilization_mode:!["chemical","organic"].includes(v.fertilization_mode),
+  plants_per_ha:!positive(v.plants_per_ha)||Number(v.plants_per_ha)>100000,
+  target_yield_qq_ha:!coffee191Targets.includes(Number(v.target_yield_qq_ha)),
+  application_history:!["none","previous"].includes(v.application_history),
+  application_count:![2,3,4,5].includes(Number(v.application_count)),
+  fertilizer_sources:v.fertilization_mode==="chemical"&&(sources.length!==3||new Set(sources).size!==3||sources.some((name,i)=>!coffee191Names[i].includes(name))),
+  applied_fertilizers:v.application_history==="previous"&&(!Number.isInteger(Number(v.completed_applications))||Number(v.completed_applications)<1||Number(v.completed_applications)>=Number(v.application_count)||!applied.length||applied.some(a=>!a?.name||!Number.isFinite(Number(a.kg))||Number(a.kg)<=0)),
+ };
+ return planQuestions.findIndex((q,i)=>i>=start&&needed[q.key]===true);
+}
 export function planDraftKey(userId:string,cropId:string,basePlanId:string):string {
   return "agrocic.plan-chat.v1."+JSON.stringify([userId,cropId,basePlanId]);
 }
@@ -70,8 +90,8 @@ export function isPlanDraftForParcel(key:string,userId:string,cropId:string):boo
   catch{return false;}
 }
 export type PlanChatDraft={version:1;step:number;values:PlanChatValues;recordId:string};
-export function readPlanDraft(raw:string|null,defaults:PlanChatValues,fallbackId:string):PlanChatDraft {
-  const fallback:PlanChatDraft={version:1,step:0,values:defaults,recordId:fallbackId};
+export function readPlanDraft(raw:string|null,defaults:PlanChatValues,fallbackId:string,initialStep=0):PlanChatDraft {
+  const fallback:PlanChatDraft={version:1,step:initialStep,values:defaults,recordId:fallbackId};
   try{
     const d=JSON.parse(raw??"null");
     if(d?.version!==1||!Number.isInteger(d.step)||d.step<0||d.step>planQuestions.length||!d.values||typeof d.values!=="object")return fallback;

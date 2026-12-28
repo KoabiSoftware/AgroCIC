@@ -9,6 +9,7 @@ test("only official published guides for relevant crop, stage and reported leaf 
  assert.deepEqual(relatedOfficialGuides([guide],crop,[]),[]);
 });
 test("the plan stays saved without a fabricated dose or a required manual review",()=>{
- const message=automaticRecommendationMessage({requires_recalculation:true,farmer_message:"Debe revisar el agronomo"});assert.match(message,/fórmula oficial/);assert.match(message,/no necesitas enviar/);
+ const message=automaticRecommendationMessage({requires_recalculation:true,farmer_message:"Debe revisar el agronomo"});assert.match(message,/Actualiza los fertilizantes/);assert.match(message,/no necesitas volver a crear/);
  assert.equal(automaticRecommendationMessage({workbook:{},farmer_message:"Disponible"}),"Disponible");
+ const issue={code:"own_soil_pending",message:"Tu análisis de suelo ya fue enviado. Espera su validación para calcular las dosis."};assert.equal(automaticRecommendationMessage({requires_recalculation:true,diagnostics:[issue,{code:"official_191_setup",message:"Completa la meta."}]}),issue.message);assert.equal(automaticRecommendationMessage({diagnostics:[{code:"official_191_setup",message:"Completa la meta."}]}),"Completa la meta.");
 });
