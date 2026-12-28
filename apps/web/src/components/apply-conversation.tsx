@@ -18,11 +18,12 @@ export function ApplyAction({title,description,icon,onClick,disabled,primary=fal
   </button>;
 }
 
-export function ApplyConversation({crop,crops,onSelect,active,menu,actions,children,busy,notice,error,reviewAction}:{
-  crop:Crop;crops:Crop[];onSelect:(crop:Crop)=>void;active?:{key:string;label:string;summary?:string};menu:ReactNode;actions?:ReactNode;children?:ReactNode;reviewAction?:ReactNode;
+export function ApplyConversation({crop,crops,onSelect,active,menu,actions,children,busy,notice,error}:{
+  crop:Crop;crops:Crop[];onSelect:(crop:Crop)=>void;active?:{key:string;label:string;summary?:string};menu:ReactNode;actions?:ReactNode;children?:ReactNode;
   busy:boolean;notice?:string;error?:string;
 }){
   const transcript=useRef<HTMLDivElement>(null);
+  const followLatest=useRef(true);
   const trigger=useRef<HTMLButtonElement>(null);
   const closeButton=useRef<HTMLButtonElement>(null);
   const optionsTrigger=useRef<HTMLButtonElement>(null);
@@ -32,7 +33,7 @@ export function ApplyConversation({crop,crops,onSelect,active,menu,actions,child
   const [profileTab,setProfileTab]=useState<"options"|"parcel">("options");
   const closeProfile=useCallback(()=>{setProfileOpen(false);lastOpener.current?.focus({preventScroll:true});},[]);
   const openProfile=(opener:HTMLButtonElement|null)=>{lastOpener.current=opener;if(opener===optionsTrigger.current)setProfileTab("options");setProfileOpen(true);};
-  const scrollToLatest=()=>{const el=transcript.current;if(el)el.scrollTop=el.scrollHeight;};
+  const scrollToLatest=()=>{const el=transcript.current;if(el&&followLatest.current)el.scrollTop=el.scrollHeight;};
   const greeting=<div className="plan-chat-bubble bot apply-intro-bubble"><strong>¡Hola!</strong><p>¿Qué te gustaría hacer hoy en <b>{crop.name}</b>?</p></div>;
   const [initialMessages,setInitialMessages]=useState<ReactNode[]>(()=>flattenChatMessages(menu));
   const [history,setHistory]=useState<(ChatHistoryLine&{id:number;animate?:boolean})[]>([]);
@@ -71,7 +72,8 @@ export function ApplyConversation({crop,crops,onSelect,active,menu,actions,child
       setHistory(current=>[...current,...records]);
     }
   },[active?.key,active?.label,active?.summary,notice]);
-  useEffect(()=>{if(active||history.length||notice||error)scrollToLatest();},[active?.key,history.length,notice,error]);
+  useEffect(()=>{followLatest.current=true;if(transcript.current)transcript.current.dataset.followLatest="true";scrollToLatest();},[active?.key]);
+  useEffect(()=>{if(active||history.length||notice||error)scrollToLatest();},[history.length,notice,error]);
   useEffect(()=>{
     if(!profileOpen)return;
     closeButton.current?.focus();
@@ -89,7 +91,7 @@ export function ApplyConversation({crop,crops,onSelect,active,menu,actions,child
             <span>Asistente de campo <ChevronRight size={15} aria-hidden="true"/></span>
           </button>
         </header>
-        <div className="apply-chat-transcript" ref={transcript} role="region" aria-label="Conversación de Aplicar">
+        <div className="apply-chat-transcript" ref={transcript} onScroll={event=>{const e=event.currentTarget;followLatest.current=e.scrollHeight-e.clientHeight-e.scrollTop<48;e.dataset.followLatest=String(followLatest.current);}} role="region" aria-label="Conversación de Aplicar">
           <div className="apply-chat-thread">
             <AssistantSequence key="welcome" messages={[greeting,...initialMessages]} onProgress={scrollToLatest}/>
             {history.map(message=>message.animate?
@@ -98,7 +100,6 @@ export function ApplyConversation({crop,crops,onSelect,active,menu,actions,child
             {active&&<><div className="plan-chat-bubble farmer">{active.label}</div>
               <AssistantSequence key={active.key} messages={[<ApplyHistoryContext.Provider value={recordTranscript}><div className="apply-chat-content">{children}</div></ApplyHistoryContext.Provider>]} onProgress={scrollToLatest}/>
             </>}
-            {!active&&reviewAction&&<div className="apply-review-action">{reviewAction}</div>}
             {error&&<div className="plan-chat-bubble bot apply-chat-error" role="alert">{error}</div>}
           </div>
         </div>

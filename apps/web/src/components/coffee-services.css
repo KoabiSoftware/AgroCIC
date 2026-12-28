@@ -31,3 +31,5 @@
 .offer-editor fieldset { display: grid; gap: .65rem; border: 1px solid #8885; border-radius: .65rem; min-width: 0; padding: .75rem; }
 .offer-benefit { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem; }
 .offer-benefit label { flex: 1 1 13rem; }
+
+.soil-submission-status{background:var(--app-raised);border:1px solid var(--app-border);border-radius:12px;padding:.85rem;display:grid;gap:.4rem}.soil-submission-status strong{font-size:1rem}.soil-submission-status p{margin:0}.soil-submission-status button{justify-self:start}

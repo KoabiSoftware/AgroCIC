@@ -55,6 +55,7 @@ import { CourseResourcePicker, CourseResources } from "./course-resources";
 import { LandingAdmin } from "./landing-admin";
 import { AccountUsage } from "./account-usage";
 import { ProfessionalDashboard } from "./professional-dashboard";
+import { SupportInbox, useSupportRefresh } from "./agronomist-support";
 import {
   useResource,
   useResourceWarmup,
@@ -82,6 +83,7 @@ const entries = [
   { id: "account-plans", title: "Planes de cuenta", icon: Layers, admin: true },
   { id: "reports", title: "Revisar reportes", icon: ClipboardList },
   { id: "plans", title: "Panel de soporte", icon: LifeBuoy },
+  { id: "support-requests", title: "Solicitudes de agrónomo", icon: MessagesSquare },
   {
     id: "assignments",
     title: "Asignaciones",
@@ -101,7 +103,7 @@ const entries = [
   },
 ];
 const managementGroups=[
-  {title:"Agronomía",icon:Sprout,sections:["soil","reports","plans","guides"]},
+  {title:"Agronomía",icon:Sprout,sections:["soil","reports","plans","support-requests","guides"]},
   {title:"Administración",icon:ShieldCheck,sections:["assignments","users","account-plans","catalog","coffee","rules"]},
   {title:"Contenidos y web",icon:Globe,sections:["courses","resources","landing"]},
 ];
@@ -119,7 +121,7 @@ const moduleInfo:Record<string,[string,string,string?]>={
 const managementRequests:Record<string,string[]>={
   guides:["/admin/library","/admin/library/feedback","/catalog/crop-types"],
   coffee:["/admin/commercial","/admin/audit","/me/mvp-permissions"],
-  dashboard:["/agronomy/dashboard","/soil-workspace/summary"],soil:["/soil-workspace/summary"],reports:["/agronomy/reports"],plans:["/agronomy/plans","/agronomy/plan-corrections"],
+  dashboard:["/agronomy/dashboard","/soil-workspace/summary"],"support-requests":["/agronomy/support-requests"],soil:["/soil-workspace/summary"],reports:["/agronomy/reports"],plans:["/agronomy/plans","/agronomy/plan-corrections"],
   assignments:["/admin/assignments","/crops","/admin/users"],users:["/admin/users"],catalog:["/admin/crop-types"],courses:["/admin/courses","/admin/rewards/levels","/admin/rewards/rules"],
   resources:["/admin/course-resources"],landing:["/admin/platform"],rules:["/admin/rules","/admin/crop-types"],"account-plans":["/admin/modalities","/admin/plan-offers"],
 };
@@ -171,6 +173,9 @@ function ProfessionalPanelSession({ initialModule,initialSection,accountPage }:P
   const uploadedCourseVideo=useRef<string|undefined>(undefined);
   const [courseVideoProgress,setCourseVideoProgress]=useState<number|null>(null);
   const managing = authorized && !accountPage && fieldSection===null;
+  const [supportRevision]=useSupportRefresh();
+  const supportQueue=useResource<Row[]>(managing?"/agronomy/support-requests":null,revision+supportRevision);
+  const supportCount=(supportQueue.data??[]).filter(r=>r.status!=="resolved").length;
   const warm=useResourceWarmup();
   useEffect(()=>{
     if(!managing)return;
@@ -459,7 +464,7 @@ function ProfessionalPanelSession({ initialModule,initialSection,accountPage }:P
     return !!(item.published??item.active)===(segment==="active");
   };
   const visibleRows=info&&resource?.data?resource.data.filter(filterRow):null;
-  const inAgronomy=["soil","reports","plans","guides"].includes(view);
+  const inAgronomy=["soil","reports","plans","support-requests","guides"].includes(view);
   const matches=(row:Row)=>[row.title,row.crop?.name,row.crops?.name,row.details?.goal,row.details?.objective,row.justification,row.status]
     .join(" ").toLocaleLowerCase("es").includes(term.trim().toLocaleLowerCase("es"));
   const inbox=view==="reports";
@@ -537,6 +542,7 @@ function ProfessionalPanelSession({ initialModule,initialSection,accountPage }:P
           <h1 className="workspace-module-title">{pageTitle}</h1>
           <div>
             <AppearanceButton />
+            <button type="button" className="icon-button" aria-label={`Solicitudes de agrónomo (${supportCount})`} title="Solicitudes de agrónomo" onClick={()=>void openManageSection("support-requests")}><MessagesSquare size={18}/>{supportCount>0&&<span className="notification-dot"/>}</button>
             <AccountMenu logout={logout} from="manage" />
           </div>
         </header>
@@ -573,6 +579,7 @@ function ProfessionalPanelSession({ initialModule,initialSection,accountPage }:P
           {(inbox&&reviewTab==="settings"||view==="coffee") && <CoffeeStaff />}
           {view === "dashboard" && <ProfessionalDashboard navigate={openManageSection} openField={openFieldSection} />}
           {view === "soil" && <SoilWorkspace />}
+          {view === "support-requests" && <SupportInbox admin={admin}/>}
           {view === "coffee" && admin && <CoffeeAdministration />}
           {view === "guides" && <GuideAdministration />}
           {view==="rules" && <CoffeeStaff />}

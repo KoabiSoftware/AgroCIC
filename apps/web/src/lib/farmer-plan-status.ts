@@ -1,7 +1,7 @@
 /** Farmer-facing labels do not change the persisted review state or imply a calculated dose. */
 export function farmerPlanStatus(status:string):{title:string;next:string}{
   switch(status){
-    case "draft":return {title:"Datos guardados",next:"Puedes solicitar la revisión."};
+    case "draft":return {title:"Datos guardados",next:"Consulta la recomendación automática."};
     case "review_requested":return {title:"Enviado a revisión",next:"El equipo técnico revisará tu plan."};
     case "in_review":return {title:"En revisión",next:"El equipo técnico está revisando tu plan."};
     case "approved":return {title:"Plan aprobado",next:"Consulta tu plan y sus indicaciones."};

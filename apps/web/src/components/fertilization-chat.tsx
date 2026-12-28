@@ -55,7 +55,7 @@ export function FertilizationChat({crop,previous,userId,recordId,busy,onClose,on
     return ()=>window.clearTimeout(timer);
   },[draft.step]);
   useEffect(()=>{
-    const el=inline?viewport.current?.closest(".apply-chat-transcript"):viewport.current;if(el)el.scrollTop=el.scrollHeight;
+    const el=inline?viewport.current?.closest(".apply-chat-transcript"):viewport.current;if(el&&(!inline||(el as HTMLElement).dataset.followLatest!=="false"))el.scrollTop=el.scrollHeight;
   },[draft.step,typing,inline]);
   const advance=(chosen?:string)=>{
     if(!question||typing||busy||sending)return;

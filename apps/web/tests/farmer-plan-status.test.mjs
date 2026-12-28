@@ -4,7 +4,7 @@ import {farmerPlanStatus} from "../src/lib/farmer-plan-status.ts";
 test("draft is presented as saved data without implying review or approval",()=>{
   const status=farmerPlanStatus("draft");
   assert.equal(status.title,"Datos guardados");
-  assert.match(status.next,/solicitar/);
+  assert.match(status.next,/automática/);
 });
 test("only the actual review state is represented",()=>{
   assert.equal(farmerPlanStatus("review_requested").title,"Enviado a revisión");

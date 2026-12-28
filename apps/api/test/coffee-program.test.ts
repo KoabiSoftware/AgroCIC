@@ -62,7 +62,7 @@ test('Private upload rejects mismatched content, uses parcel scope and rolls bac
  const storage={from:()=>({upload:async(path:string)=>{paths.push(path);return {error:null};},
   remove:async([path]:string[])=>removed.push(path)})};
  const controller=new CoffeeController({crop:async()=>({owner_id:'owner'})},{admin:()=>({storage})},{});
- const ctx={user:{id:'owner'},db:{rpc:async(_:string,p:any)=>({data:{id:'sample',fields:p.p_fields},error:null})}};
+ const ctx={user:{id:'owner'},db:{rpc:async(_:string,p:any)=>({data:{id:'sample',original_path:p.p_path,fields:p.p_fields},error:null})}};
  const buffer=Buffer.from(JSON.stringify({type:'Feature',geometry:{type:'Point',coordinates:[-77,-6]},properties:{ph:6}}));
  const file={size:buffer.length,buffer};
  await assert.rejects(controller.submitAnalysis(ctx,'parcel',file,{format:'image'}));
@@ -72,4 +72,6 @@ test('Private upload rejects mismatched content, uses parcel scope and rolls bac
  assert.ok(paths[0].startsWith('farmer/owner/parcel/'));
  await assert.rejects(controller.submitAnalysis({...ctx,db:{rpc:async()=>({error:{message:'QA'}})}},'parcel',file,{format:'geojson'}));
  assert.deepEqual(removed,[paths[1]]);
+ const duplicate=await controller.submitAnalysis({...ctx,db:{rpc:async()=>({data:{id:'sample',original_path:paths[0]},error:null})}},'parcel',file,{format:'geojson'});
+ assert.equal(duplicate.id,'sample');assert.deepEqual(removed,[paths[1],paths[2]]);
 });

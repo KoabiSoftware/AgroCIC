@@ -13,7 +13,7 @@
 .apply-mascot-avatar{position:relative;display:block;overflow:hidden;flex:0 0 44px;width:44px;height:44px;border-radius:50%;background:#fbede2;border:1px solid #e9b997}
 .apply-mascot-avatar img{position:absolute;max-width:none;width:242%;height:auto;left:-63%;top:-7%;pointer-events:none}
 .apply-mascot-avatar.large{width:116px;height:116px;flex:none;margin:0 auto}
-.apply-chat-transcript{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;background:transparent;padding:.25rem clamp(.65rem,3vw,2rem) 4.6rem}
+.apply-chat-transcript{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;scroll-behavior:auto;overscroll-behavior-y:auto;scrollbar-width:thin;background:transparent;padding:.25rem clamp(.65rem,3vw,2rem) 4.6rem}
 .apply-chat-thread{display:flex;flex-direction:column;gap:.8rem;width:100%;max-width:850px;margin:0 auto;min-width:0}
 .apply-chat-thread>.plan-chat-bubble,.apply-chat-content>.plan-chat-bubble.bot{max-width:min(88%,730px);font-size:1rem;padding:.85rem 1.1rem;border-radius:22px;box-shadow:none;border:0;line-height:1.5}
 .apply-chat-thread>.plan-chat-bubble.bot{border-bottom-left-radius:8px;background:var(--app-surface);border:1px solid var(--app-border)}

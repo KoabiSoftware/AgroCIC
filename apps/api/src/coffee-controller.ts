@@ -5,7 +5,7 @@ import { prepareOfficialKnowledgeImport } from './knowledge-import';
 import { BadRequestException, Body, Controller, ForbiddenException, Get, Inject, Logger, Param, ParseUUIDPipe, Patch, Post, Query, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import sharp from 'sharp';
 import { z } from 'zod';
 import { AuthRequest, Context, Roles, SupabaseFactory } from './security';
@@ -144,8 +144,9 @@ export class CoffeeController {
       source:z.string().trim().max(180).optional()}),body);
     if(!file?.size)throw new BadRequestException('Selecciona un archivo.');
     const fields=data.format==='geojson'?geoReport(file.buffer):[];
-    return this.storeAnalysis(ctx,file,'farmer/'+ctx.user.id+'/'+id,path=>ctx.db.rpc('submit_parcel_analysis',{
+    return this.storeAnalysis(ctx,file,'farmer/'+ctx.user.id+'/'+id,path=>ctx.db.rpc('submit_parcel_analysis_once',{
       p_crop:id,p_path:path,p_date:data.sampled_on||null,p_source:data.source||'Enviado por el agricultor',p_fields:fields,
+      p_digest:createHash('sha256').update(file.buffer).update(JSON.stringify([data.sampled_on||null,data.source||'Enviado por el agricultor'])).digest('hex'),
     }),data.format);
   }
 
@@ -171,6 +172,7 @@ export class CoffeeController {
     const linked = await link(path);
     if (linked.error) await bucket.remove([path]);
     const analysis = unwrap(linked);
+    if(format&&analysis.original_path!==path){await bucket.remove([path]);return analysis;}
     if (!process.env.SUPABASE_SERVICE_ROLE_KEY) {
       this.logger.warn({ event: 'soil_extraction_pending', analysisId: analysis.id, reason: 'SUPABASE_SERVICE_ROLE_KEY missing' });
       return analysis;
@@ -295,6 +297,30 @@ export class CoffeeController {
     if (result.error) throw new BadRequestException('No se pudo abrir el archivo original.');
     return {signed_url:result.data.signedUrl};
   }
+
+  @Get('crops/:id/agronomist-requests')
+  async parcelSupport(@Context()ctx:AuthRequest,@Param('id',uuid)id:string){
+    await this.domain.crop(ctx,id);
+    return unwrap(await ctx.db.rpc('list_agronomist_requests',{p_crop:id}));
+  }
+  @Post('crops/:id/agronomist-requests')
+  async requestAgronomist(@Context()ctx:AuthRequest,@Param('id',uuid)id:string,@Body()body:unknown){
+    const parsed=z.object({message:z.string().trim().max(2000).optional()}).safeParse(body??{});
+    if(!parsed.success)throw new BadRequestException('Describe tu consulta en hasta 2000 caracteres.');
+    return unwrap(await ctx.db.rpc('request_agronomist',{p_crop:id,p_message:parsed.data.message??null}));
+  }
+  @Get('agronomy/support-requests') @Roles('admin','agronomist')
+  async supportRequests(@Context()ctx:AuthRequest){return unwrap(await ctx.db.rpc('list_agronomist_requests'));}
+  @Get('agronomy/support-agronomists') @Roles('admin')
+  async supportAgronomists(@Context()ctx:AuthRequest){return unwrap(await ctx.db.rpc('list_support_agronomists'));}
+  @Post('agronomy/support-requests/:id/assign') @Roles('admin')
+  async assignSupport(@Context()ctx:AuthRequest,@Param('id',uuid)id:string,@Body()body:unknown){
+    const parsed=z.object({agronomist_id:z.string().uuid()}).safeParse(body);
+    if(!parsed.success)throw new BadRequestException('Selecciona un agronomo disponible.');
+    return unwrap(await ctx.db.rpc('assign_agronomist_request',{p_id:id,p_agronomist:parsed.data.agronomist_id}));
+  }
+  @Post('agronomy/support-requests/:id/resolve') @Roles('admin','agronomist')
+  async resolveSupport(@Context()ctx:AuthRequest,@Param('id',uuid)id:string){return unwrap(await ctx.db.rpc('resolve_agronomist_request',{p_id:id}));}
 
   @Get('crops/:id/case/messages')
   async messages(@Context() ctx: AuthRequest, @Param('id',uuid) id: string, @Query('before') before?: string) {

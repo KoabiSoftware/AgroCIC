@@ -22,11 +22,13 @@ function values(event: FormEvent<HTMLFormElement>) {
   return new FormData(event.currentTarget);
 }
 
-export function ParcelServices({ cropId, professional, onOpenPlan, onSoilSubmitted, initialTab = "calculations" }: { cropId: string; professional: boolean; onOpenPlan?: () => void; onSoilSubmitted?: () => void; initialTab?: "calculations" | "soil" | "messages" }) {
+export function ParcelServices({ cropId, professional, onOpenPlan, onSoilSubmitted, initialTab = "calculations" }: { cropId: string; professional: boolean; onOpenPlan?: () => void; onSoilSubmitted?: (row:Row) => void; initialTab?: "calculations" | "soil" | "messages" }) {
   const { api, post } = useApi();
   const { session, profile } = useAuth();
   const [format,setFormat]=useState("pdf");
   const [received,setReceived]=useState(false);
+  const [showUpload,setShowUpload]=useState(false);
+  const [submittedSoil,setSubmittedSoil]=useState<Row>();
   const [correctionNotice,setCorrectionNotice]=useTransientNotice();
   const premium = profile?.modality === "premium";
   const [tab, setTab] = useState<string>(initialTab);
@@ -51,6 +53,8 @@ export function ParcelServices({ cropId, professional, onOpenPlan, onSoilSubmitt
   const ready = calculation?.status === "ready_to_calculate" || calculation?.status === "calculated" && !calculation?.saved_plan;
   const history: Row[] = calculation?.runs ?? [];
   const rows = Array.isArray(result) ? result : [];
+  const soilRows=tab==="soil"?(submittedSoil&&!rows.some(r=>r.id===submittedSoil.id)?[submittedSoil,...rows]:rows):[];
+  const latestAnalysis=soilRows[0];
 
   async function perform(operation: () => Promise<unknown>) {
     if (saving.current) return;
@@ -148,12 +152,14 @@ export function ParcelServices({ cropId, professional, onOpenPlan, onSoilSubmitt
     </>}
     {tab === "soil" && <>
       {correctionNotice && <p role="status">{correctionNotice}</p>}
-      {!professional&&<form onSubmit={event=>submit(event,async fields=>{
+      {!professional&&latestAnalysis&&<article className="soil-submission-status" role="status"><strong>{latestAnalysis.review_status==="validated"?"Análisis validado":latestAnalysis.review_status==="draft"?"Borrador":"En revisión"}</strong><p>{latestAnalysis.source||"Análisis de suelo"}{latestAnalysis.sampled_on?" · "+latestAnalysis.sampled_on:""}</p>{latestAnalysis.review_status==="pending"&&<p>Ya recibimos tu archivo. No necesitas volver a enviarlo.</p>}<button type="button" className="button button-outline" onClick={()=>setShowUpload(v=>!v)}>{showUpload?"Cancelar actualización":"Actualizar análisis"}</button></article>}
+      {!professional&&(showUpload||(!latestAnalysis&&!data.loading&&!data.error))&&<form onSubmit={event=>submit(event,async fields=>{
         setReceived(false);
         const file=fields.get("file");
         if(!(file instanceof File)||!file.size||file.size>10*1024*1024)throw new Error("Elige un archivo de hasta 10 MB.");
-        await api(base+"/soil-analyses",{method:"POST",body:fields});
-        if (onSoilSubmitted) onSoilSubmitted();
+        const row=await api<Row>(base+"/soil-analyses",{method:"POST",body:fields});
+        setSubmittedSoil(row);setShowUpload(false);
+        if (onSoilSubmitted) onSoilSubmitted(row);
         else setReceived(true);
       })}>
         <label>Formato del análisis<select name="format" value={format} onChange={e=>setFormat(e.target.value)}>
@@ -164,18 +170,19 @@ export function ParcelServices({ cropId, professional, onOpenPlan, onSoilSubmitt
         <label>Laboratorio (opcional)<input name="source" maxLength={180}/></label>
         <p>El equipo técnico revisará el informe antes de usarlo en tu parcela.</p>
         <button disabled={busy} className="button button-green">{busy?"Enviando…":"Enviar a revisión"}</button>
-        {received&&<p role="status">Análisis recibido. Pendiente de revisión.</p>}
+
       </form>}
+      {received&&<p role="status">Análisis enviado correctamente. En revisión.</p>}
       {professional && labDrafts.data?.map(draft => <p key={draft.id}>Seguimiento de laboratorio · Borrador · {new Date(draft.created_at).toLocaleDateString()}</p>)}
-      {!professional && rows.length > 0 && <section aria-label="Mis análisis enviados">
-        <h3>Mis análisis enviados</h3>
-        {rows.map(row => <article key={row.id}>
+      {!professional && soilRows.length > 0 && <details aria-label="Mis análisis enviados">
+        <summary>Historial de análisis ({soilRows.length})</summary>
+        {soilRows.map(row => <article key={row.id}>
           <strong>{row.source || "Análisis de suelo"}</strong>
           {row.sampled_on && <p>{row.sampled_on}</p>}
           <p>{row.review_status === "validated" ? "Revisado por el equipo técnico" : row.review_status === "draft" ? "Borrador" : "Pendiente de revisión"}</p>
           <details><summary>Ver archivo o solicitar una corrección</summary>{soilActions(row)}</details>
         </article>)}
-      </section>}
+      </details>}
       {professional && rows.map(row => <details key={row.id}>
         <summary>{row.source || "Fuente sin registrar"} · {row.sampled_on || "Fecha sin registrar"} · {row.review_status === "validated" ? "Datos validados" : row.review_status === "draft" ? "Borrador" : "Revisión pendiente"}</summary>
         {row.readings?.length>0&&<Readings rows={row.readings}/>}
