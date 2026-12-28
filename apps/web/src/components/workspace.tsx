@@ -1487,7 +1487,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
             <CourseDetail courseId={modal.row.id} onComplete={() => reload()} />
           )}
           {modal.type === 'parcel-service' && selected && (
-            <ParcelServices cropId={selected.id} professional={false} initialTab={modal.kind as "calculations"|"soil"|"messages"} onOpenPlan={()=>open("plan",editablePlan)} />
+            <ParcelServices cropId={selected.id} professional={false} initialTab={modal.kind as "calculations"|"soil"|"messages"} onOpenPlan={()=>open("plan",editablePlan)} onSoilSubmitted={()=>{if(!scope.isCurrent())return;setModal(current=>current===modal?null:current);reload();setNotice("Tu análisis se envió correctamente. El equipo técnico lo revisará.");}} />
           )}
         </Modal>
       )}

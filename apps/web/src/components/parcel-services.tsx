@@ -22,11 +22,12 @@ function values(event: FormEvent<HTMLFormElement>) {
   return new FormData(event.currentTarget);
 }
 
-export function ParcelServices({ cropId, professional, onOpenPlan, initialTab = "calculations" }: { cropId: string; professional: boolean; onOpenPlan?: () => void; initialTab?: "calculations" | "soil" | "messages" }) {
+export function ParcelServices({ cropId, professional, onOpenPlan, onSoilSubmitted, initialTab = "calculations" }: { cropId: string; professional: boolean; onOpenPlan?: () => void; onSoilSubmitted?: () => void; initialTab?: "calculations" | "soil" | "messages" }) {
   const { api, post } = useApi();
   const { session, profile } = useAuth();
   const [format,setFormat]=useState("pdf");
   const [received,setReceived]=useState(false);
+  const [correctionNotice,setCorrectionNotice]=useTransientNotice();
   const premium = profile?.modality === "premium";
   const [tab, setTab] = useState<string>(initialTab);
   const [localRevision, setRevision] = useState(0);
@@ -76,6 +77,33 @@ export function ParcelServices({ cropId, professional, onOpenPlan, initialTab = 
     });
   }
 
+  function soilActions(row: Row) {
+    return <>
+        {row.original_path && <button type="button" onClick={() => void perform(async () => {
+          const file = await api<{signed_url:string}>(`${base}/soil-analyses/${row.id}/url`);
+          const link = document.createElement("a");
+          link.href = file.signed_url;
+          link.target = "_blank";
+          link.rel = "noopener noreferrer";
+          link.click();
+        })}>Abrir original</button>}
+        <form onSubmit={event => submit(event, async fields => {
+          setCorrectionNotice("");
+          await post(`${base}/case/proposals`, {
+            kind:"correction", analysis_id:row.id, justification:fields.get("justification"),
+            proposed_values:{parameter:fields.get("parameter"), value:fields.get("value"), unit:fields.get("unit")},
+          });
+          setCorrectionNotice("Propuesta enviada correctamente.");
+        })}>
+          <label>Parámetro<input name="parameter" required /></label>
+          <label>Valor original o corregido<input name="value" required /></label>
+          <label>Unidad original<input name="unit" /></label>
+          <label>Justificación<textarea name="justification" required /></label>
+          <button disabled={busy}>Guardar propuesta de revisión</button>
+        </form>
+    </>;
+  }
+
   return <section className="card coffee-services" id="servicios">
     {professional && <><h2>Servicios de la parcela</h2>
     <nav aria-label="Servicios de la parcela">
@@ -119,12 +147,14 @@ export function ParcelServices({ cropId, professional, onOpenPlan, initialTab = 
       </details>}
     </>}
     {tab === "soil" && <>
+      {correctionNotice && <p role="status">{correctionNotice}</p>}
       {!professional&&<form onSubmit={event=>submit(event,async fields=>{
         setReceived(false);
         const file=fields.get("file");
         if(!(file instanceof File)||!file.size||file.size>10*1024*1024)throw new Error("Elige un archivo de hasta 10 MB.");
         await api(base+"/soil-analyses",{method:"POST",body:fields});
-        setReceived(true);
+        if (onSoilSubmitted) onSoilSubmitted();
+        else setReceived(true);
       })}>
         <label>Formato del análisis<select name="format" value={format} onChange={e=>setFormat(e.target.value)}>
           <option value="pdf">PDF</option><option value="image">Imagen JPG, PNG o WebP</option><option value="geojson">GeoJSON de puntos</option>
@@ -136,8 +166,17 @@ export function ParcelServices({ cropId, professional, onOpenPlan, initialTab = 
         <button disabled={busy} className="button button-green">{busy?"Enviando…":"Enviar a revisión"}</button>
         {received&&<p role="status">Análisis recibido. Pendiente de revisión.</p>}
       </form>}
-      {labDrafts.data?.map(draft => <p key={draft.id}>Seguimiento de laboratorio · Borrador · {new Date(draft.created_at).toLocaleDateString()}</p>)}
-      {rows.map(row => <details key={row.id}>
+      {professional && labDrafts.data?.map(draft => <p key={draft.id}>Seguimiento de laboratorio · Borrador · {new Date(draft.created_at).toLocaleDateString()}</p>)}
+      {!professional && rows.length > 0 && <section aria-label="Mis análisis enviados">
+        <h3>Mis análisis enviados</h3>
+        {rows.map(row => <article key={row.id}>
+          <strong>{row.source || "Análisis de suelo"}</strong>
+          {row.sampled_on && <p>{row.sampled_on}</p>}
+          <p>{row.review_status === "validated" ? "Revisado por el equipo técnico" : row.review_status === "draft" ? "Borrador" : "Pendiente de revisión"}</p>
+          <details><summary>Ver archivo o solicitar una corrección</summary>{soilActions(row)}</details>
+        </article>)}
+      </section>}
+      {professional && rows.map(row => <details key={row.id}>
         <summary>{row.source || "Fuente sin registrar"} · {row.sampled_on || "Fecha sin registrar"} · {row.review_status === "validated" ? "Datos validados" : row.review_status === "draft" ? "Borrador" : "Revisión pendiente"}</summary>
         {row.readings?.length>0&&<Readings rows={row.readings}/>}
         {row.review_notes&&<p>{row.review_notes}</p>}
@@ -146,24 +185,7 @@ export function ParcelServices({ cropId, professional, onOpenPlan, initialTab = 
         <p>{({ extracted: "Texto recuperado, requiere revisión", unreadable: "No se obtuvo texto legible", unavailable: "Extractor no disponible", pending: "Extracción pendiente" } as Row)[row.extraction_status]}</p>
         {row.extracted_parameters?.map((parameter:Row,index:number) => <p key={index}>{parameter.label} · {parameter.value} {parameter.unit}</p>)}
         {row.extracted_text && <pre>{row.extracted_text}</pre>}
-        {row.original_path && <button type="button" onClick={() => void perform(async () => {
-          const file = await api<{signed_url:string}>(`${base}/soil-analyses/${row.id}/url`);
-          const link = document.createElement("a");
-          link.href = file.signed_url;
-          link.target = "_blank";
-          link.rel = "noopener noreferrer";
-          link.click();
-        })}>Abrir original</button>}
-        <form onSubmit={event => submit(event, fields => post(`${base}/case/proposals`, {
-          kind:"correction", analysis_id:row.id, justification:fields.get("justification"),
-          proposed_values:{parameter:fields.get("parameter"), value:fields.get("value"), unit:fields.get("unit")},
-        }))}>
-          <label>Parámetro<input name="parameter" required /></label>
-          <label>Valor original o corregido<input name="value" required /></label>
-          <label>Unidad original<input name="unit" /></label>
-          <label>Justificación<textarea name="justification" required /></label>
-          <button disabled={busy}>Guardar propuesta de revisión</button>
-        </form>
+        {soilActions(row)}
       </details>)}
     </>}
     {tab === "messages" && <>
