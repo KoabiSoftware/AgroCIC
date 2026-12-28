@@ -44,9 +44,9 @@ html:has(.workspace) { scrollbar-width: thin; scrollbar-color: var(--app-control
 .workspace .workspace-sidebar nav svg { flex:none; }
 .workspace > .workspace-main { min-width: 0; }
 .workspace .workspace-topbar {
-  position:relative; top:auto; z-index:20; flex-wrap:wrap; height:auto; min-height:48px; gap:8px;
+  position:sticky; top:0; z-index:20; flex-wrap:wrap; height:auto; min-height:48px; gap:8px;
   margin:0; padding:7px clamp(12px,2vw,28px);
-  border:0; border-radius:0; background:transparent; box-shadow:none;
+  border:0; border-radius:0; background:var(--app-bg); box-shadow:none;
 }
 .workspace-topbar > div { min-width: 0; flex-wrap: wrap; }
 .workspace-topbar .workspace-module-title { min-width: 0; margin: 0; font-size: clamp(1rem, 2.2vw, 1.2rem); font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; }
@@ -254,7 +254,7 @@ html:has(.workspace) { scrollbar-width: thin; scrollbar-color: var(--app-control
   .workspace.sidebar-collapsed .sidebar-signature { --logo-height:24px; }
   .workspace.sidebar-collapsed .sidebar-heading .sidebar-toggle { width:26px; height:27px; }
   .workspace.sidebar-expanded { grid-template-columns:minmax(0,1fr); }
-  .workspace.sidebar-expanded > .workspace-sidebar { display:flex; position:fixed; top:8px; left:8px; margin:0; width:min(76vw,280px); z-index:9; height:calc(100dvh - 16px); box-shadow:8px 0 30px #0006; overflow:hidden; }
+  .workspace.sidebar-expanded > .workspace-sidebar { display:flex; position:fixed; top:8px; left:8px; margin:0; width:min(76vw,280px); z-index:30; height:calc(100dvh - 16px); box-shadow:8px 0 30px #0006; overflow:hidden; }
   .dashboard-graphs,.account-form-grid { grid-template-columns:minmax(0,1fr); }
   .rewards-settings form, .rewards-settings form:has(input[name="minimum_points"]) { grid-template-columns: repeat(2,minmax(0,1fr)); align-items: start; }
   .rewards-settings form strong { grid-column: 1/-1; }
