@@ -123,3 +123,5 @@
 .apply-profile-trigger>span{border:1px solid var(--app-border)}
 
 @media(max-width:1023px){.apply-workspace .apply-chat-main{height:max(340px,calc(100dvh - 150px - env(safe-area-inset-bottom)));max-height:none}.apply-workspace .apply-chat-transcript{padding-bottom:4.6rem}}
+
+.automatic-observation-guidance{display:grid;gap:.4rem;border-top:1px solid var(--app-border);margin-top:.75rem;padding-top:.75rem}.automatic-observation-guidance h3{margin:0}.automatic-observation-guidance p{margin:.15rem 0;white-space:pre-wrap}.automatic-observation-guidance details{padding:.5rem .65rem;border:1px solid var(--app-border);border-radius:10px}.automatic-observation-guidance summary{cursor:pointer;font-weight:650}.automatic-observation-guidance small{color:var(--app-muted);overflow-wrap:anywhere}

@@ -6,6 +6,7 @@ import {FertilizationChat} from "./fertilization-chat";
 import {ApplyConversation,ApplyAction} from "./apply-conversation";
 import {FarmerAgronomistSupport} from "./agronomist-support";
 import {farmerPlanStatus} from "@/lib/farmer-plan-status";
+import {automaticRecommendationMessage,relatedOfficialGuides} from "@/lib/automatic-guidance";
 import {MessageCircle} from "lucide-react";
 import { landingImage, useLandingStatus } from "./platform-status";
 import { useState, useEffect, useCallback, useId, useRef, FormEvent, type ReactNode } from "react";
@@ -931,12 +932,13 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
                   "plan-detail":modal.row?("Plan: "+(modal.row.details?.goal||"Mi plan")+". "+farmerPlanStatus(modal.row.status).title+"."):"",
                   "parcel-service":modal.kind==="soil"?"Consulta o adjunta tu análisis de suelo.":"",
                   "apply-agenda":fullTasks.data?("Labores pendientes: "+pending.length+"."):"Consulta tus labores.",
-                  "apply-recommendation":fullTasks.data?.calculation?.farmer_message||"Consulta el estado de tu recomendación.",
+                  "apply-recommendation":fullTasks.data?.calculation?automaticRecommendationMessage(fullTasks.data.calculation):"Consulta el estado de tu recomendación.",
                   "apply-followup":fullTasks.data?.guidance?.note||"Consulta el seguimiento de tu parcela.",
                   "task-guide":modal.row?.blocked_reason||"Consulta las indicaciones de la labor."
                 } as Row)[modal.type]}:undefined}
                 menu={<>
-                  {latestPlan&&<div className="plan-chat-bubble bot"><strong>{farmerPlanStatus(latestPlan.status).title}</strong>{!["draft","changes_requested"].includes(latestPlan.status)&&<p>{farmerPlanStatus(latestPlan.status).next}</p>}</div>}
+                  {latestPlan&&<div className="plan-chat-bubble bot apply-chat-rich"><strong>Tu plan está guardado</strong>
+                    {fullTasks.error?<ErrorNotice message="No se pudo consultar la recomendación." onRetry={reload}/>:fullTasks.loading?<Loading/>:fullTasks.data?.calculation?<><RegionalRecommendation calculation={fullTasks.data.calculation} onLocate={()=>open("crop",selected)}/><OfficialObservationGuidance crop={selected} guidance={fullTasks.data.guidance}/></>:<p>La recomendación se actualizará cuando estén disponibles los datos oficiales.</p>}</div>}
                   {latestSoil&&<div className="plan-chat-bubble bot"><strong>Análisis de suelo: {soilStatus}</strong></div>}
                   {plans.error&&!planReady&&<div className="plan-chat-bubble bot"><ErrorNotice message="No se pudo cargar tu plan. Intenta de nuevo." onRetry={reload}/></div>}
                 </>}
@@ -957,7 +959,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
                 {inlineApply&&modal?.type==="plan"?sharedApplyContent:inlineApply&&modal&&["plan-detail","parcel-service","task-guide"].includes(modal.type)?<div className="plan-chat-bubble bot apply-chat-rich">{sharedApplyContent}</div>:null}
                 {inlineApply&&modal?.type==="agronomist-support"&&<div className="plan-chat-bubble bot apply-chat-rich"><FarmerAgronomistSupport key={selected.id} cropId={selected.id} premium={auth.profile.modality==="premium"}/></div>}
                 {inlineApply&&modal?.type==="apply-recommendation"&&<div className="plan-chat-bubble bot apply-chat-rich">
-                  {fullTasks.error?<ErrorNotice message="No se pudo consultar la recomendación." onRetry={reload}/>:fullTasks.loading&&!fullTasks.data?<Loading/>:fullTasks.data?.calculation?<RegionalRecommendation calculation={fullTasks.data.calculation} onLocate={()=>open("crop",selected)}/>:<p>Completa los datos de tu cultivo para consultar el estado de tu plan.</p>}
+                  {fullTasks.error?<ErrorNotice message="No se pudo consultar la recomendación." onRetry={reload}/>:fullTasks.loading&&!fullTasks.data?<Loading/>:fullTasks.data?.calculation?<><RegionalRecommendation calculation={fullTasks.data.calculation} onLocate={()=>open("crop",selected)}/><OfficialObservationGuidance crop={selected} guidance={fullTasks.data.guidance}/></>:<p>Completa los datos de tu cultivo para consultar el estado de tu plan.</p>}
                   {fullTasks.data&&!fullTasks.loading&&pending.filter(t=>!t.blocked_reason&&t.rule).length>0&&<section><h3>Labores recomendadas</h3>{pending.filter(t=>!t.blocked_reason&&t.rule).slice(0,3).map(t=><div key={t.id} className="apply-chat-task"><strong>{t.title}</strong><button type="button" className="button button-outline" onClick={()=>open("task-guide",t)}>Ver indicaciones</button></div>)}</section>}
                 </div>}
                 {inlineApply&&modal?.type==="apply-agenda"&&<div className="plan-chat-bubble bot apply-chat-rich">
@@ -1562,12 +1564,22 @@ const limaDateTime = () => {
   return `${limaCalendar.format(now)}T${limaClock.format(now)}`;
 };
 
+function OfficialObservationGuidance({crop,guidance}:{crop:Crop;guidance?:Row|null}) {
+  const history:Row[]=guidance?.history??[];
+  const catalog=useResource<Row[]>(history.length?"/library?q=":null);
+  const related=relatedOfficialGuides(catalog.data??[],crop,history);
+  return history.length>0?<div className="automatic-observation-guidance">
+    <h3>Según tus observaciones</h3><p>{guidance?.note}</p>
+    {related.length>0&&<><strong>Fichas oficiales para contrastar síntomas</strong><p>No es un diagnóstico ni una indicación de aplicar productos.</p>{related.map(entry=><details key={entry.id}><summary>{entry.title}</summary><p>{entry.symptoms}</p>{(entry.sections??[]).filter((part:Row)=>String(part.title).includes("condiciones favorables")).slice(0,2).map((part:Row,index:number)=><div key={index}><strong>{part.title}</strong><p>{part.content}</p></div>)}<small>{entry.source}</small></details>)}</>}
+  </div>:null;
+}
+
 function RegionalRecommendation({calculation,onLocate}:{calculation:Row;onLocate:()=>void}) {
   const source=calculation.source;
   const history:Row[]=(calculation.runs??[]).filter((run:Row)=>run.status==="calculated" && run.id!==calculation.saved_plan?.id);
   return <div className="fertilization-status">
     <h3>Recomendación para tu parcela</h3>
-    <p role="status">{calculation.farmer_message}</p>
+    <p role="status">{automaticRecommendationMessage(calculation)}</p>
     {calculation.diagnostics?.some((issue:Row)=>issue.code==="reference_location_pending") &&
       <button className="button button-outline" type="button" onClick={onLocate}>Ubicar mi parcela</button>}
     {calculation.workbook&&<ProgramSummary program={calculation.workbook}/>}

@@ -35,7 +35,7 @@ export function ApplyConversation({crop,crops,onSelect,active,menu,actions,child
   const openProfile=(opener:HTMLButtonElement|null)=>{lastOpener.current=opener;if(opener===optionsTrigger.current)setProfileTab("options");setProfileOpen(true);};
   const scrollToLatest=()=>{const el=transcript.current;if(el&&followLatest.current)el.scrollTop=el.scrollHeight;};
   const greeting=<div className="plan-chat-bubble bot apply-intro-bubble"><strong>¡Hola!</strong><p>¿Qué te gustaría hacer hoy en <b>{crop.name}</b>?</p></div>;
-  const [initialMessages,setInitialMessages]=useState<ReactNode[]>(()=>flattenChatMessages(menu));
+  const initialMessages=useRef<ReactNode[]>([]);
   const [history,setHistory]=useState<(ChatHistoryLine&{id:number;animate?:boolean})[]>([]);
   const nextId=useRef(0);
   const previous=useRef<typeof active>(undefined);
@@ -45,12 +45,9 @@ export function ApplyConversation({crop,crops,onSelect,active,menu,actions,child
   const recordTranscript=useCallback((lines:ChatHistoryLine[])=>{
     if(active?.key)snapshots.current.set(active.key,lines);
   },[active?.key]);
-  useEffect(()=>{
-    if(!started.current&&!active&&!initialMessages.length){
-      const messages=flattenChatMessages(menu);
-      if(messages.length)setInitialMessages(messages);
-    }
-  },[active,initialMessages.length,menu]);
+  // Keep the opening context current while data loads; freeze it once the farmer
+  // chooses an action so earlier messages remain in the conversation.
+  if(!started.current&&!active)initialMessages.current=flattenChatMessages(menu);
   useEffect(()=>{
     const additions:(ChatHistoryLine&{animate?:boolean})[]=[];
     const prior=previous.current;
@@ -93,7 +90,7 @@ export function ApplyConversation({crop,crops,onSelect,active,menu,actions,child
         </header>
         <div className="apply-chat-transcript" ref={transcript} onScroll={event=>{const e=event.currentTarget;followLatest.current=e.scrollHeight-e.clientHeight-e.scrollTop<48;e.dataset.followLatest=String(followLatest.current);}} role="region" aria-label="Conversación de Aplicar">
           <div className="apply-chat-thread">
-            <AssistantSequence key="welcome" messages={[greeting,...initialMessages]} onProgress={scrollToLatest}/>
+            <AssistantSequence key="welcome" messages={[greeting,...initialMessages.current]} onProgress={scrollToLatest}/>
             {history.map(message=>message.animate?
               <AssistantSequence key={message.id} messages={[<div className="plan-chat-bubble bot apply-chat-success" role="status"><CheckCircle2 size={18}/>{message.text}</div>]} onProgress={scrollToLatest}/>:
               <div key={message.id} className={"plan-chat-bubble "+message.side}>{message.text}</div>)}
