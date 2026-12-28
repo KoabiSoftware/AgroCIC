@@ -1817,6 +1817,7 @@ function ReportDetail({
         {proposal.image_quality==='unclear' && <p>Puedes adjuntar una imagen más clara como seguimiento.</p>}
         {proposal.signal && <p>{proposal.signal}</p>}
         <p>{proposal.question}</p>
+        {!!proposal.related_guides?.length&&<section><strong>Fichas de consulta relacionadas (no constituyen diagnóstico)</strong><ul>{proposal.related_guides.map((guide:Row)=><li key={guide.id}>{guide.title}</li>)}</ul></section>}
         {proposal.review_requested && <p>La observación quedó en la lista de revisión agronómica.</p>}
       </section>}
       {guidance.data && (

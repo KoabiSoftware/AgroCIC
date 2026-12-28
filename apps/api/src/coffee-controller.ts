@@ -1,3 +1,7 @@
+import { localGuideImages, readGuideImage } from './local-guide-images';
+import { readFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { prepareOfficialKnowledgeImport } from './knowledge-import';
 import { BadRequestException, Body, Controller, ForbiddenException, Get, Inject, Logger, Param, ParseUUIDPipe, Patch, Post, Query, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
@@ -9,7 +13,7 @@ import { DomainService, unwrap } from './domain';
 import { AgreementDraft, CalculationRequest, CaseMessage, CaseProposal, FormulaDraft, LabDraft, LibraryEntry, ModalityConfiguration, ProductDraft, QuestionnaireDraft, ReadMessages, SoilReferenceImport, SupplierDraft } from './coffee-dto';
 import { extractSoilText } from './soil-extraction';
 import { SoilParcelService } from './soil-parcel';
-import { soilReadings } from './coffee-program';
+import { officialSoilReadings as soilReadings } from './official-drive';
 import { geoReport } from './farmer-analysis';
 import { sampleReview } from './soil-review';
 import { checked } from './soil-methods';
@@ -341,7 +345,7 @@ export class CoffeeController {
   @Get('library')
   async library(@Context() ctx: AuthRequest, @Query('q') q?: string) {
     const [catalog, reactions] = await Promise.all([
-      ctx.db.from('library_entries').select('*').eq('published',true).not('reviewed_at','is',null).order('title').limit(500),
+      ctx.db.from('library_entries').select('*').eq('published',true).not('official_drive_package_id','is',null).not('reviewed_at','is',null).order('title').limit(500),
       ctx.db.from('library_engagement').select('entry_id,favorite,helpful,feedback,emotion').eq('user_id',ctx.user.id),
     ]);
     const entries = unwrap(catalog);
@@ -490,6 +494,54 @@ export class CoffeeAdminController {
       gallery_urls:(row.gallery_paths??[]).map((p:string)=>urls.get(p)).filter(Boolean)}));
   }
 
+  // The imported knowledge is private until an administrator deliberately publishes a guide.
+  @Roles('admin') @Get('library/knowledge/local')
+  async localKnowledgePackage(@Context() ctx:AuthRequest) {
+    const path=resolve(__dirname,'../../../.local/knowledge-manifest-20261228.json');
+    try {
+      const source=await readFile(path,'utf8');
+      if(Buffer.byteLength(source,'utf8')>90*1024)throw new BadRequestException('El paquete local supera el límite.');
+      const manifest=JSON.parse(source);
+      const {manifest:normalized,...preview}=prepareOfficialKnowledgeImport(manifest);
+      return {manifest,preview};
+    } catch(error) {
+      if((error as NodeJS.ErrnoException).code==='ENOENT'){
+        const row=unwrap<{manifest:unknown}|null>(await ctx.db.from('knowledge_import_packages').select('manifest').order('created_at',{ascending:false}).limit(1).maybeSingle());
+        if(!row)return null;
+        const {manifest,...preview}=prepareOfficialKnowledgeImport(row.manifest);return {manifest,preview};
+      }
+      throw error;
+    }
+  }
+
+  @Roles('admin') @Post('library/knowledge/preview')
+  knowledgePreview(@Body() body:unknown) {
+    const {manifest, ...preview}=prepareOfficialKnowledgeImport(body);
+    return preview;
+  }
+
+  @Roles('admin') @Post('library/knowledge/import')
+  async knowledgeImport(@Context() ctx: AuthRequest, @Body() body:unknown) {
+    const request=checked(z.object({manifest:z.unknown(),sha256:z.string().regex(/^[a-f0-9]{64}$/),confirm:z.literal(true)}),body);
+    const prepared=prepareOfficialKnowledgeImport(request.manifest);
+    if(prepared.sha256!==request.sha256)throw new BadRequestException('El paquete cambió; vuelve a generar la vista previa.');
+    return unwrap(await ctx.db.rpc('import_agrocic_knowledge',{
+      p_package_id:prepared.package_id,p_sha256:prepared.sha256,p_manifest:prepared.manifest,
+      p_counts:prepared.counts,p_guides:prepared.guides,
+    }));
+  }
+
+  @Roles('admin') @Get('library/knowledge/imports')
+  async knowledgeImports(@Context() ctx: AuthRequest) {
+    return unwrap(await ctx.db.from('knowledge_import_packages').select('id,package_id,sha256,counts,created_at').order('created_at',{ascending:false}).limit(30));
+  }
+
+  @Roles('admin') @Get('library/knowledge/imports/:id')
+  async knowledgeImportDetail(@Context() ctx: AuthRequest, @Param('id',uuid) id:string) {
+    return unwrap(await ctx.db.from('knowledge_import_packages').select('*').eq('id',id).single());
+  }
+
+
   @Roles('admin','agronomist') @Get('library/feedback')
   async libraryFeedback(@Context() ctx: AuthRequest) {
     return unwrap(await ctx.db.from('guide_feedback').select('id,entry_id,emotion,helpful,feedback,rated_at,entry:library_entries(title)')
@@ -509,6 +561,22 @@ export class CoffeeAdminController {
       ...body,published:body.published ?? false,reviewed_at:body.published ? new Date().toISOString() : null,
     }).eq('id',id).select('*').single());
   }
+
+  @Roles('admin') @Get('library/:id/local-images')
+  async guideLocalImages(@Context() ctx:AuthRequest,@Param('id',uuid) id:string) {
+    const row=unwrap<{knowledge_import_key:string|null}>(await ctx.db.from('library_entries').select('knowledge_import_key').eq('id',id).single());
+    return row.knowledge_import_key?localGuideImages(row.knowledge_import_key,ctx.db):[];
+  }
+
+  @Roles('admin') @Post('library/:id/local-image')
+  async attachGuideLocalImage(@Context() ctx:AuthRequest,@Param('id',uuid) id:string,@Body() body:unknown) {
+    const input=checked(z.object({source_id:z.string().regex(/^[A-Za-z0-9_-]{5,160}$/),append:z.boolean(),confirm_rights:z.literal(true)}),body);
+    const row=unwrap<{knowledge_import_key:string|null}>(await ctx.db.from('library_entries').select('knowledge_import_key').eq('id',id).single());
+    if(!row.knowledge_import_key)throw new BadRequestException('La ficha no tiene un origen importado.');
+    const image=await readGuideImage(row.knowledge_import_key,input.source_id,ctx.db);
+    return this.uploadLibraryImage(ctx,id,{buffer:image.bytes,size:image.bytes.length,originalname:image.filename} as Express.Multer.File,input.append?'true':undefined);
+  }
+
 
   @Roles('admin','agronomist') @Post('library/:id/image')
   @UseInterceptors(FileInterceptor('file',{limits:{fileSize:10*1024*1024,files:1,fields:0}}))

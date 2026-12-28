@@ -170,23 +170,25 @@ export class DomainService {
  }
  async observationContext(ctx:AuthRequest,report:Record<string,any>) {
   const crop=await this.crop(ctx,report.crop_id);
-  const [observations,activities,soil,calculations,tasks]=await Promise.all([
+  const [observations,activities,soil,calculations,tasks,catalog]=await Promise.all([
    ctx.db.from('reports').select('kind,severity,observed_at,details').eq('crop_id',crop.id).lte('observed_at',report.observed_at).neq('id',report.id).order('observed_at',{ascending:false}).limit(12),
    ctx.db.from('activities').select('category,status,performed_at,details').eq('crop_id',crop.id).lte('performed_at',report.observed_at).order('performed_at',{ascending:false}).limit(8),
    ctx.db.from('soil_analyses').select('sampled_on,validated_parameters').eq('crop_id',crop.id).eq('review_status','validated').lte('sampled_on',report.observed_at.slice(0,10)).order('sampled_on',{ascending:false}).limit(1).maybeSingle(),
-   ctx.db.from('agronomic_calculations').select('status,created_at,input_snapshot').eq('crop_id',crop.id).lte('created_at',report.observed_at).order('created_at',{ascending:false}).limit(1).maybeSingle(),
+   Promise.resolve({data:null,error:null}),
    ctx.db.from('tasks').select('title,status,due_at,notes').eq('crop_id',crop.id).not('field_rule_id','is',null).eq('field_obsolete',false).order('due_at',{ascending:false}).limit(5),
+   ctx.db.from('library_entries').select('id,title,category,classification,symptoms,sections,stages').eq('published',true).not('official_drive_package_id','is',null).not('reviewed_at','is',null).or('crop_type_id.is.null,crop_type_id.eq.'+crop.crop_type_id).in('category',['pest','disease','deficiency']).order('title').limit(100),
   ]);
   const sample=unwrap(soil);
-  const run=unwrap(calculations);
+  void calculations;
   return {
    parcela:{cultivo:crop.crop_type?.name,etapa:crop.stage,variedad:crop.variety},
    observaciones:unwrap(observations).map(row=>({...row,details:observableDetails(row.details)})),
    labores:unwrap(activities).map(row=>({category:row.category,status:row.status,performed_at:row.performed_at,
     product:String(row.details?.product??'').slice(0,120),quantity:row.details?.quantity,unit:row.details?.unit})),
    suelo:sample ? {date:sample.sampled_on,parameters:sample.validated_parameters?.slice(0,20)} : null,
-   plan:run ? {status:run.status,date:run.created_at,method:run.input_snapshot?.method?.version} : null,
+   plan:null, // Historical calculations are kept in DB but never fed as official knowledge.
    recomendaciones:unwrap(tasks),
+   catalogo:(catalog.data??[]).filter(row=>!row.stages?.length||row.stages.includes(crop.stage)||row.id===report.details?.library_entry_id).slice(0,30).map(row=>({id:row.id,title:row.title,category:row.category,classification:row.classification,symptoms:String(row.symptoms??'').slice(0,1400),sections:(row.sections??[]).slice(0,4).map((part:Record<string,unknown>)=>({title:String(part.title??'').slice(0,120),content:String(part.content??'').slice(0,500)}))})),
   };
  }
  async recordActivity(ctx:AuthRequest,id:string,dto:ActivityDto) {

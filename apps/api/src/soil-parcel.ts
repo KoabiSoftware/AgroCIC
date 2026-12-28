@@ -2,6 +2,7 @@ import { BadRequestException, Inject, Injectable } from '@nestjs/common';
 import { DomainService, unwrap } from './domain';
 import { AuthRequest, SupabaseFactory } from './security';
 import { sampleAge } from './coffee-program';
+import {officialSoilSourceHashes} from './official-drive';
 import { parcelDistrict } from './parcel-location';
 import { chooseReference, measuredField, normalized, runMethod, type Method, type Reference, type SoilField } from './soil-methods';
 import type { SoilIssue } from './soil-review';
@@ -59,14 +60,14 @@ export class SoilParcelService {
       fields=own.validated_parameters??[];
       chosen={id:own.id,revision:own.revision,sampled_on:own.sampled_on,locality:crop.name};
       const published=admin?unwrap<Row|null>(await admin.from('coffee_programs').select('*').eq('crop_id',cropId)
-        .eq('analysis_id',own.id).eq('revision',own.revision).maybeSingle()):null;
+        .eq('analysis_id',own.id).eq('revision',own.revision).is('retired_at',null).maybeSingle()):null;
       if(published&&published.program.area===Number(crop.area_ha)&&published.program.stage===crop.stage&&
          (!plan?.details?.plants_per_ha||Number(plan.details.plants_per_ha)===published.settings.density)&&
          (!plan?.details?.target_yield_qq_ha||Number(plan.details.target_yield_qq_ha)===published.settings.target)&&
          (plan?.details?.application_history!=='previous'||Object.values(published.settings.applied??{}).some(n=>Number(n)>0))&&
          (!mode||mode===published.settings.system)&&!await this.hasNewApplications(ctx,cropId,published.approved_at))
         workbook=published.program;
-      if(!workbook)add('own_pending','Análisis propio validado','El equipo técnico debe revisar el programa de tu parcela.','Agrónomo');
+      if(!workbook)add('own_pending','Análisis propio validado','Las fórmulas del Drive se están incorporando. No se utiliza un cálculo anterior sin equivalencia comprobada.','Agrónomo');
     }else if(!mode) add('modality_missing','Datos incompletos','Selecciona la modalidad de fertilización en Aplicar.','Agricultor');
     else if(!admin) add('method_service_unavailable','Evaluación no disponible','El equipo debe revisar la configuración del servidor de cálculos.','Administración');
     else if(!method) add('method_unpublished','Método sin publicar','Publica un método operativo para el cultivo y modalidad.','Agrónomo con permiso técnico');
@@ -90,7 +91,7 @@ export class SoilParcelService {
           const latitudeMargin=15/110;
           for(let start=0;;start+=500) {
             const rows=unwrap<Row[]>(await admin.from('soil_analyses').select('id,revision,sampled_on,latitude,longitude,altitude_m,validated_parameters')
-              .eq('sample_type','reference').eq('review_status','validated').not('reference_authorized_at','is',null)
+              .eq('sample_type','reference').in('source_sha256',officialSoilSourceHashes).eq('review_status','validated').not('reference_authorized_at','is',null)
               .is('retired_at',null).is('owner_id',null)
               .gte('latitude',point.latitude-latitudeMargin).lte('latitude',point.latitude+latitudeMargin)
               .order('id').range(start,start+499));
@@ -152,7 +153,7 @@ export class SoilParcelService {
       weak_reference_no_dose:'El equipo técnico debe revisar la referencia antes de recomendar cantidades.',
       recalculation_not_configured:'El equipo técnico debe revisar cómo continuar con las aplicaciones que registraste.',
     };
-    const farmerMessage=status==='own'?(workbook?'Programa de café aprobado con tu análisis de suelo.':'Tu análisis fue validado. El programa de abonamiento está pendiente de revisión técnica.'):farmerMessages[diagnostics[0]?.code]??messages.pending_criteria;
+    const farmerMessage=status==='own'?(workbook?'Programa de café aprobado con tu análisis de suelo.':'Tu análisis fue validado. El programa estará disponible cuando se complete la implementación de las fórmulas oficiales.'):farmerMessages[diagnostics[0]?.code]??messages.pending_criteria;
     return {status:result?'calculated':'pending_configuration',result,interpretations,source:publicSource??null,source_status:status,
       source_message:messages[status],missing:diagnostics.map(item=>item.message),diagnostics,recalculation:recalcIssue,
       farmer_message:farmerMessage,parcel,plan_revision:planVersion?.revision??null,

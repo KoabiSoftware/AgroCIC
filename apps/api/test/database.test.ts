@@ -38,6 +38,8 @@ test('PostgreSQL migrations, tenant isolation, permissions and atomic workflows'
   await db.query('insert into auth.users(id,raw_user_meta_data) values($1,$2)',[LEGACY,{full_name:'Existing grower',role:'admin'}]);
   await db.exec(await readFile(resolve('../../supabase/migrations/202611100001_initial.sql'),'utf8'));
   await db.exec(await readFile(resolve('../../supabase/seed.sql'),'utf8'));
+  // This fixture exercises the historical schema, before the Drive-only migration.
+  await db.exec('update public.courses set published=true; update public.agronomic_rules set active=true');
   const repair=await readFile(resolve('../../supabase/migrations/202611100003_existing_profiles.sql'),'utf8');
   await db.exec(repair);
  for(const id of [F1,F2,AGR,ADMIN,AGR2])await db.query('insert into auth.users(id,raw_user_meta_data) values($1,$2)',[id,{full_name:'Test grower',role:'admin'}]);

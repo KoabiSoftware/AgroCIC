@@ -10,7 +10,7 @@ export const hashOriginal=(data:Buffer)=>createHash('sha256').update(data).diges
 const workbookError = () => new BadRequestException('Usa un XLSX válido, sin macros, de hasta 10 MB y 24 MB descomprimidos.');
 
 // ExcelJS reads the full archive. Inspect the bounded ZIP members before handing over the workbook.
-export async function readSoilWorkbook(bytes:Buffer) {
+export function inspectSoilWorkbookArchive(bytes:Buffer) {
   try {
     if (bytes.length<22 || bytes.length>10*1024*1024) throw workbookError();
     const end=bytes.lastIndexOf(Buffer.from([0x50,0x4b,0x05,0x06]));
@@ -18,14 +18,19 @@ export async function readSoilWorkbook(bytes:Buffer) {
     const count=bytes.readUInt16LE(end+10);
     let at=bytes.readUInt32LE(end+16);
     let total=0;
+    let externalLinks=false;
+    const names=new Set<string>();
     if (count>180 || at+bytes.readUInt32LE(end+12)!==end) throw workbookError();
     for(let i=0;i<count;i++) {
       if(bytes.readUInt32LE(at)!==0x02014b50) throw workbookError();
       const compressed=bytes.readUInt32LE(at+20), size=bytes.readUInt32LE(at+24), nameLength=bytes.readUInt16LE(at+28);
       const name=bytes.toString('utf8',at+46,at+46+nameLength), local=bytes.readUInt32LE(at+42), method=bytes.readUInt16LE(at+10);
+      if(names.has(name)||name.startsWith('/')||name.includes('\\')||name.split('/').includes('..'))throw workbookError();
+      names.add(name);
       total+=size;
+      externalLinks ||= /externallinks/i.test(name);
       const printerMetadata=/^xl\/printerSettings\/printerSettings\d+\.bin$/i.test(name);
-      if(total>24*1024*1024 || size>10*1024*1024 || /vbaproject|externallinks/i.test(name) || (/\.bin$/i.test(name) && !printerMetadata) ||
+      if(total>24*1024*1024 || size>10*1024*1024 || /vbaproject/i.test(name) || (/\.bin$/i.test(name) && !printerMetadata) ||
         bytes.readUInt32LE(local)!==0x04034b50 || ![0,8].includes(method)) throw workbookError();
       const start=local+30+bytes.readUInt16LE(local+26)+bytes.readUInt16LE(local+28);
       if(start+compressed>end) throw workbookError();
@@ -34,7 +39,15 @@ export async function readSoilWorkbook(bytes:Buffer) {
       if(decoded.length!==size || (/\.xml$/i.test(name) && /<!\s*(?:DOCTYPE|ENTITY)\b/i.test(decoded.toString()))) throw workbookError();
       at+=46+nameLength+bytes.readUInt16LE(at+30)+bytes.readUInt16LE(at+32);
     }
-    if (at!==end) throw workbookError();
+    if (at!==end || !names.has("[Content_Types].xml") || !names.has("xl/workbook.xml")) throw workbookError();
+    return {externalLinks,memberCount:count,uncompressedBytes:total};
+  } catch { throw workbookError(); }
+}
+
+export async function readSoilWorkbook(bytes:Buffer) {
+  try {
+    const archive=inspectSoilWorkbookArchive(bytes);
+    if(archive.externalLinks)throw workbookError();
     const book=new Workbook();
     await book.xlsx.load(Uint8Array.from(bytes).buffer);
     if(!book.worksheets.length || book.worksheets.length>25) throw workbookError();

@@ -1,4 +1,5 @@
 "use client";
+import {DriveSourcesPanel} from "./drive-sources-panel";
 import {Folder,FolderOpen} from "lucide-react";
 import {useState} from "react";
 import {useApi} from "./auth-provider";
@@ -28,6 +29,7 @@ export function SoilLibrary({revision,refresh}:{revision:number;refresh:()=>void
  return <>
   <section><h2>Fuentes y muestreos</h2>
    <p>Respalda informes y libros de cálculo. Los GeoJSON de análisis también permiten crear muestras. Para cargar filas de Excel usa Análisis de suelo → Importar archivos y ubicaciones.</p>
+   <DriveSourcesPanel refresh={refresh}/>
    <div className="soil-inline">
     <label>Archivo privado<input disabled={busy} type="file" accept=".xlsx,.geojson,.pdf" onChange={e=>{setFile(e.target.files?.[0]);setPreview(undefined);setMessage("");}}/></label>
     {file?.name.toLowerCase().endsWith(".geojson")&&<label>Prefijo del lote<input value={prefix} disabled={busy} onChange={e=>{setPrefix(e.target.value);setPreview(undefined);}}/></label>}
@@ -47,6 +49,7 @@ export function SoilLibrary({revision,refresh}:{revision:number;refresh:()=>void
       const r=await api<Row>("/soil-workspace/sources/"+item.sha256);
       const link=document.createElement("a");link.href=r.signedUrl;link.rel="noreferrer";link.click();
     })}>Descargar original</button></div>
+    {item.summary.archive_only&&<p role="status">{item.summary.issue}</p>}
     {!!item.summary.count&&<p>{item.summary.count} puntos · {item.summary.alerts} con datos pendientes o diferencias de ubicación</p>}
     {(["extraction","products"] as const).map(key=>item.summary[key]?.length>0&&<details key={key}>
       <summary>{key==="extraction"?"Extracción por rendimiento":"Fuentes de nutrientes"} · {item.summary[key].length} filas</summary>

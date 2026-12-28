@@ -1,0 +1,12 @@
+.local/
+.env
+.env.*
+!.env.example
+.vercel/
+node_modules/
+**/node_modules/
+**/dist/
+**/.next/
+*.zip
+*.xlsx
+*.geojson

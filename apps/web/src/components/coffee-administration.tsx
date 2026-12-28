@@ -1,5 +1,7 @@
 "use client";
 
+import { LocalGuideImages } from "./local-guide-images";
+import { KnowledgeImportPanel } from "./knowledge-import-panel";
 import {guideSectionText, type GuideSection} from "@/lib/guide-sections";
 import { useState, useEffect, type FormEvent } from "react";
 import {ImagePlus, Pencil, Plus, Search, BookOpen, ArrowLeft} from "lucide-react";
@@ -154,6 +156,7 @@ export function GuideAdministration() {
     </div>
     {(error||library.error) && <p role="alert">{error||library.error}</p>}
     {notice && <p className="alert alert-success" role="status">{notice}</p>}
+    {!editing&&!inbox&&profile?.role==="admin"&&<KnowledgeImportPanel onImported={()=>setRevision(value=>value+1)}/>}
     {!editing&&<nav className="ag-tabs" aria-label="Contenido de guías">
       <button aria-pressed={!inbox} onClick={()=>setInbox(false)}>Fichas</button>
       <button aria-pressed={inbox} onClick={()=>setInbox(true)}>Opiniones de agricultores {guideFeedback.data&&<span>{guideFeedback.data.length}</span>}</button>
@@ -229,6 +232,7 @@ export function GuideAdministration() {
         <label>Clasificación específica<input name="classification" maxLength={160} defaultValue={entry?.classification}/></label>
         </fieldset>
         <fieldset disabled={busy}><legend>2 · Fotos de campo</legend>
+          {entry?.knowledge_import_key&&profile?.role==="admin"&&<LocalGuideImages key={entry.id} entryId={entry.id} onAttached={saved=>{setEntry(previous=>({...previous,...saved}));setRevision(value=>value+1);}}/>}
           <label>Foto de portada<input type="file" name="image_file" accept="image/jpeg,image/png,image/webp" onChange={e=>previewFiles(e.target.form!)}/></label>
           <label>Galería adicional ({entry?.gallery_paths?.length||0} de 5)<input type="file" name="gallery" multiple accept="image/jpeg,image/png,image/webp" onChange={e=>previewFiles(e.target.form!)}/></label>
           <small>JPG, PNG o WebP de hasta 10 MB por imagen. La portada se puede reemplazar.</small>

@@ -2,7 +2,7 @@ import {BadRequestException} from '@nestjs/common';
 import {z} from 'zod';
 import {SupabaseClient} from '@supabase/supabase-js';
 import {parcelDistrict} from './parcel-location';
-import {fieldCatalog,hashOriginal,readSoilWorkbook,xlsxMime} from './soil-workbook';
+import {fieldCatalog,hashOriginal,inspectSoilWorkbookArchive,readSoilWorkbook,xlsxMime} from './soil-workbook';
 import {checked,SoilField} from './soil-methods';
 import {unwrap} from './domain';
 
@@ -65,6 +65,9 @@ export async function describeFile(name:string,bytes:Buffer,prefix:string){
  }
  if(/\.pdf$/i.test(name)&&bytes.subarray(0,5).toString()==='%PDF-')return {mime:'application/pdf',summary:{type:'Informe de laboratorio'}};
  if(!/\.xlsx$/i.test(name)) throw new BadRequestException('Elige un PDF, XLSX o GeoJSON de muestras.');
+ const archive=inspectSoilWorkbookArchive(bytes);
+ if(archive.externalLinks) return {mime:xlsxMime,summary:{archive_only:true,external_links:true,
+  issue:'El original contiene enlaces a otro libro. Se conserva como fuente documental, sin ejecutar fórmulas ni habilitar cálculos dependientes.'}};
  const book=await readSoilWorkbook(bytes);
  const sheets=book.worksheets.map(sheet=>{
   let formulas=0;

@@ -6,9 +6,9 @@ insert into public.crop_types(id,slug,name,image,active) values
  ('00000000-0000-4000-a000-000000000004','otro','Otro cultivo','hero-farm.webp',true)
 on conflict(id) do nothing;
 insert into public.courses(id,slug,title,description,image,published) values
- ('10000000-0000-4000-a000-000000000001','observa-tu-cultivo','Observa tu cultivo','Aprende a describir y registrar lo que ves en tus plantas.','farmer.webp',true),
- ('10000000-0000-4000-a000-000000000002','conoce-tu-suelo','Conoce tu suelo','Organiza observaciones y documentos del suelo de tu parcela.','soil.webp',true),
- ('10000000-0000-4000-a000-000000000003','buenas-practicas','Buenas prácticas en el campo','Lleva un registro claro de tus labores y herramientas.','tools.webp',true)
+ ('10000000-0000-4000-a000-000000000001','observa-tu-cultivo','Observa tu cultivo','Aprende a describir y registrar lo que ves en tus plantas.','farmer.webp',false),
+ ('10000000-0000-4000-a000-000000000002','conoce-tu-suelo','Conoce tu suelo','Organiza observaciones y documentos del suelo de tu parcela.','soil.webp',false),
+ ('10000000-0000-4000-a000-000000000003','buenas-practicas','Buenas prácticas en el campo','Lleva un registro claro de tus labores y herramientas.','tools.webp',false)
 on conflict(id) do nothing;
 insert into public.lessons(id,course_id,title,body,position) values
  ('20000000-0000-4000-a000-000000000001','10000000-0000-4000-a000-000000000001','Cómo observar las hojas','Observa cambios de color, forma o textura. Describe lo que ves sin asumir una causa. En el reporte, indica si observaste pocas o muchas plantas afectadas y cuándo comenzó el cambio. Una fotografía por sí sola puede no ser suficiente para identificar el problema.',1),
@@ -22,6 +22,6 @@ insert into public.lessons(id,course_id,title,body,position) values
  ('20000000-0000-4000-a000-000000000009','10000000-0000-4000-a000-000000000003','Revisa tu historial','Consulta las labores de cada cultivo por separado. Un registro guardado sin conexión sigue pendiente hasta que la aplicación confirme su sincronización. Tu aprendizaje se conserva entre campañas y no desbloquea ni bloquea ayuda agronómica.',3)
 on conflict(id) do nothing;
 insert into public.agronomic_rules(id,slug,title,body,active) values
- ('30000000-0000-4000-a000-000000000001','registro-con-contexto','Registrar con contexto','Conserva fecha, ubicación, fotos generales y cercanas, y una descripción de los cambios observados. No confirmes causas sólo por el color de las hojas.',true),
- ('30000000-0000-4000-a000-000000000002','plan-con-revision','Plan con revisión profesional','La información del suelo, cultivo, etapa e historial debe revisarse antes de recomendar aplicaciones. La lluvia o la actividad en la app no ajustan automáticamente las dosis.',true)
+ ('30000000-0000-4000-a000-000000000001','registro-con-contexto','Registrar con contexto','Conserva fecha, ubicación, fotos generales y cercanas, y una descripción de los cambios observados. No confirmes causas sólo por el color de las hojas.',false),
+ ('30000000-0000-4000-a000-000000000002','plan-con-revision','Plan con revisión profesional','La información del suelo, cultivo, etapa e historial debe revisarse antes de recomendar aplicaciones. La lluvia o la actividad en la app no ajustan automáticamente las dosis.',false)
 on conflict(id) do nothing;

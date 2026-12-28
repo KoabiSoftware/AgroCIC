@@ -58,6 +58,8 @@ class ReportAssistantPage extends StatelessWidget {
               Text(stringOf(result['signal'])),
             gap,
             Surface(child: Text(stringOf(result['question']))),
+            if (asList(result['related_guides']).isNotEmpty) const SectionTitle('Fichas relacionadas (no constituyen diagnóstico)'),
+            for (final item in asList(result['related_guides'])) Text(stringOf(item['title'])),
             if (result['review_requested'] == true)
               const Text(
                 'La observación quedó en la lista de revisión agronómica.',

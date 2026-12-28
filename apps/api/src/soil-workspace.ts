@@ -1,3 +1,6 @@
+import {remoteDriveAssets,signedDriveAsset} from './drive-assets';
+import {inspectOfficialWorkbook} from './official-workbook';
+import { localDriveSources, readLocalDriveSource } from './local-drive-sources';
 import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Header, Inject, NotFoundException, Param, ParseUUIDPipe, Post, Query, Res, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import type { Response } from 'express';
@@ -6,7 +9,8 @@ import { z } from 'zod';
 import sharp from 'sharp';
 import { AuthRequest, Context, Roles, SupabaseFactory } from './security';
 import { unwrap } from './domain';
-import {coffeeFields,coffeeProgram,coffeeSettings,extraction,organic,products,soilReadings} from './coffee-program';
+import {coffeeFields} from './coffee-program';
+import {officialCalculationUnavailable,officialInterpretationHash,officialSoilSourceHashes,officialSoilReadings as soilReadings} from './official-drive';
 import { extractSoilText } from './soil-extraction';
 import { checked, measuredField, methodChecks, methodDraft, number, soilField, verifyMethod } from './soil-methods';
 import { lamasWorkbookHash, sampleReview } from './soil-review';
@@ -81,8 +85,37 @@ export async function soilSignedUrl(ctx:AuthRequest,path:string) {
 export class SoilWorkspaceController {
   constructor(@Inject(SupabaseFactory) private readonly factory:SupabaseFactory) {}
 
+  @Roles('admin') @Get('official-drive-assets')
+  async officialAssets(@Context() ctx:AuthRequest) {
+    return (await remoteDriveAssets(ctx.db)).map(({relative_path,sha256,filename,folder,size,mime_type,eligible_soil})=>({relative_path,sha256,filename,folder,size,mime_type,eligible_soil}));
+  }
+  @Roles('admin') @Get('official-drive-assets/:hash')
+  async officialAsset(@Context() ctx:AuthRequest,@Param('hash') hash:string) {return signedDriveAsset(ctx.db,hash);}
+
+  @Roles('admin') @Get('drive-sources')
+  async driveSources(@Context() ctx:AuthRequest) {
+    return (await localDriveSources(ctx.db)).map(row=>({sha256:row.sha256,filename:row.path.split('/').at(-1),folder:row.path.split('/')[0],size:row.size}));
+  }
+
+  @Roles('admin') @Get('drive-sources/:hash/formulas')
+  async verifyDriveFormulas(@Context() ctx:AuthRequest,@Param('hash') hash:string) {
+    const file=await readLocalDriveSource(hash,ctx.db);
+    return inspectOfficialWorkbook(file.bytes);
+  }
+
+  @Roles('admin') @Post('drive-sources/:hash')
+  async driveSource(@Context() ctx:AuthRequest,@Param('hash') hash:string,@Body() body:unknown) {
+    const {confirm}=checked(z.object({confirm:z.string().regex(/^[a-f0-9]{64}$/).optional()}),body??{});
+    const source=await readLocalDriveSource(hash,ctx.db);
+    const existing=unwrap<Row|null>(await ctx.db.from('soil_sources').select('summary').eq('sha256',hash).maybeSingle());
+    const prefix=existing?.summary?.prefix??('DRIVE26-'+hash.slice(0,8));
+    const file={originalname:source.filename,buffer:source.bytes,size:source.bytes.length} as Express.Multer.File;
+    return this.sourceUpload(ctx,file,{prefix,...(confirm?{confirm}: {})});
+  }
+
+
   @Get('sources') async sources(@Context() ctx:AuthRequest){
-    return unwrap(await ctx.db.from('soil_sources').select('sha256,filename,summary,created_at').order('created_at',{ascending:false}));
+    return unwrap(await ctx.db.from('soil_sources').select('sha256,filename,summary,created_at').in('sha256',officialSoilSourceHashes).order('created_at',{ascending:false}));
   }
 
   @Get('sources/:hash') async downloadSource(@Context() ctx:AuthRequest,@Param('hash') hash:string){
@@ -177,15 +210,15 @@ export class SoilWorkspaceController {
     const sample=unwrap<Row|null>(result);
     if(!sample) throw new NotFoundException('Análisis no encontrado.');
     const history=unwrap(await ctx.db.from('soil_analysis_revisions').select('*').eq('analysis_id',id).order('revision',{ascending:false}).limit(100));
-    const source=unwrap<Row|null>(await ctx.db.from('soil_sources').select('summary').eq('sha256','962fbeeedf7a55bc65d2cea53dccf6180677683a39f0dac212bccb130de367da').maybeSingle());
+    const source=unwrap<Row|null>(await ctx.db.from('soil_sources').select('summary').eq('sha256',officialInterpretationHash).maybeSingle());
     const comparison=compareSheet(sample.review_status==='validated'?sample.validated_parameters:sample.proposed_parameters,source?.summary?.sheets?.[0]?.rules??[]);
     const current=sample.crop_id&&sample.sample_type==='own' ? await this.currentPlan(ctx,sample.crop_id):null;
     const previous=sample.crop_id&&sample.review_status==='validated'&&process.env.SUPABASE_SERVICE_ROLE_KEY?
       unwrap<Row|null>(await this.factory.admin().from('coffee_programs').select('settings,approved_at').eq('analysis_id',id)
-        .eq('revision',sample.revision).maybeSingle()):null;
+        .eq('revision',sample.revision).is('retired_at',null).maybeSingle()):null;
     const fields=sample.review_status==='validated'?sample.validated_parameters:sample.proposed_parameters;
     return {...sample,...sampleReview(sample),history,comparison,readings:soilReadings(fields??[]),
-      workbook:{current,previous,catalog:coffeeFields,products:Object.keys(products),organic,targets:Object.keys(extraction)}};
+      workbook:{current,previous,catalog:coffeeFields,products:[],organic:[],targets:[],unavailable_reason:officialCalculationUnavailable}};
   }
 
   private async currentPlan(ctx:AuthRequest,crop:string){
@@ -197,27 +230,8 @@ export class SoilWorkspaceController {
 
   @Post('samples/:id/program')
   async program(@Context() ctx:AuthRequest,@Param('id',uuid) id:string,@Body() body:unknown){
-    const settings=checked(coffeeSettings,body);
-    const sample=unwrap<Row>(await ctx.db.from('soil_analyses').select('*').eq('id',id).single());
-    const crop=unwrap<Row>(await ctx.db.from('crops').select('*,crop_type:crop_types(slug)').eq('id',sample.crop_id).single());
-    const today=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Lima',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
-    const program=coffeeProgram(sample,crop,settings,today);
-    if(settings.publish){
-      if(!settings.confirm)throw new BadRequestException('Confirma la revisión técnica antes de publicar.');
-      const plan=await this.currentPlan(ctx,crop.id);
-      if((plan.system&&plan.system!==settings.system)||(plan.target&&Number(plan.target)!==settings.target)||
-         (plan.density&&Number(plan.density)!==settings.density))
-        throw new ConflictException('El sistema, la densidad y la meta deben coincidir con el plan actual de la parcela.');
-      if(plan.previous&&!Object.values(settings.applied).some(kg=>kg>0))
-        throw new ConflictException('Registra las cantidades ya aplicadas en esta campaña antes de publicar.');
-      const latest=unwrap<Row>(await ctx.db.from('soil_analyses').select('id').eq('crop_id',crop.id)
-        .eq('sample_type','own').eq('review_status','validated').is('retired_at',null).lte('sampled_on',today)
-        .order('sampled_on',{ascending:false}).order('validated_at',{ascending:false}).order('id').limit(1).single());
-      if(latest.id!==id)throw new ConflictException('Usa el análisis propio validado más reciente.');
-      unwrap(await this.factory.admin().from('coffee_programs').upsert({analysis_id:id,crop_id:crop.id,revision:sample.revision,
-        approved_by:ctx.user.id,approved_at:new Date().toISOString(),settings,program}));
-    }
-    return program;
+    // Legacy mixed/approximated program is preserved for historical tests, never issued as a current dose.
+    throw new ConflictException(officialCalculationUnavailable);
   }
 
   @Get('samples/:id/original')
