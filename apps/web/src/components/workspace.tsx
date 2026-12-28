@@ -961,7 +961,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
                     <div className="apply-chat-actions apply-menu-grid">
                       <ApplyAction primary title={latestPlan?"Actualizar mi plan":"Comenzar mi plan"} icon={<MessageCircle size={18}/>} disabled={!planReady||busy} onClick={()=>open("plan",editablePlan)}/>
                       {latestPlan&&<ApplyAction title="Ver mi plan" icon={<FileText size={18}/>} disabled={busy} onClick={()=>open("plan-detail",latestPlan)}/>}
-                      <ApplyAction title="Análisis de suelo" icon={<FileText size={18}/>} disabled={busy} onClick={()=>open("parcel-service",undefined,"soil")}/>
+                      <ApplyAction title="Subir análisis de suelo" icon={<FileText size={18}/>} disabled={busy} onClick={()=>open("parcel-service",undefined,"soil")}/>
                       <ApplyAction title="Recomendación" icon={<Leaf size={18}/>} disabled={busy} onClick={()=>open("apply-recommendation")}/>
                       <ApplyAction title={"Mis labores"+(pending.length?" ("+pending.length+")":"")} icon={<CalendarDays size={18}/>} disabled={busy} onClick={()=>open("apply-agenda")}/>
                       <ApplyAction title="Seguimiento" icon={<History size={18}/>} disabled={busy} onClick={()=>open("apply-followup")}/>

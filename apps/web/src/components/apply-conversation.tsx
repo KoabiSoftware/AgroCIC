@@ -1,6 +1,6 @@
 "use client";
 import {useCallback,useEffect,useId,useRef,useState,type ReactNode} from "react";
-import {CheckCircle2,ChevronRight,ChevronUp,MapPin,MessagesSquare,X} from "lucide-react";
+import {CheckCircle2,ChevronRight,MapPin,MessagesSquare,X} from "lucide-react";
 import {label,type Crop} from "@/lib/types";
 import {AssistantSequence,ApplyHistoryContext,flattenChatMessages,type ChatHistoryLine} from "./assistant-sequence";
 import "./fertilization-chat.css";
@@ -25,11 +25,12 @@ export function ApplyConversation({crop,crops,onSelect,active,menu,actions,child
   const transcript=useRef<HTMLDivElement>(null);
   const trigger=useRef<HTMLButtonElement>(null);
   const closeButton=useRef<HTMLButtonElement>(null);
+  const optionsTrigger=useRef<HTMLButtonElement>(null);
+  const lastOpener=useRef<HTMLButtonElement|null>(null);
   const profileId=useId();
   const [profileOpen,setProfileOpen]=useState(false);
-  const [actionsOpen,setActionsOpen]=useState(true);
-  const actionsId=useId();
-  const closeProfile=()=>{setProfileOpen(false);trigger.current?.focus();};
+  const closeProfile=useCallback(()=>{setProfileOpen(false);lastOpener.current?.focus({preventScroll:true});},[]);
+  const openProfile=(opener:HTMLButtonElement|null)=>{lastOpener.current=opener;setProfileOpen(true);};
   const scrollToLatest=()=>{const el=transcript.current;if(el)el.scrollTop=el.scrollHeight;};
   const greeting=<div className="plan-chat-bubble bot apply-intro-bubble"><strong>¡Hola!</strong><p>¿Qué te gustaría hacer hoy en <b>{crop.name}</b>?</p></div>;
   const [initialMessages,setInitialMessages]=useState<ReactNode[]>(()=>flattenChatMessages(menu));
@@ -73,20 +74,19 @@ export function ApplyConversation({crop,crops,onSelect,active,menu,actions,child
   useEffect(()=>{
     if(!profileOpen)return;
     closeButton.current?.focus();
-    const keydown=(event:KeyboardEvent)=>{if(event.key==="Escape"){event.preventDefault();setProfileOpen(false);trigger.current?.focus();}};
+    const keydown=(event:KeyboardEvent)=>{if(event.key==="Escape"){event.preventDefault();closeProfile();}};
     window.addEventListener("keydown",keydown);
     return ()=>window.removeEventListener("keydown",keydown);
-  },[profileOpen]);
+  },[profileOpen,closeProfile]);
   return <section className="apply-conversation" aria-label="Chat de Aplicar">
     <div className={"apply-conversation-grid"+(profileOpen?" profile-open":"")}>
       <div className="apply-chat-main">
         <header className="apply-conversation-header">
           <button type="button" ref={trigger} className="apply-profile-trigger" aria-expanded={profileOpen} aria-controls={profileId}
-            aria-label={profileOpen?"Cerrar perfil del asistente":"Abrir perfil del asistente"} onClick={()=>profileOpen?closeProfile():setProfileOpen(true)}>
+            aria-label={profileOpen?"Cerrar perfil del asistente":"Abrir perfil del asistente"} onClick={()=>profileOpen?closeProfile():openProfile(trigger.current)}>
             <img className="apply-floating-mascot" src="/images/gallito.webp" alt="" draggable={false}/>
             <span>Asistente de campo <ChevronRight size={15} aria-hidden="true"/></span>
           </button>
-          {actions&&<button type="button" className="apply-shortcut-icon" aria-label={actionsOpen?"Ocultar opciones del chat":"Mostrar opciones del chat"} title="Opciones del chat" aria-expanded={actionsOpen} aria-controls={actionsId} onClick={()=>setActionsOpen(open=>!open)}><MessagesSquare size={16} aria-hidden="true"/></button>}
         </header>
         <div className="apply-chat-transcript" ref={transcript} role="region" aria-label="Conversación de Aplicar">
           <div className="apply-chat-thread">
@@ -101,22 +101,26 @@ export function ApplyConversation({crop,crops,onSelect,active,menu,actions,child
             {error&&<div className="plan-chat-bubble bot apply-chat-error" role="alert">{error}</div>}
           </div>
         </div>
-        {actions&&<footer className="apply-action-dock" aria-label="Opciones de Aplicar">
-          <div className="apply-dock-heading">
-            <button type="button" className="apply-dock-toggle" aria-expanded={actionsOpen} aria-controls={actionsId} onClick={()=>setActionsOpen(open=>!open)}><span>Opciones</span><ChevronUp size={17} className={actionsOpen?"":"closed"} aria-hidden="true"/></button>
-          </div>
-          <div id={actionsId} hidden={!actionsOpen}>{actions}</div>
+        {actions&&<footer className="apply-options-footer">
+          <button type="button" ref={optionsTrigger} className="apply-open-options" aria-expanded={profileOpen} aria-controls={profileId} onClick={()=>profileOpen?closeProfile():openProfile(optionsTrigger.current)}><span>Abrir opciones</span><ChevronRight size={18} aria-hidden="true"/></button>
         </footer>}
       </div>
       {profileOpen&&<>
       <button type="button" className="apply-profile-backdrop" aria-label="Cerrar perfil" tabIndex={-1} onClick={closeProfile}/>
       <aside id={profileId} className="apply-assistant-profile" aria-label="Perfil del asistente">
-        <div className="apply-profile-tools"><button type="button" ref={closeButton} onClick={closeProfile} aria-label="Cerrar perfil del asistente"><X size={21}/></button></div>
-        <div className="apply-profile-identity">
-          <img className="apply-profile-mascot" src="/images/gallito.webp" alt="Mascota de AgroCIC" draggable={false}/>
-          <h2>Asistente de campo</h2>
-          <p>AgroCIC</p>
+        <div className="apply-profile-tools">
+          <div className="apply-profile-identity">
+            <img className="apply-profile-mascot" src="/images/gallito.webp" alt="Mascota de AgroCIC" draggable={false}/>
+            <div><h2>Asistente de campo</h2><p>AgroCIC</p></div>
+          </div>
+          <button type="button" ref={closeButton} onClick={closeProfile} aria-label="Cerrar perfil del asistente"><X size={19}/></button>
         </div>
+        {actions&&<section className="apply-profile-section apply-profile-options" aria-label="Opciones del chat" onClick={event=>{
+          if(event.target instanceof Element&&event.target.closest("button.apply-action:not(:disabled)"))closeProfile();
+        }}>
+          <h3><MessagesSquare size={17} aria-hidden="true"/> Opciones</h3>
+          {actions}
+        </section>}
         <div className="apply-profile-section">
           <h3><MapPin size={17} aria-hidden="true"/> Mi parcela</h3>
           <label className="apply-conversation-parcel"><span className="apply-visually-hidden">Seleccionar parcela</span><select aria-label="Seleccionar parcela" value={crop.id} disabled={busy} onChange={e=>{const next=crops.find(c=>c.id===e.target.value);if(next)onSelect(next);}}>{crops.map(c=><option value={c.id} key={c.id}>{c.name}</option>)}</select></label>
