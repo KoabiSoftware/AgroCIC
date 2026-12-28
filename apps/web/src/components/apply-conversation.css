@@ -84,10 +84,10 @@
 }
 @container(max-width:819px){
   .apply-chat-main{height:clamp(430px,calc(100dvh - 145px),1000px)}
-  .apply-conversation-grid.profile-open{height:clamp(430px,calc(100dvh - 145px),1000px);grid-template-rows:minmax(0,1fr) minmax(0,44%)}
-  .apply-conversation-grid.profile-open .apply-chat-main{height:100%;min-height:0}
-  .apply-assistant-profile{height:100%;border-left:0;border-top:1px solid var(--app-border)}
+  .apply-conversation-grid.profile-open{grid-template-rows:none}
+  .apply-assistant-profile{position:absolute;right:clamp(.7rem,3vw,2rem);bottom:3.8rem;width:min(310px,calc(100% - 1.4rem));height:auto;max-height:min(76%,460px);z-index:10;border:1px solid var(--app-border);border-radius:20px;background:var(--app-surface);box-shadow:0 8px 28px #0003}
   .apply-profile-tools{padding:.3rem 2.8rem}.apply-profile-identity{flex-direction:row;gap:.35rem;text-align:left}.apply-profile-mascot{width:32px;height:36px}.apply-profile-tools button{top:.2rem}.apply-profile-tabs{padding:.2rem .5rem .35rem}
+  .apply-assistant-profile .apply-profile-section{padding:.45rem .55rem .7rem}.apply-assistant-profile .apply-profile-options .apply-action{border-radius:22px;border:1px solid var(--app-border);min-height:44px;background:var(--app-raised)}.apply-assistant-profile .apply-profile-options .apply-action:hover,.apply-assistant-profile .apply-profile-options .apply-action.primary{background:var(--app-green-soft)}
 }
 @container(max-width:460px){
   .apply-chat-thread{gap:.7rem}
@@ -122,4 +122,4 @@
 
 .apply-profile-trigger>span{border:1px solid var(--app-border)}
 
-@media(max-width:1023px){.apply-workspace .apply-chat-main{height:max(340px,calc(100dvh - 150px - env(safe-area-inset-bottom)));max-height:none}.apply-workspace .apply-chat-transcript{padding-bottom:4.6rem}.apply-workspace .apply-conversation-grid.profile-open{height:max(340px,calc(100dvh - 150px - env(safe-area-inset-bottom)))}.apply-workspace .apply-conversation-grid.profile-open .apply-chat-main{height:100%;min-height:0}}
+@media(max-width:1023px){.apply-workspace .apply-chat-main{height:max(340px,calc(100dvh - 150px - env(safe-area-inset-bottom)));max-height:none}.apply-workspace .apply-chat-transcript{padding-bottom:4.6rem}}

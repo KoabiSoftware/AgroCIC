@@ -1,5 +1,6 @@
 "use client";
 import "./farmer-workspace.css";
+import {ProfileOverview} from "./profile-overview";
 import {FieldGuidance} from "./field-guidance";
 import {FertilizationChat} from "./fertilization-chat";
 import {ApplyConversation,ApplyAction} from "./apply-conversation";
@@ -1032,19 +1033,11 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
             <div className="account-page-content">
               {embedded && accountPage && <div className="workspace-module-actions"><button type="button" className="button button-outline" onClick={()=>open("professional-access")}><ShieldCheck size={17}/> Acceso profesional</button></div>}
               {!embedded && auth.profile.role==="admin" && <div className="workspace-module-actions"><Link href="/panel" className="button button-outline"><ShieldCheck size={17}/> Volver a Gestionar</Link></div>}
-              <section className="card field-identity">
-                <div className="profile-header"><AccountAvatar/><div>
-                  <h2>{userName}</h2><p>{auth.session.user.email}</p>
-                  <small>{label(auth.profile.role)} · Plan {auth.profile.modality==="premium"?"Premium":"Gratuito"}</small>
-                </div></div>
-                <button className="button button-outline" onClick={()=>setProfilePane("personal")}>Editar perfil</button>
-              </section>
-              {fieldExperience && <div className="profile-shortcuts">
-                <button onClick={()=>goToFarmerView("progress")}><strong>{progress.data?.level?.label??"Progreso"}</strong>
-                  <span>{progress.data?progress.data.points+" puntos · "+(progress.data.available_coins??progress.data.points)+" monedas":"Ver mi progreso"}</span></button>
-                <button onClick={()=>goToFarmerView("learning")}><strong>Capacitaciones</strong><span>Ver cursos y canjes</span></button>
-              </div>}
-              <nav className="profile-panes" aria-label="Secciones del perfil">
+              <ProfileOverview name={userName} email={auth.session.user.email} phone={auth.profile.phone} role={label(auth.profile.role)} plan={auth.profile.modality==="premium"?"Premium":"Gratuito"} avatar={<AccountAvatar/>} onEdit={()=>{setProfilePane("personal");requestAnimationFrame(()=>document.getElementById("profile-sections")?.scrollIntoView({block:"start",behavior:"smooth"}));}}
+                accounts={<AccountMenu presentation="profile" logout={logout} from={embedded?"manage":"field"}/>}
+                progress={fieldExperience?{title:progress.data?.level?.label??"Progreso",description:progress.data?`${progress.data.points} puntos · ${progress.data.available_coins??progress.data.points} monedas`:"Ver mi progreso",onClick:()=>void goToFarmerView("progress")}:undefined}
+                onLearning={fieldExperience?()=>void goToFarmerView("learning"):undefined}/>
+              <nav id="profile-sections" className="profile-panes" aria-label="Secciones del perfil">
                 {[[ "parcel","Mi campo"],["personal","Mis datos"],["settings","Preferencias"],["plan","Mi plan"],["security","Seguridad"]].map(([id,name])=>
                   <button key={id} aria-pressed={profilePane===id} onClick={()=>setProfilePane(id)}>{name}</button>)}
               </nav>

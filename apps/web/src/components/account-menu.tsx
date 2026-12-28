@@ -74,7 +74,7 @@ export function PersonAvatar({source}:{source?:string|null}) {
   return <span className="account-avatar">{source&&source!==failed ? <img key={source} src={source} loading="eager" alt="" onError={()=>setFailed(source)} /> : null}<UserRound size={18} aria-hidden /></span>;
 }
 
-export function AccountMenu({logout,from="field",onProfile}:{logout:()=>void;from?:"field"|"manage";onProfile?:()=>void}) {
+export function AccountMenu({logout,from="field",onProfile,presentation="menu"}:{logout:()=>void;from?:"field"|"manage";onProfile?:()=>void;presentation?:"menu"|"profile"}) {
   const {profile,session,otherAccounts}=useAuth();
   const [prompt,setPrompt]=useState<AccountPrompt|null>(null);
   const [busy,setBusy]=useState(false);
@@ -112,6 +112,24 @@ export function AccountMenu({logout,from="field",onProfile}:{logout:()=>void;fro
     }
   }
   const multiple=otherAccounts.length>0;
+  const accountList=<div className="account-list">
+        {multiple&&<div className="account-list-title">Cambiar de cuenta</div>}
+        {otherAccounts.map(account=><div key={account.slot} className="account-choice">
+          <button type="button" disabled={busy} onClick={()=>change(account)} aria-label={`Cambiar a ${account.email}`}>
+            <span className="account-avatar" aria-hidden>{(account.name||account.email).trim().slice(0,1).toUpperCase()}</span>
+            <span><strong>{account.name||label(account.role)}</strong><small>{label(account.role)}</small><small>{account.email}</small></span>
+          </button>
+          <button type="button" aria-label={`Quitar ${account.email} de este navegador`} title="Quitar cuenta" disabled={busy}
+            onClick={()=>show({kind:"remove",account})}><X size={16}/></button>
+        </div>)}
+        {busy&&!prompt&&<small role="status">Cambiando de cuenta…</small>}
+        <button type="button" disabled={busy} onClick={()=>show({kind:"add"})}><UserRoundPlus size={17}/> Agregar cuenta</button>
+      </div>;
+  if(presentation==="profile")return <>
+    <div className="profile-accounts-current"><AccountAvatar/><span><strong>{name||label(profile.role)}</strong><small>{current.email}</small><small>{label(profile.role)}</small></span><Check size={17} aria-label="Cuenta activa"/></div>
+    <div className="profile-accounts-list">{accountList}{error&&!prompt&&<p role="alert">{error}</p>}</div>
+    {prompt&&<AccountDialog prompt={prompt} busy={busy} error={error} close={()=>show(null)} submit={change}/>}
+  </>;
   return <><details className="global-account" ref={menu} onKeyDown={event=>{
     if(event.key==="Escape" && menu.current?.open){close();menu.current.querySelector("summary")?.focus();}
   }}>
@@ -125,19 +143,7 @@ export function AccountMenu({logout,from="field",onProfile}:{logout:()=>void;fro
       {onProfile ? <button type="button" onClick={()=>{close();onProfile();}}><UserRound size={16} /> Ver perfil</button> :
         <Link href={`/cuenta?desde=${from}`} onClick={close}><UserRound size={16} /> Ver perfil</Link>}
       {profile.role === "admin" && from === "field" && <Link href="/panel" onClick={close}><ShieldCheck size={16}/> Volver a Gestionar</Link>}
-      <div className="account-list">
-        {multiple&&<div className="account-list-title">Cambiar de cuenta</div>}
-        {otherAccounts.map(account=><div key={account.slot} className="account-choice">
-          <button type="button" disabled={busy} onClick={()=>change(account)} aria-label={`Cambiar a ${account.email}`}>
-            <span className="account-avatar" aria-hidden>{(account.name||account.email).trim().slice(0,1).toUpperCase()}</span>
-            <span><strong>{account.name||label(account.role)}</strong><small>{label(account.role)}</small><small>{account.email}</small></span>
-          </button>
-          <button type="button" aria-label={`Quitar ${account.email} de este navegador`} title="Quitar cuenta" disabled={busy}
-            onClick={()=>show({kind:"remove",account})}><X size={16}/></button>
-        </div>)}
-        {busy&&!prompt&&<small role="status">Cambiando de cuenta…</small>}
-        <button type="button" disabled={busy} onClick={()=>show({kind:"add"})}><UserRoundPlus size={17}/> Agregar cuenta</button>
-      </div>
+      {accountList}
       <button type="button" disabled={busy} onClick={()=>{close();logout();}}><LogOut size={16} /> {multiple?"Cerrar todas las sesiones":"Cerrar sesión"}</button>
     </div>
   </details>

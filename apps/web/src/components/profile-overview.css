@@ -1,0 +1,47 @@
+/* Account dashboard uses the same neutral surfaces as the connected workspace. */
+.profile-dashboard{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:16px;align-items:start}
+.profile-dashboard-main,.profile-dashboard-side{display:grid;gap:14px;min-width:0}
+.workspace .profile-dashboard .card{margin:0;min-width:0;border:1px solid var(--app-border);border-radius:17px;box-shadow:none;background:var(--app-surface)}
+.workspace .profile-dashboard .profile-cover-card{overflow:hidden;padding:0}
+.profile-cover-art{position:relative;isolation:isolate;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;min-height:clamp(125px,15vw,175px);padding:1rem clamp(1rem,3vw,1.7rem) 2rem;overflow:hidden;background:var(--app-raised);color:var(--app-text)}
+.profile-cover-art:before{content:"";position:absolute;z-index:-1;inset:0 0 0 32%;background:var(--app-text);opacity:.24;mask:url('/images/agrocic-profile-cover.svg') center right / auto 100% no-repeat;pointer-events:none}
+.profile-cover-art span{font-size:clamp(1.55rem,3.5vw,2.65rem);font-weight:800;letter-spacing:-.08em;line-height:1.1}
+.profile-cover-art small{font-size:clamp(.64rem,1.2vw,.8rem);font-weight:550;max-width:38%;line-height:1.35;color:var(--app-muted);margin-top:.35rem}
+.profile-cover-identity{position:relative;display:flex;align-items:center;flex-wrap:wrap;gap:.75rem;padding:.7rem clamp(.85rem,2vw,1.35rem) 1.15rem}
+.profile-cover-avatar{display:grid;place-items:center;width:76px;height:76px;margin-top:-36px;flex:none;border-radius:50%;border:4px solid var(--app-surface);background:var(--app-surface)}
+.profile-cover-avatar .account-avatar{width:100%;height:100%;border:1px solid var(--app-border);background:var(--app-raised)}
+.profile-cover-avatar .account-avatar svg{width:30px;height:30px}
+.profile-cover-name{flex:1;min-width:0;overflow-wrap:anywhere}
+.profile-cover-name h2{font-size:clamp(1.25rem,2vw,1.65rem);margin:0 0 .15rem;line-height:1.2}
+.profile-cover-name p{font-size:.87rem;color:var(--app-muted);margin:0 0 .45rem}
+.profile-role-label{display:inline-block;font-size:.75rem;font-weight:650;padding:.3rem .55rem;border-radius:20px;background:var(--app-raised);color:var(--app-text)}
+.profile-cover-identity .button{flex:none;min-height:40px;border-radius:22px}
+.workspace .profile-dashboard :is(.profile-quick-card,.profile-account-summary,.profile-linked-card){padding:1rem}
+.profile-dashboard :is(.profile-quick-card,.profile-account-summary,.profile-linked-card) h2{display:flex;align-items:center;gap:.45rem;margin:0 0 .65rem;font-size:1.05rem;line-height:1.3}
+.profile-dashboard h2 svg{flex:none;color:var(--app-accent)}
+.profile-quick-list{display:grid;gap:.45rem}
+.workspace .profile-quick-list button{display:flex;align-items:center;gap:.65rem;text-align:left;width:100%;padding:.65rem;border:0;border-radius:12px;min-height:56px;background:var(--app-raised);color:var(--app-text);cursor:pointer}
+.workspace .profile-quick-list button:hover{background:var(--app-green-soft)}
+.profile-quick-icon{display:grid;place-items:center;width:38px;height:38px;flex:none;border-radius:10px;background:var(--app-surface);color:var(--app-accent)}
+.profile-quick-list button>span:nth-child(2){display:grid;flex:1;min-width:0;gap:.15rem;overflow-wrap:anywhere}
+.profile-quick-list button>svg:last-child{flex:none;color:var(--app-muted)}
+.profile-quick-list strong{font-size:.88rem}.profile-quick-list small{color:var(--app-muted);font-size:.79rem}
+.profile-account-summary dl{display:grid;gap:.65rem;margin:0;min-width:0}
+.profile-account-summary dl>div+div{padding-top:.65rem;border-top:1px solid var(--app-border)}
+.profile-account-summary dt{font-size:.78rem;color:var(--app-muted);margin-bottom:.2rem}.profile-account-summary dd{font-size:.91rem;overflow-wrap:anywhere;font-weight:600;margin:0}
+.profile-accounts-current{display:flex;align-items:center;gap:.55rem;padding:.65rem;background:var(--app-raised);border:1px solid var(--app-border);border-radius:11px;min-width:0}
+.profile-accounts-current>span:nth-child(2),.profile-accounts-list .account-choice button:first-child>span:nth-child(2){display:grid;min-width:0;flex:1;gap:.12rem;overflow-wrap:anywhere}
+.profile-accounts-current>svg{flex:none;color:var(--app-accent)}
+.profile-accounts-current strong,.profile-accounts-list strong{font-size:.86rem}.profile-accounts-current small,.profile-accounts-list small{font-size:.75rem;color:var(--app-muted);overflow-wrap:anywhere}
+.profile-accounts-list .account-list{display:grid;border:0;margin:.45rem 0 0;padding:0;gap:.25rem}
+.profile-accounts-list .account-list-title{padding:.5rem 0 .2rem}
+.workspace .profile-accounts-list .account-choice{gap:.2rem;border-bottom:1px solid var(--app-border);padding:.15rem 0}
+.workspace .profile-accounts-list .account-choice button,.workspace .profile-accounts-list .account-list>button{display:flex;align-items:center;gap:.5rem;text-align:left;min-height:42px;border:0;border-radius:9px;background:transparent;color:var(--app-text);cursor:pointer}
+.workspace .profile-accounts-list .account-choice button:hover,.workspace .profile-accounts-list .account-list>button:hover{background:var(--app-raised)}
+.workspace .profile-accounts-list .account-choice button:last-child{color:var(--app-muted);padding:.55rem;flex:none}
+.workspace .profile-accounts-list .account-list>button{justify-content:center;margin-top:.25rem;padding:.55rem;border:1px solid var(--app-border);color:var(--app-accent);font-weight:650}
+.account-page-content>.profile-panes{margin:1rem 0;scroll-margin-top:70px}
+@media(max-width:900px){.profile-dashboard{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:12px}.profile-cover-identity .button{margin-left:auto}.profile-cover-art small{max-width:65%}}
+@media(max-width:650px){.account-page-content{display:flex;flex-direction:column;gap:.75rem}.account-page-content>.workspace-module-actions{order:-1}.profile-dashboard,.profile-dashboard-main,.profile-dashboard-side{display:contents}.profile-cover-card{order:0}.account-page-content>.profile-panes{order:1;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin;margin:0;gap:0}.account-page-content>.profile-panes button{flex:none;white-space:nowrap;padding:.7rem .45rem;font-size:.8rem}.account-page-content>.field-profile-grid{order:2;width:100%}.profile-quick-card{order:3}.profile-account-summary{order:4}.profile-linked-card{order:5}.profile-cover-identity{gap:.55rem;padding:.65rem .8rem 1rem}.profile-cover-avatar{width:62px;height:62px;margin-top:-30px}.profile-cover-avatar .account-avatar svg{width:24px;height:24px}.profile-cover-identity .button{padding:.5rem .65rem;font-size:.82rem}.profile-cover-art{min-height:120px}.profile-cover-art small{max-width:52%}}
+
+@media(max-width:350px){.account-page-content>.profile-panes{flex-wrap:wrap;overflow-x:visible}.account-page-content>.profile-panes button{min-height:38px;padding:.45rem .5rem}}
