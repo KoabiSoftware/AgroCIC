@@ -3,6 +3,7 @@ import "./fertilization-chat.css";
 import {useEffect,useRef,useState,type FormEvent} from "react";
 import {CheckCircle2,ChevronLeft,WifiOff} from "lucide-react";
 import {AssistantAvatar} from "./apply-conversation";
+import {TypingBubble} from "./assistant-sequence";
 import type {Crop,Row} from "@/lib/types";
 import {answerText,initialPlanChat,planDraftKey,planQuestions,readPlanDraft,updatePlanAnswer,valueKeys,type PlanChatDraft} from "@/lib/fertilization-chat";
 
@@ -40,7 +41,7 @@ export function FertilizationChat({crop,previous,userId,recordId,busy,onClose,on
   },[]);
   useEffect(()=>{
     setTyping(true);
-    const timer=window.setTimeout(()=>setTyping(false),window.matchMedia("(prefers-reduced-motion: reduce)").matches?0:420);
+    const timer=window.setTimeout(()=>setTyping(false),window.matchMedia("(prefers-reduced-motion: reduce)").matches?0:650);
     return ()=>window.clearTimeout(timer);
   },[draft.step]);
   useEffect(()=>{
@@ -50,9 +51,10 @@ export function FertilizationChat({crop,previous,userId,recordId,busy,onClose,on
     if(!question||typing||busy||sending)return;
     if(chosen===undefined&&editor.current&&Array.from(editor.current.querySelectorAll<HTMLInputElement|HTMLTextAreaElement|HTMLSelectElement>("input,textarea,select")).some(el=>!el.reportValidity()))return;
     const values=chosen===undefined?draft.values:updatePlanAnswer(draft.values,question.key,chosen);
+    setTyping(true);
     save({...draft,values,step:Math.min(planQuestions.length,draft.step+1)});
   };
-  const back=(step:number)=>save({...draft,step:Math.max(0,step)});
+  const back=(step:number)=>{if(step!==draft.step)setTyping(true);save({...draft,step:Math.max(0,step)});};
   const final=!question;
   const submit=async(event:FormEvent<HTMLFormElement>)=>{
     event.preventDefault();
@@ -85,7 +87,7 @@ export function FertilizationChat({crop,previous,userId,recordId,busy,onClose,on
         <div className="plan-chat-bubble bot">{q.prompt}</div>
         <div className="plan-chat-bubble farmer"><span>{answerText(q,draft.values)}</span><button type="button" className="plan-chat-edit" disabled={busy||sending} onClick={()=>back(index)} aria-label={"Editar: "+q.prompt}>Editar</button></div>
       </div>)}
-      {typing?<div className="plan-chat-bubble bot plan-chat-typing" aria-label="Preparando la siguiente pregunta"><i/><i/><i/><small>Escribiendo…</small></div>:question?<div className="plan-chat-bubble bot" key={question.key}><strong>{question.prompt}</strong>{question.hint&&<p>{question.hint}</p>}</div>:<div className="plan-chat-bubble bot"><CheckCircle2 size={19}/><strong>¡Ya tenemos tus datos!</strong><p>Revisa tus respuestas y guarda la configuración. El equipo técnico revisará los datos; no se generan dosis sin una base validada.</p></div>}
+      {typing?<TypingBubble/>:question?<div className="plan-chat-bubble bot" key={question.key}><strong>{question.prompt}</strong>{question.hint&&<p>{question.hint}</p>}</div>:<div className="plan-chat-bubble bot"><CheckCircle2 size={19}/><strong>¡Ya tenemos tus datos!</strong><p>Revisa tus respuestas y guarda la configuración. El equipo técnico revisará los datos; no se generan dosis sin una base validada.</p></div>}
     <div className="plan-chat-composer">
       {!typing&&question&&<div ref={editor} className="plan-chat-editor plan-chat-bubble bot">
         {question.options?<div className="plan-chat-options">{question.options.map(option=><button key={option.value} type="button" className={"plan-chat-option"+(draft.values[question.key]===option.value?" selected":"")} onClick={()=>advance(option.value)}>{option.label}</button>)}</div>:

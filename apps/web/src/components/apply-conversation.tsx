@@ -1,7 +1,8 @@
 "use client";
 import {useEffect,useId,useRef,useState,type ReactNode} from "react";
-import {CheckCircle2,ChevronLeft,ChevronRight,MapPin,X} from "lucide-react";
+import {CheckCircle2,ChevronLeft,ChevronRight,ChevronUp,MapPin,X} from "lucide-react";
 import {label,type Crop} from "@/lib/types";
+import {AssistantSequence,flattenChatMessages} from "./assistant-sequence";
 import "./fertilization-chat.css";
 import "./apply-conversation.css";
 
@@ -17,8 +18,8 @@ export function ApplyAction({title,description,icon,onClick,disabled,primary=fal
   </button>;
 }
 
-export function ApplyConversation({crop,crops,onSelect,active,menu,children,onBack,busy,notice,error}:{
-  crop:Crop;crops:Crop[];onSelect:(crop:Crop)=>void;active?:{key:string;label:string};menu:ReactNode;children?:ReactNode;
+export function ApplyConversation({crop,crops,onSelect,active,menu,actions,children,onBack,busy,notice,error}:{
+  crop:Crop;crops:Crop[];onSelect:(crop:Crop)=>void;active?:{key:string;label:string};menu:ReactNode;actions?:ReactNode;children?:ReactNode;
   onBack:()=>void;busy:boolean;notice?:string;error?:string;
 }){
   const transcript=useRef<HTMLDivElement>(null);
@@ -26,7 +27,12 @@ export function ApplyConversation({crop,crops,onSelect,active,menu,children,onBa
   const closeButton=useRef<HTMLButtonElement>(null);
   const profileId=useId();
   const [profileOpen,setProfileOpen]=useState(false);
+  const [actionsOpen,setActionsOpen]=useState(true);
+  const actionsId=useId();
   const closeProfile=()=>{setProfileOpen(false);trigger.current?.focus();};
+  const scrollToLatest=()=>{const el=transcript.current;if(el)el.scrollTop=el.scrollHeight;};
+  const greeting=<div className="plan-chat-bubble bot apply-intro-bubble"><strong>¡Hola!</strong><p>¿Qué te gustaría hacer hoy en <b>{crop.name}</b>?</p></div>;
+  const confirmation=notice?<div className="plan-chat-bubble bot apply-chat-success" role="status"><CheckCircle2 size={19}/>{notice}</div>:null;
   useEffect(()=>{
     const el=transcript.current;if(el)el.scrollTop=active||notice||error?el.scrollHeight:0;
   },[active?.key,notice,error]);
@@ -49,15 +55,17 @@ export function ApplyConversation({crop,crops,onSelect,active,menu,children,onBa
         </header>
         <div className="apply-chat-transcript" ref={transcript} role="region" aria-label="Conversación de Aplicar">
           <div className="apply-chat-thread">
-            <div className="plan-chat-bubble bot apply-intro-bubble"><strong>¡Hola!</strong><p>¿Qué te gustaría hacer hoy en <b>{crop.name}</b>?</p></div>
-            {active?<><div className="plan-chat-bubble farmer">{active.label}</div>
-              <div className="apply-chat-content" key={active.key}>{children}</div>
-              <button type="button" className="apply-chat-back" disabled={busy} onClick={onBack}><ChevronLeft size={16}/> Volver al menú</button>
-            </>:menu}
-            {notice&&<div className="plan-chat-bubble bot apply-chat-success" role="status"><CheckCircle2 size={19}/>{notice}</div>}
+            {active?<>{greeting}<div className="plan-chat-bubble farmer">{active.label}</div>
+              <AssistantSequence key={active.key} messages={[<div className="apply-chat-content">{children}</div>]} onProgress={scrollToLatest}/>
+              {confirmation}
+            </>:<AssistantSequence key="menu" messages={[greeting,...(confirmation?[confirmation]:[]),...flattenChatMessages(menu)]} onProgress={scrollToLatest}/>}
             {error&&<div className="plan-chat-bubble bot apply-chat-error" role="alert">{error}</div>}
           </div>
         </div>
+        {active?<footer className="apply-action-dock apply-action-dock-back"><button type="button" className="apply-chat-back" disabled={busy} onClick={onBack}><ChevronLeft size={16}/> Volver a opciones</button></footer>:actions&&<footer className="apply-action-dock" aria-label="Opciones de Aplicar">
+          <button type="button" className="apply-dock-toggle" aria-expanded={actionsOpen} aria-controls={actionsId} onClick={()=>setActionsOpen(open=>!open)}><span>Opciones</span><ChevronUp size={17} className={actionsOpen?"":"closed"} aria-hidden="true"/></button>
+          <div id={actionsId} hidden={!actionsOpen}>{actions}</div>
+        </footer>}
       </div>
       {profileOpen&&<>
       <button type="button" className="apply-profile-backdrop" aria-label="Cerrar perfil" tabIndex={-1} onClick={closeProfile}/>

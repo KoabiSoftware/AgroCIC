@@ -573,8 +573,7 @@
   .farmer-app-layout.sidebar-collapsed .farmer-navigation>button:hover,.farmer-app-layout.sidebar-collapsed .farmer-navigation>button[aria-current=page]{background:var(--app-raised);color:var(--app-text)}
   .farmer-app-layout.sidebar-collapsed .farmer-navigation>button[aria-current=page] span{background:transparent}
   .farmer-app-layout.sidebar-collapsed .farmer-navigation>button[aria-label=Perfil]{margin-top:auto}
-  .farmer-app-layout.sidebar-collapsed .farmer-navigation .sidebar-signature{order:-1;margin:0 0 5px;padding:5px 0;border:0;--logo-height:34px}
-  .farmer-app-layout.sidebar-collapsed .farmer-navigation .sidebar-signature .brand-mark{width:31px;height:34px;background-image:url("/images/logo-icon.webp");background-size:contain;background-position:center;background-repeat:no-repeat}
+  .farmer-app-layout.sidebar-collapsed .farmer-navigation .sidebar-signature{display:none}
 }
 .workspace.farmer-app-layout.apply-workspace .workspace-topbar{background:transparent;border:0;border-radius:0;margin:0;padding:7px clamp(12px,2vw,28px);min-height:48px;box-shadow:none}
 .workspace.farmer-app-layout.apply-workspace .workspace-topbar .workspace-module-title{font-size:1rem;color:var(--app-muted);font-weight:650}

@@ -1,0 +1,120 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="480" viewBox="0 0 480 480" fill="none">
+  <!-- Original AgroCIC nature doodles: gallito de las rocas, birds, coffee and plants. -->
+  <defs>
+    <g id="gallito">
+      <path d="M14 32C9 21 13 9 24 4c12-6 27 1 29 12 1 5-1 10-6 14l8 4-10 3c-1 12-10 20-21 20-5 0-9-2-12-5L3 59l4-13c-2-5 1-11 7-14Z"/>
+      <path d="M17 34c6-4 16-2 20 4-3 8-8 13-18 15M21 39l10 2M31 57l-2 7m-5 0 5-3 6 3M39 54l1 7m-4 1 4-3 6 3"/>
+      <circle cx="40" cy="25" r="2.4"/><path d="M17 17c4-7 16-10 24-6m-7 3c-4 1-8 4-9 8"/>
+    </g>
+    <g id="littlebird">
+      <path d="M5 28c10 1 13-5 17-12 3-6 11-9 17-4l6 1-5 5c4 13-8 24-22 19l-12 5 4-10-5-4Z"/>
+      <path d="M18 26c4-5 11-5 16 0-4 5-9 7-15 7m6 5 1 7m-4 0 4-3 4 3"/><circle cx="35" cy="16" r="1.5"/>
+    </g>
+    <g id="hummingbird">
+      <path d="M12 30c9-4 12-7 18-13 5-6 13-6 17-1l16-5-15 10c-2 9-8 13-18 15l-18 9 8-12-8-3Z"/>
+      <path d="M27 22C22 9 16 3 6 2c-1 13 6 23 18 26m7-9C34 7 40 3 49 2c0 9-5 14-13 17"/><circle cx="42" cy="17" r="1.7"/>
+    </g>
+    <g id="leaf">
+      <path d="M7 34C3 10 23 3 42 5c0 19-10 35-32 32M6 40 36 12M18 28l-1-13m8 7 12 0"/>
+    </g>
+    <g id="sprout">
+      <path d="M24 43V22M24 24C10 24 4 16 4 5c13 0 20 7 20 19ZM24 20C24 8 33 3 45 4c0 12-7 17-21 16M8 44h32"/>
+      <path d="M11 12l13 12m14-15L24 20"/>
+    </g>
+    <g id="coffee">
+      <path d="M4 52C16 43 26 30 42 5M17 37C5 38 2 27 4 20c10 1 16 5 16 13M27 25c1-10 8-17 17-19 3 12-3 20-14 22M12 44c11-2 18 3 20 12-10 4-17 1-20-8"/>
+      <circle cx="27" cy="39" r="5"/><circle cx="36" cy="33" r="5"/><circle cx="38" cy="44" r="5"/><path d="M29 36v6m8-12v6m1 5v6"/>
+    </g>
+    <g id="flower">
+      <circle cx="23" cy="23" r="5"/><path d="M23 18C5 9 13 1 23 10 33 1 41 9 23 18M28 23c9-18 17-10 8 0 9 10 1 18-8 0M23 28c18 9 10 17 0 8-10 9-18 1 0-8M18 23C9 41 1 33 10 23 1 13 9 5 18 23"/>
+    </g>
+    <g id="butterfly">
+      <path d="M24 19C7-3 1 12 8 23c-6 4-5 15 5 15 5 0 10-6 11-13M26 19C43-3 49 12 42 23c6 4 5 15-5 15-5 0-10-6-11-13M25 15v19M25 17l-5-8m5 8 5-8"/>
+      <path d="M12 17l7 4m13 0 7-4"/>
+    </g>
+    <g id="rabbit">
+      <path d="M12 24C5 6 10 0 15 12l4 10c-1-18 7-24 9-9l-1 10c12 2 17 10 14 17-2 7-11 10-23 7C8 44 5 32 12 24Z"/>
+      <circle cx="15" cy="33" r="1.6"/><circle cx="29" cy="33" r="1.6"/><path d="M21 38l3 3 3-3m-3 3v3m-16-7-6-2m7 6-6 2m35-6 6-2m-6 6 6 2"/>
+    </g>
+    <g id="bee">
+      <ellipse cx="25" cy="24" rx="13" ry="9"/><path d="M20 16c-10-17 7-17 5 0m3 0c2-15 16-8 8 1m-13 0 3 16m3-17 3 15m-19-7-7 4m31-9 5-5m-4 8 5 0"/><circle cx="34" cy="23" r="1.2"/>
+    </g>
+    <g id="mushroom">
+      <path d="M4 24C5-1 45-1 46 24c-12 6-30 6-42 0Zm16 4v16c3 4 7 4 10 0V28"/>
+      <circle cx="16" cy="14" r="3"/><circle cx="34" cy="18" r="3"/><circle cx="26" cy="7" r="2"/>
+    </g>
+    <g id="sun">
+      <circle cx="24" cy="24" r="11"/><path d="M24 4v5m0 30v5M4 24h5m30 0h5M10 10l4 4m20 20 4 4M38 10l-4 4M14 34l-4 4"/>
+    </g>
+    <g id="cloud">
+      <path d="M7 24c-5-1-5-10 2-11 1-11 14-14 19-5 8-4 17 2 16 10 9 0 10 10 2 11H9c-2 0-3-2-2-5Zm10 10-3 6m14-6-3 6m14-6-3 6"/>
+    </g>
+    <g id="tree">
+      <path d="M25 47V29M25 34l-9-8m9 4 9-8M15 30c-11 4-18-8-10-15-1-9 10-14 17-8 10-10 23-1 22 8 11 9 0 21-10 16"/>
+      <path d="M16 47h19"/>
+    </g>
+    <g id="watering">
+      <path d="M16 20h22v24H16ZM16 25C1 12-4 39 16 37m22-10 15-10 4 5-19 16M20 20v-8h16v8m20-4v-4m5 3 3-3m-3 8 4-1"/>
+    </g>
+    <g id="smallleaf"><path d="M2 15C3 4 10 1 18 2c0 8-4 14-12 15m-4 1 13-13"/></g>
+    <g id="spark"><path d="M8 1v14M1 8h14"/></g>
+    <g id="drop"><path d="M8 1C6 7 1 12 1 16c0 10 15 10 15 0 0-4-6-10-8-15Z"/></g>
+  </defs>
+  <g stroke="#788b75" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" opacity=".29">
+    <use href="#gallito" transform="translate(18 17) rotate(-13 28 28)"/>
+    <use href="#leaf" transform="translate(105 24) rotate(22 24 24)"/>
+    <use href="#littlebird" transform="translate(172 10) rotate(9 22 22)"/>
+    <use href="#coffee" transform="translate(248 23) rotate(-16 27 27)"/>
+    <use href="#flower" transform="translate(321 17) rotate(20 23 23)"/>
+    <use href="#hummingbird" transform="translate(397 23) rotate(-14 30 25)"/>
+    <use href="#bee" transform="translate(47 105) rotate(16 24 23)"/>
+    <use href="#sprout" transform="translate(128 94) rotate(-14 24 23)"/>
+    <use href="#rabbit" transform="translate(213 100) rotate(16 24 23)"/>
+    <use href="#butterfly" transform="translate(297 100) rotate(-20 24 23)"/>
+    <use href="#tree" transform="translate(379 102) rotate(12 24 23)"/>
+    <use href="#coffee" transform="translate(12 187) rotate(18 22 28)"/>
+    <use href="#littlebird" transform="translate(98 178) rotate(-18 22 23)"/>
+    <use href="#sun" transform="translate(174 181)"/>
+    <use href="#gallito" transform="translate(245 174) rotate(12 28 29) scale(.94)"/>
+    <use href="#mushroom" transform="translate(335 180) rotate(-10 24 23)"/>
+    <use href="#leaf" transform="translate(415 179) rotate(35 22 23)"/>
+    <use href="#cloud" transform="translate(31 270) rotate(-9 26 24)"/>
+    <use href="#butterfly" transform="translate(113 265) rotate(19 24 23)"/>
+    <use href="#leaf" transform="translate(199 272) rotate(-24 22 23)"/>
+    <use href="#watering" transform="translate(268 264) rotate(9 30 24)"/>
+    <use href="#hummingbird" transform="translate(355 267) rotate(11 30 23)"/>
+    <use href="#sprout" transform="translate(432 267) rotate(-15 24 23) scale(.78)"/>
+    <use href="#gallito" transform="translate(13 365) rotate(12 29 30) scale(.82)"/>
+    <use href="#flower" transform="translate(92 354) rotate(-15 22 22)"/>
+    <use href="#tree" transform="translate(173 358) rotate(5 24 23)"/>
+    <use href="#coffee" transform="translate(248 354) rotate(18 24 23)"/>
+    <use href="#rabbit" transform="translate(337 356) rotate(-15 23 23)"/>
+    <use href="#littlebird" transform="translate(416 355) rotate(12 25 24)"/>
+    <use href="#sprout" transform="translate(48 443) rotate(-12 24 23) scale(.76)"/>
+    <use href="#bee" transform="translate(125 436) rotate(-26 25 23) scale(.8)"/>
+    <use href="#mushroom" transform="translate(195 437) scale(.84)"/>
+    <use href="#hummingbird" transform="translate(280 438) rotate(-10 30 23) scale(.74)"/>
+    <use href="#leaf" transform="translate(372 437) rotate(23 24 24) scale(.82)"/>
+    <use href="#smallleaf" transform="translate(83 73) rotate(23 9 9)"/>
+    <use href="#smallleaf" transform="translate(165 69) rotate(-24 9 9)"/>
+    <use href="#drop" transform="translate(235 72) scale(.76)"/>
+    <use href="#spark" transform="translate(310 76) scale(.7)"/><use href="#smallleaf" transform="translate(392 71) rotate(45 9 9)"/>
+    <use href="#spark" transform="translate(15 146) scale(.75)"/><use href="#drop" transform="translate(100 151) scale(.7)"/>
+    <use href="#smallleaf" transform="translate(188 147) rotate(18 9 9)"/><use href="#spark" transform="translate(273 147) scale(.7)"/>
+    <use href="#drop" transform="translate(353 155) scale(.65)"/><use href="#smallleaf" transform="translate(455 146) rotate(-40 9 9)"/>
+    <use href="#smallleaf" transform="translate(76 242) rotate(35 9 9)"/><use href="#spark" transform="translate(161 242) scale(.8)"/>
+    <use href="#drop" transform="translate(234 240) scale(.7)"/><use href="#smallleaf" transform="translate(322 242) rotate(-25 9 9)"/>
+    <use href="#spark" transform="translate(400 242) scale(.7)"/>
+    <use href="#drop" transform="translate(13 333) scale(.78)"/><use href="#smallleaf" transform="translate(83 329) rotate(-12 9 9)"/>
+    <use href="#spark" transform="translate(166 333) scale(.8)"/><use href="#smallleaf" transform="translate(239 328) rotate(38 9 9)"/>
+    <use href="#drop" transform="translate(326 327) scale(.8)"/><use href="#spark" transform="translate(413 329) scale(.75)"/>
+    <use href="#smallleaf" transform="translate(9 432) rotate(20 9 9)"/><use href="#spark" transform="translate(88 420) scale(.74)"/>
+    <use href="#smallleaf" transform="translate(157 422) rotate(-40 9 9)"/><use href="#drop" transform="translate(242 424) scale(.75)"/>
+    <use href="#spark" transform="translate(326 419) scale(.7)"/><use href="#smallleaf" transform="translate(446 428) rotate(25 9 9)"/>
+    <circle cx="158" cy="38" r="2.5"/><circle cx="10" cy="88" r="2"/><circle cx="290" cy="84" r="2.4"/><circle cx="469" cy="72" r="2.2"/>
+    <circle cx="70" cy="164" r="2.7"/><circle cx="145" cy="161" r="2.4"/><circle cx="320" cy="160" r="2.5"/><circle cx="421" cy="155" r="2"/>
+    <circle cx="23" cy="250" r="2"/><circle cx="198" cy="247" r="2.4"/><circle cx="306" cy="239" r="2.3"/><circle cx="463" cy="242" r="2"/>
+    <circle cx="55" cy="343" r="2.5"/><circle cx="190" cy="330" r="2"/><circle cx="287" cy="335" r="2.5"/><circle cx="452" cy="334" r="2"/>
+    <circle cx="77" cy="421" r="2.4"/><circle cx="211" cy="423" r="2"/><circle cx="304" cy="426" r="2.3"/><circle cx="410" cy="421" r="2.5"/>
+  </g>
+</svg>

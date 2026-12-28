@@ -14,6 +14,10 @@ self.addEventListener("message", event => {
       const shell = await fetch(shellUrl, { credentials: "omit", cache: "no-store" });
       if (!shell.ok || shell.redirected) throw new Error("Unavailable workspace");
       const assetPaths = new Set(event.data.assets.map(url => new URL(url, self.location.origin)).filter(publicAsset).map(url => url.href));
+      // Keep the original chat artwork available with the downloaded field workspace.
+      for (const path of ["/images/gallito.webp", "/images/agrocic-chat-wallpaper.svg"]) {
+        assetPaths.add(new URL(path, self.location.origin).href);
+      }
       const html = await shell.clone().text();
       for (const match of html.matchAll(/(?:src|href)="(\/_next\/static\/[^"#]+)"/g)) {
         assetPaths.add(new URL(match[1], self.location.origin).href);

@@ -11,7 +11,7 @@
 .apply-mascot-avatar{position:relative;display:block;overflow:hidden;flex:0 0 44px;width:44px;height:44px;border-radius:50%;background:#fbede2;border:1px solid #e9b997}
 .apply-mascot-avatar img{position:absolute;max-width:none;width:242%;height:auto;left:-63%;top:-7%;pointer-events:none}
 .apply-mascot-avatar.large{width:116px;height:116px;flex:none;margin:0 auto}
-.apply-chat-transcript{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;background:transparent;padding:.25rem clamp(.65rem,3vw,2rem) 1.25rem}
+.apply-chat-transcript{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;background-color:var(--app-bg);background-image:url("/images/agrocic-chat-wallpaper.svg");background-size:420px 420px;background-repeat:repeat;padding:.25rem clamp(.65rem,3vw,2rem) 1.25rem}
 .apply-chat-thread{display:flex;flex-direction:column;gap:.8rem;width:100%;max-width:850px;margin:0 auto;min-width:0}
 .apply-chat-thread>.plan-chat-bubble,.apply-chat-content>.plan-chat-bubble.bot{max-width:min(88%,730px);font-size:1rem;padding:.85rem 1.1rem;border-radius:22px;box-shadow:none;border:0;line-height:1.5}
 .apply-chat-thread>.plan-chat-bubble.bot{border-bottom-left-radius:8px;background:var(--app-raised)}
@@ -97,3 +97,23 @@
   .plan-chat-inline .plan-chat-editor{width:100%;max-width:100%}
   .plan-chat-inline .plan-chat-inputs input{flex-basis:110px}
 }
+
+@media(prefers-reduced-motion:no-preference){.apply-chat-thread .plan-chat-bubble{animation:apply-message-appear .18s ease-out both}@keyframes apply-message-appear{from{opacity:0;translate:0 5px}to{opacity:1;translate:0 0}}}
+.apply-chat-thread .plan-chat-typing{width:fit-content;min-height:43px;padding:.65rem .9rem}
+
+
+/* Navigation actions are not conversation messages. Keep them in their own bottom strip. */
+.apply-action-dock{flex-shrink:0;max-width:900px;width:calc(100% - 24px);align-self:center;margin:.45rem auto .7rem;padding:.65rem .8rem .8rem;border-radius:20px;background:var(--app-surface);border:1px solid var(--app-border)}
+.apply-dock-toggle{display:flex;align-items:center;justify-content:space-between;width:100%;border:0;background:transparent;color:var(--app-text);font:inherit;font-size:.86rem;font-weight:650;cursor:pointer;padding:.2rem .35rem .5rem}
+.apply-dock-toggle svg.closed{rotate:180deg}
+.apply-action-dock [hidden]{display:none}
+.apply-action-dock .apply-menu-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:.4rem}
+.apply-action-dock .apply-action{min-height:42px;padding:.5rem .65rem;border-radius:12px}
+.apply-action-dock .apply-action-text strong{font-size:.85rem}
+.apply-action-dock .apply-action-arrow{width:14px;flex-basis:14px}
+.apply-action-dock .apply-action-icon{width:19px;flex-basis:19px}
+.apply-action-dock details{margin-top:.5rem;font-size:.85rem}
+.apply-action-dock-back{padding:.4rem .65rem;width:fit-content;align-self:flex-start;margin-left:clamp(10px,3vw,2rem)}
+.apply-action-dock-back .apply-chat-back{background:transparent}
+@container(max-width:720px){.apply-action-dock .apply-menu-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@container(max-width:460px){.apply-action-dock{width:calc(100% - 12px);margin:.4rem auto;padding:.42rem .45rem .5rem;border-radius:16px}.apply-action-dock .apply-action{min-height:39px;padding:.38rem .45rem;gap:.35rem}.apply-action-dock .apply-action-arrow{display:none}.apply-action-dock .apply-action-text strong{font-size:.78rem}.apply-action-dock .apply-action-icon{flex-basis:17px}}
