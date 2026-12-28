@@ -2,7 +2,7 @@
 import "./farmer-workspace.css";
 import {FieldGuidance} from "./field-guidance";
 import {FertilizationChat} from "./fertilization-chat";
-import {ApplyConversation} from "./apply-conversation";
+import {ApplyConversation,ApplyAction} from "./apply-conversation";
 import {MessageCircle} from "lucide-react";
 import { landingImage, useLandingStatus } from "./platform-status";
 import { useState, useEffect, useCallback, useId, useRef, FormEvent, type ReactNode } from "react";
@@ -959,28 +959,24 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
                 } as Row)[modal.type]||"Continuar"}:undefined}
                 onBack={()=>{closeModal();setFailure("");}}
                 menu={<>
-                  <div className="plan-chat-bubble bot">
-                    <strong>Tu plan de fertilización</strong>
-                    {latestPlan?<p>Tu plan está {label(latestPlan.status).toLowerCase()}. Puedes revisarlo o actualizar tus datos.</p>:<p>Empecemos con los datos de tu cultivo. Te haré una pregunta a la vez.</p>}
+                  <div className="plan-chat-bubble bot apply-menu-bubble">
+                    <div className="apply-menu-title"><span className="apply-menu-icon"><Sprout size={19}/></span><strong>¿En qué te ayudo hoy?</strong></div>
+                    {latestPlan?<span className="apply-menu-status">Mi plan: {label(latestPlan.status)}</span>:<p>Elige una opción para comenzar.</p>}
                     {plans.error&&!planReady&&<ErrorNotice message="No se pudo cargar tu plan. Intenta de nuevo." onRetry={reload}/>}
-                    {!planReady&&plans.loading?<Loading/>:<div className="apply-chat-actions">
-                      <button className="button button-green" type="button" disabled={!planReady||busy} onClick={()=>open("plan",editablePlan)}><MessageCircle size={17}/>{latestPlan?"Actualizar mi plan":"Comenzar mi plan"}</button>
-                      {latestPlan&&<button className="button button-outline" type="button" disabled={busy} onClick={()=>open("plan-detail",latestPlan)}>Ver mi plan</button>}
-                    </div>}
+                    <div className="apply-chat-actions apply-menu-grid">
+                      <ApplyAction primary title={latestPlan?"Actualizar mi plan":"Comenzar mi plan"} description="Responde paso a paso" icon={<MessageCircle size={18}/>} disabled={!planReady||busy} onClick={()=>open("plan",editablePlan)}/>
+                      {latestPlan&&<ApplyAction title="Ver mi plan" description="Consulta tus datos registrados" icon={<FileText size={18}/>} disabled={busy} onClick={()=>open("plan-detail",latestPlan)}/>}
+                      <ApplyAction title="Análisis de suelo" description="Subir o consultar informes" icon={<FileText size={18}/>} disabled={busy} onClick={()=>open("parcel-service",undefined,"soil")}/>
+                      <ApplyAction title="Recomendación" description="Consulta el estado de tu plan" icon={<Leaf size={18}/>} disabled={busy} onClick={()=>open("apply-recommendation")}/>
+                      <ApplyAction title={"Mis labores"+(pending.length?" ("+pending.length+")":"")} description="Consulta tus tareas pendientes" icon={<CalendarDays size={18}/>} disabled={busy} onClick={()=>open("apply-agenda")}/>
+                      <ApplyAction title="Seguimiento" description="Evolución de tus observaciones" icon={<History size={18}/>} disabled={busy} onClick={()=>open("apply-followup")}/>
+                    </div>
+                    {!planReady&&plans.loading&&<Loading/>}
                     {(plans.data?.length??0)>1&&<details><summary>Planes anteriores</summary><div className="apply-chat-actions">
-                      {(plans.data??[]).filter(plan=>plan.id!==latestPlan?.id).map(plan=><button type="button" key={plan.id} className="button button-outline" disabled={busy} onClick={()=>open("plan-detail",plan)}>{plan.details?.goal||"Plan anterior"} · {date(plan.created_at)}</button>)}
+                      {(plans.data??[]).filter(plan=>plan.id!==latestPlan?.id).map(plan=><ApplyAction key={plan.id} title={plan.details?.goal||"Plan anterior"} description={date(plan.created_at)} icon={<History size={18}/>} disabled={busy} onClick={()=>open("plan-detail",plan)}/>)}
                     </div></details>}
                   </div>
-                  <div className="plan-chat-bubble bot"><strong>¿Tienes un análisis de suelo?</strong><p>Envíalo para que el equipo técnico pueda revisarlo.</p><div className="apply-chat-actions"><button type="button" className="button button-outline" disabled={busy} onClick={()=>open("parcel-service",undefined,"soil")}><FileText size={17}/> Subir o consultar análisis</button></div></div>
-                  <div className="plan-chat-bubble bot"><strong>Recomendación y labores</strong>
-                    <p>{fullTasks.data?.calculation?.farmer_message||"Consulta el estado de tu parcela y las tareas disponibles."}</p>
-                    {fullTasks.data?.guidance?.note&&<p>{fullTasks.data.guidance.note}</p>}
-                    <div className="apply-chat-actions">
-                      <button type="button" className="button button-outline" disabled={busy} onClick={()=>open("apply-recommendation")}>Ver recomendación</button>
-                      <button type="button" className="button button-outline" disabled={busy} onClick={()=>open("apply-agenda")}><CalendarDays size={17}/> Mis labores{pending.length?" ("+pending.length+")":""}</button>
-                      <button type="button" className="button button-outline" disabled={busy} onClick={()=>open("apply-followup")}>Seguimiento</button>
-                    </div>
-                  </div>
+                  {fullTasks.data?.calculation?.farmer_message&&<div className="plan-chat-bubble bot apply-status-bubble"><div className="apply-menu-title"><span className="apply-menu-icon"><Leaf size={18}/></span><strong>Estado de tu parcela</strong></div><p>{fullTasks.data.calculation.farmer_message}</p></div>}
                 </>}>
                 {inlineApply&&modal?.type==="plan"?sharedApplyContent:inlineApply&&modal&&["plan-detail","parcel-service","task-guide"].includes(modal.type)?<div className="plan-chat-bubble bot apply-chat-rich">{sharedApplyContent}</div>:null}
                 {inlineApply&&modal?.type==="apply-recommendation"&&<div className="plan-chat-bubble bot apply-chat-rich">
@@ -1260,7 +1256,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
           )}
         </div>
       </main>
-      {fieldExperience && <>
+      {fieldExperience && view!=="tasks" && <>
         <button type="button" className="button field-camera" aria-label="Reportar con foto" title="Reportar con foto"
           onClick={()=>selected ? cameraInput.current?.click() : void addParcel()}><Camera size={24} aria-hidden="true"/></button>
         <input hidden ref={cameraInput} type="file" accept="image/*" capture="environment" onChange={event=>{

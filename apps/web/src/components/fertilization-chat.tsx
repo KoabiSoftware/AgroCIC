@@ -1,7 +1,8 @@
 "use client";
 import "./fertilization-chat.css";
 import {useEffect,useRef,useState,type FormEvent} from "react";
-import {CheckCircle2,ChevronLeft,Sprout,WifiOff} from "lucide-react";
+import {CheckCircle2,ChevronLeft,WifiOff} from "lucide-react";
+import {AssistantAvatar} from "./apply-conversation";
 import type {Crop,Row} from "@/lib/types";
 import {answerText,initialPlanChat,planDraftKey,planQuestions,readPlanDraft,updatePlanAnswer,valueKeys,type PlanChatDraft} from "@/lib/fertilization-chat";
 
@@ -69,7 +70,7 @@ export function FertilizationChat({crop,previous,userId,recordId,busy,onClose,on
     {valueKeys.map(key=><input key={key} type="hidden" name={key} value={draft.values[key]??""}/>)}
     <input type="hidden" name="plan_record_id" value={draft.recordId}/>
     {!inline&&<header className="plan-chat-header">
-      <span className="plan-chat-avatar"><Sprout size={23}/></span>
+      <AssistantAvatar/>
       <div><strong>Asistente de campo</strong><small>Guía automática · Sin IA</small></div>
       <span className="plan-chat-count">{Math.min(draft.step+1,planQuestions.length)} de {planQuestions.length}</span>
     </header>}
@@ -79,7 +80,7 @@ export function FertilizationChat({crop,previous,userId,recordId,busy,onClose,on
       {!online?<><WifiOff size={15}/> Sin conexión. {localSaved?"Tu borrador se guarda en este dispositivo.":"No se pudo guardar el borrador."}</>:localSaved?"Puedes continuar después: tus respuestas se guardan en este dispositivo.":"No se pudo guardar localmente. Mantén abierto el formulario."}
     </div>
     <div className="plan-chat-transcript" ref={viewport} role="log" aria-label="Conversación del plan">
-      <div className="plan-chat-bubble bot"><strong>¡Hola!</strong><p>Vamos a preparar tu plan para {crop.name}. Te haré unas preguntas cortas. Si no sabes algo, puedes dejarlo para después.</p></div>
+      <div className="plan-chat-bubble bot"><strong>{inline?"Preparemos tu plan":"¡Hola!"}</strong><p>Te haré unas preguntas cortas. Si no sabes algo, puedes dejarlo para después.</p></div>
       {planQuestions.slice(0,draft.step).map((q,index)=><div className="plan-chat-turn" key={q.key}>
         <div className="plan-chat-bubble bot">{q.prompt}</div>
         <div className="plan-chat-bubble farmer"><span>{answerText(q,draft.values)}</span><button type="button" className="plan-chat-edit" disabled={busy||sending} onClick={()=>back(index)} aria-label={"Editar: "+q.prompt}>Editar</button></div>
