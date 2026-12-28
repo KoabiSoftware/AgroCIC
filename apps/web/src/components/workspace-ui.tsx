@@ -66,6 +66,7 @@ export function useResource<T>(path: string | null, revision = 0, keepData = tru
   return {
     data,
     loading: enabled&&!current&&data===null,
+    refreshing: enabled&&!current&&data!==null,
     error: current ? state.error : "",
   };
 }

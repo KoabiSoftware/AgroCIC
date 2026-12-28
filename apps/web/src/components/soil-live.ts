@@ -5,7 +5,7 @@ import { useAuth } from "./auth-provider";
 import { supabase } from "@/lib/supabase";
 import { createUuid } from "@/lib/uuid";
 
-export function useSoilRevision(enabled = true, table:"soil_workspace_revision"|"professional_dashboard_revision"="soil_workspace_revision") {
+export function useSoilRevision(enabled = true, table:"soil_workspace_revision"|"professional_dashboard_revision"="soil_workspace_revision",refreshOnOnline=true) {
   const { scope } = useAuth();
   const [revision, setRevision] = useState(0);
   useEffect(() => {
@@ -35,7 +35,7 @@ export function useSoilRevision(enabled = true, table:"soil_workspace_revision"|
       today=day();
     },60000):undefined;
     document.addEventListener("visibilitychange",onVisible);
-    window.addEventListener("online", refresh);
+    if(refreshOnOnline)window.addEventListener("online", refresh);
     return () => {
       clearInterval(fallback);
       document.removeEventListener("visibilitychange",onVisible);
@@ -43,6 +43,6 @@ export function useSoilRevision(enabled = true, table:"soil_workspace_revision"|
       window.removeEventListener("online", refresh);
       void client.removeChannel(channel);
     };
-  }, [enabled, scope, table]);
+  }, [enabled, scope, table, refreshOnOnline]);
   return revision;
 }

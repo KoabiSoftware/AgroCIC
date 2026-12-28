@@ -4,7 +4,7 @@ import type {Row} from "@/lib/types";
 import type {PendingFieldRecord} from "@/lib/farmer-offline";
 import {useApi} from "./auth-provider";
 
-export function FieldGuidance({data,queue,results,refresh,open,selected}:{data?:Row;queue:PendingFieldRecord[];results:Row[];refresh:()=>void;open:(t:Row)=>void;selected:string}){
+export function FieldGuidance({data,queue,results,refresh,open,selected,checking=false}:{checking?:boolean;data?:Row;queue:PendingFieldRecord[];results:Row[];refresh:()=>void;open:(t:Row)=>void;selected:string}){
  const {post}=useApi();
  const [busy,setBusy]=useState(false);
  const [message,setMessage]=useState("");
@@ -33,10 +33,10 @@ export function FieldGuidance({data,queue,results,refresh,open,selected}:{data?:
    <small>{g.reports} reportes en 7 días · {["gemini","openai"].includes(g.source)?"Priorizado con IA y reglas":"Reglas de seguimiento"}</small>
    <p>{g.note}</p>
    {g.soil&&<p>Referencia de la zona · pH {g.soil.ph??"—"} · CIC {g.soil.cec??"—"} meq/100 g</p>}
-   {task&&<button className="button button-green" type="button" onClick={()=>open(task)}>{task.title}</button>}
+   {task&&<button className="button button-green" type="button" disabled={checking} onClick={()=>open(task)}>{task.title}</button>}
   </>}
   {last&&<div><p>¿Cómo evolucionó el cultivo después de «{last.title}»?</p>
-   {Object.entries({better:"Mejoró",same:"Sigue igual",worse:"Empeoró"}).map(([k,v])=><button key={k} className="button button-outline" disabled={busy} type="button" onClick={()=>save(k)}>{v}</button>)}
+   {Object.entries({better:"Mejoró",same:"Sigue igual",worse:"Empeoró"}).map(([k,v])=><button key={k} className="button button-outline" disabled={busy||checking} type="button" onClick={()=>save(k)}>{v}</button>)}
   </div>}
   {message&&<p role="status">{message}</p>}
  </section>;

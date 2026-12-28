@@ -240,10 +240,11 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
     selected ? `/crops/${selected.id}/summary` : null,
     revision,
   );
-  const soilRevision = useSoilRevision(view === "tasks" && !!selected);
+  // useResource already refreshes on reconnect; avoid requesting the agenda twice.
+  const soilRevision = useSoilRevision(view === "tasks" && !!selected,"soil_workspace_revision",false);
   const fullTasks = useResource<Row>(
       selected && view === "tasks" ? `/crops/${selected.id}/agenda` : null,
-      revision + soilRevision, false,
+      revision + soilRevision, true,
     ),
     fullReports = useResource<Row[]>(
       selected && view === "reports" ? `/crops/${selected.id}/reports` : null,
@@ -400,6 +401,8 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
   const recentPlan=savedPlanUpdate?.cropId===activeCropId?savedPlanUpdate?.plan:undefined;
   const latestPlan=recentPlan&&(!persistedPlan||String(recentPlan.updated_at??"")>=String(persistedPlan.updated_at??""))?recentPlan:persistedPlan;
   const planReady = !!recentPlan || selected?.latest_plan !== undefined || plans.data !== null;
+  const agendaChecking=fullTasks.refreshing||!!fullTasks.error;
+  const currentTask=modal?.type==="task-guide"&&modal.row ? tasks.find(task=>task.id===modal.row?.id) : undefined;
   const taskResults = tasks.filter(task=>task.status === "completed" || task.status === "skipped");
   const editablePlan = latestPlan && ["draft","changes_requested"].includes(latestPlan.status) ? latestPlan : undefined;
   const lastReport = summary.data?.reports?.[0];
@@ -596,7 +599,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
           {modal.type === "plan" && selected && (
             <FertilizationChat key={modal.recordId} crop={selected} previous={modal.row ?? latestPlan ?? undefined} userId={scope.userId || auth.profile.id} recordId={modal.recordId!} busy={busy} inline={inlineApply} onClose={closeModal} onSubmit={submitPlan} />
           )}
-          {modal.type === "task-guide" && modal.row && <TaskGuide key={modal.row.id} task={modal.row} busy={busy} onRecord={(status,steps)=>recordTaskResult(modal.row!,status,steps)} />}
+          {modal.type === "task-guide" && modal.row && (agendaChecking||!currentTask?<p role="status">{fullTasks.error?"No se pudo comprobar si esta labor sigue vigente.":agendaChecking||fullTasks.loading?"Comprobando la labor…":"Esta labor ya no está disponible."}</p>:<TaskGuide key={currentTask.id} task={currentTask} busy={busy} onRecord={(status,steps)=>recordTaskResult(currentTask,status,steps)} />)}
           {modal.type === "plan-detail" && modal.row && (
             <>
               <div className="detail-meta">
@@ -938,7 +941,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
                 } as Row)[modal.type]}:undefined}
                 menu={<>
                   {latestPlan&&<div className="plan-chat-bubble bot apply-chat-rich"><strong>Tu plan está guardado</strong>
-                    {fullTasks.error?<ErrorNotice message="No se pudo consultar la recomendación." onRetry={reload}/>:fullTasks.loading?<Loading/>:fullTasks.data?.calculation?<><RegionalRecommendation calculation={fullTasks.data.calculation} onLocate={()=>open("crop",selected)}/><OfficialObservationGuidance crop={selected} guidance={fullTasks.data.guidance}/></>:<p>La recomendación se actualizará cuando estén disponibles los datos oficiales.</p>}</div>}
+                    {fullTasks.error?<ErrorNotice message="No se pudo consultar la recomendación." onRetry={reload}/>:fullTasks.loading?<p role="status">Consultando tu recomendación…</p>:fullTasks.data?.calculation?<><RegionalRecommendation calculation={fullTasks.data.calculation} checking={agendaChecking} onLocate={()=>open("crop",selected)}/><OfficialObservationGuidance crop={selected} guidance={fullTasks.data.guidance}/></>:<p>La recomendación se actualizará cuando estén disponibles los datos oficiales.</p>}</div>}
                   {latestSoil&&<div className="plan-chat-bubble bot"><strong>Análisis de suelo: {soilStatus}</strong></div>}
                   {plans.error&&!planReady&&<div className="plan-chat-bubble bot"><ErrorNotice message="No se pudo cargar tu plan. Intenta de nuevo." onRetry={reload}/></div>}
                 </>}
@@ -959,14 +962,14 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
                 {inlineApply&&modal?.type==="plan"?sharedApplyContent:inlineApply&&modal&&["plan-detail","parcel-service","task-guide"].includes(modal.type)?<div className="plan-chat-bubble bot apply-chat-rich">{sharedApplyContent}</div>:null}
                 {inlineApply&&modal?.type==="agronomist-support"&&<div className="plan-chat-bubble bot apply-chat-rich"><FarmerAgronomistSupport key={selected.id} cropId={selected.id} premium={auth.profile.modality==="premium"}/></div>}
                 {inlineApply&&modal?.type==="apply-recommendation"&&<div className="plan-chat-bubble bot apply-chat-rich">
-                  {fullTasks.error?<ErrorNotice message="No se pudo consultar la recomendación." onRetry={reload}/>:fullTasks.loading&&!fullTasks.data?<Loading/>:fullTasks.data?.calculation?<><RegionalRecommendation calculation={fullTasks.data.calculation} onLocate={()=>open("crop",selected)}/><OfficialObservationGuidance crop={selected} guidance={fullTasks.data.guidance}/></>:<p>Completa los datos de tu cultivo para consultar el estado de tu plan.</p>}
-                  {fullTasks.data&&!fullTasks.loading&&pending.filter(t=>!t.blocked_reason&&t.rule).length>0&&<section><h3>Labores recomendadas</h3>{pending.filter(t=>!t.blocked_reason&&t.rule).slice(0,3).map(t=><div key={t.id} className="apply-chat-task"><strong>{t.title}</strong><button type="button" className="button button-outline" onClick={()=>open("task-guide",t)}>Ver indicaciones</button></div>)}</section>}
+                  {fullTasks.error?<ErrorNotice message="No se pudo consultar la recomendación." onRetry={reload}/>:fullTasks.loading&&!fullTasks.data?<p role="status">Consultando tu recomendación…</p>:fullTasks.data?.calculation?<><RegionalRecommendation calculation={fullTasks.data.calculation} checking={agendaChecking} onLocate={()=>open("crop",selected)}/><OfficialObservationGuidance crop={selected} guidance={fullTasks.data.guidance}/></>:<p>Completa los datos de tu cultivo para consultar el estado de tu plan.</p>}
+                  {fullTasks.data&&!fullTasks.loading&&pending.filter(t=>!t.blocked_reason&&t.rule).length>0&&<section><h3>Labores recomendadas</h3>{pending.filter(t=>!t.blocked_reason&&t.rule).slice(0,3).map(t=><div key={t.id} className="apply-chat-task"><strong>{t.title}</strong><button type="button" className="button button-outline" disabled={agendaChecking} onClick={()=>open("task-guide",t)}>Ver indicaciones</button></div>)}</section>}
                 </div>}
                 {inlineApply&&modal?.type==="apply-agenda"&&<div className="plan-chat-bubble bot apply-chat-rich">
                   <strong>Estas son tus labores</strong>
                   {fullTasks.loading&&!fullTasks.data?<Loading/>:fullTasks.error&&!fullTasks.data?<ErrorNotice message="No se pudo consultar la agenda." onRetry={reload}/>:<>
                     {!pending.length&&<p>No tienes labores pendientes.</p>}
-                    {pending.map(task=><div key={task.id} className="apply-chat-task"><strong>{task.title}</strong><small>{date(task.due_at)} · {label(task.category)}</small>{task.blocked_reason&&<p>{task.blocked_reason}</p>}<Badge value={task.status}/><button type="button" disabled={busy} className="button button-outline" onClick={()=>open("task-guide",task)}>{task.blocked_reason?"Ver detalle":"Comenzar"}</button></div>)}
+                    {pending.map(task=><div key={task.id} className="apply-chat-task"><strong>{task.title}</strong><small>{date(task.due_at)} · {label(task.category)}</small>{task.blocked_reason&&<p>{task.blocked_reason}</p>}<Badge value={task.status}/><button type="button" disabled={busy||agendaChecking} className="button button-outline" onClick={()=>open("task-guide",task)}>{task.blocked_reason?"Ver detalle":"Comenzar"}</button></div>)}
                     {taskResults.length>0&&<details><summary>Resultados de tareas</summary>{taskResults.map(task=><p key={task.id}>{task.title} · {label(task.status)}</p>)}</details>}
                     {fullTasks.data?.missing?.map((message:string)=><p key={message}>{message}</p>)}
                     {(fullTasks.data?.review_count??0)>0&&<p>Hay tareas que requieren revisión del agrónomo.</p>}
@@ -974,7 +977,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
                 </div>}
                 {inlineApply&&modal?.type==="apply-followup"&&<div className="plan-chat-bubble bot apply-chat-rich">
                   <strong>Seguimiento de tu parcela</strong>
-                  {fullTasks.error&&!fullTasks.data?<ErrorNotice message="No se pudo consultar el seguimiento." onRetry={reload}/>:fullTasks.loading&&!fullTasks.data?<Loading/>:!fullTasks.data?.guidance&&!taskResults.some(t=>t.status==="completed"&&!t.followup)&&!pendingRecords.some(r=>r.collection==="reports"&&r.cropId===selected.id)?<p>Todavía no hay novedades de seguimiento.</p>:<FieldGuidance key={selected.id} selected={selected.id} data={fullTasks.data??undefined} queue={pendingRecords} results={taskResults} refresh={reload} open={task=>open("task-guide",task)}/>}
+                  {fullTasks.error?<ErrorNotice message="No se pudo consultar el seguimiento." onRetry={reload}/>:fullTasks.loading&&!fullTasks.data?<Loading/>:!fullTasks.data?.guidance&&!taskResults.some(t=>t.status==="completed"&&!t.followup)&&!pendingRecords.some(r=>r.collection==="reports"&&r.cropId===selected.id)?<p>Todavía no hay novedades de seguimiento.</p>:<FieldGuidance key={selected.id} selected={selected.id} data={fullTasks.data??undefined} queue={pendingRecords} results={taskResults} checking={agendaChecking} refresh={reload} open={task=>open("task-guide",task)}/>}
                 </div>}
               </ApplyConversation>}
             </>
@@ -1574,17 +1577,17 @@ function OfficialObservationGuidance({crop,guidance}:{crop:Crop;guidance?:Row|nu
   </div>:null;
 }
 
-function RegionalRecommendation({calculation,onLocate}:{calculation:Row;onLocate:()=>void}) {
+function RegionalRecommendation({calculation,onLocate,checking=false}:{calculation:Row;onLocate:()=>void;checking?:boolean}) {
   const source=calculation.source;
   const history:Row[]=(calculation.runs??[]).filter((run:Row)=>run.status==="calculated" && run.id!==calculation.saved_plan?.id);
   return <div className="fertilization-status">
     <h3>Recomendación para tu parcela</h3>
-    <p role="status">{automaticRecommendationMessage(calculation)}</p>
+    <p role="status">{checking&&(calculation.workbook||calculation.saved_plan&&calculation.result)?"Comprobando si tu recomendación sigue vigente…":automaticRecommendationMessage(calculation)}</p>
     {calculation.diagnostics?.some((issue:Row)=>issue.code==="reference_location_pending") &&
-      <button className="button button-outline" type="button" onClick={onLocate}>Ubicar mi parcela</button>}
-    {calculation.workbook&&<ProgramSummary program={calculation.workbook}/>}
+      <button className="button button-outline" type="button" disabled={checking} onClick={onLocate}>Ubicar mi parcela</button>}
+    {!checking&&calculation.workbook&&<ProgramSummary program={calculation.workbook}/>}
     {source&&!calculation.saved_plan&&<p>{source.type==="own"?"Análisis propio":source.message} · {source.sampled_on}{source.distance_km!=null&&" · "+source.distance_km.toFixed(2)+" km"}</p>}
-    {calculation.saved_plan && source && <>
+    {!checking && calculation.saved_plan && source && <>
       <p>Referencia de suelo de {source.locality}{source.sampled_on ? ` · Muestreo del ${date(source.sampled_on)}` : ""}</p>
       {source.type==="weak_reference" && <p>{source.message}</p>}
       <CalculationAmounts result={calculation.result}/>
