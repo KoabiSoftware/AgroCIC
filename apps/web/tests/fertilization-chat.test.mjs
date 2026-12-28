@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import {answerText,initialPlanChat,isPlanDraftForParcel,planDraftKey,planQuestions,readPlanDraft,updatePlanAnswer,valueKeys} from "../src/lib/fertilization-chat.ts";
 const id="c30fa70d-19c7-412c-8943-f553eea7849a";
 test("guided conversation covers all fields in the existing fertilization setup",()=>{
-  assert.deepEqual(valueKeys,["area_ha","variety","age","terrain","stage","fertilization_mode","plants_per_ha","target_yield_qq_ha","transplanted_on","application_history","last_application","last_preflowering_on","goal","notes","age_unit","stage_questionnaire_id"]);
-  assert.equal(planQuestions.length,14);
+  assert.deepEqual(valueKeys,["area_ha","variety","age","terrain","stage","fertilization_mode","plants_per_ha","target_yield_qq_ha","transplanted_on","application_history","last_application","last_preflowering_on","goal","notes","application_count","fertilizer_sources","applied_fertilizers","age_unit","stage_questionnaire_id","completed_applications"]);
+  assert.equal(planQuestions.length,17);
 });
 test("existing parcel and plan data prefill without inventing missing values",()=>{
   const v=initialPlanChat({area_ha:2.5,variety:"Catimor",stage:"productive"},{details:{age_months:48,plants_per_ha:3333}});
@@ -32,3 +32,5 @@ test("draft storage is separated by user and parcel",()=>{
   assert.ok(isPlanDraftForParcel(key,"farmer-a","parcel-a"));
   assert.ok(!isPlanDraftForParcel(key,"farmer-b","parcel-a"));
 });
+
+test("1.9.1 allows official discrete targets and does not retain an unsupported legacy target",()=>{const q=planQuestions.find(q=>q.key==="target_yield_qq_ha");assert.ok(q.options.some(o=>o.value==="30"));assert.ok(!q.options.some(o=>o.value==="25"));const d=initialPlanChat({stage:"productive"},{details:{target_yield_qq_ha:25}});assert.equal(d.target_yield_qq_ha,"");assert.equal(d.application_count,"");assert.equal(d.fertilizer_sources,"[]");});

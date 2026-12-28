@@ -2,6 +2,7 @@ import { BadRequestException, Inject, Injectable } from '@nestjs/common';
 import { DomainService, unwrap } from './domain';
 import { AuthRequest, SupabaseFactory } from './security';
 import { sampleAge } from './coffee-program';
+import { coffeeProgram191 } from './coffee-191';
 import {officialSoilSourceHashes} from './official-drive';
 import { parcelDistrict } from './parcel-location';
 import { chooseReference, measuredField, normalized, runMethod, type Method, type Reference, type SoilField } from './soil-methods';
@@ -28,7 +29,7 @@ export class SoilParcelService {
 
   async evaluate(ctx:AuthRequest,cropId:string) {
     const crop=await this.domain.crop(ctx,cropId);
-    const plan=unwrap<Row|null>(await ctx.db.from('plans').select('id,details').eq('crop_id',cropId)
+    const plan=unwrap<Row|null>(await ctx.db.from('plans').select('id,details,created_at,updated_at').eq('crop_id',cropId)
       .order('updated_at',{ascending:false}).order('id').limit(1).maybeSingle());
     const selectedMode=plan?.details?.fertilization_mode;
     const mode=selectedMode==='organic'||selectedMode==='chemical' ? selectedMode : null;
@@ -51,7 +52,7 @@ export class SoilParcelService {
     let allowed=false;
 
     const today=limaDate();
-    const own=unwrap<Row|null>(await ctx.db.from('soil_analyses').select('id,revision,sampled_on,validated_parameters')
+    const own=unwrap<Row|null>(await ctx.db.from('soil_analyses').select('id,revision,sampled_on,validated_parameters,crop_id,sample_type,review_status,retired_at,depth_cm,altitude_m')
       .eq('crop_id',cropId).eq('sample_type','own').eq('review_status','validated').is('retired_at',null)
       .lte('sampled_on',today).order('sampled_on',{ascending:false}).order('validated_at',{ascending:false}).order('id').limit(1).maybeSingle());
     let workbook:Row|null=null;
@@ -59,15 +60,16 @@ export class SoilParcelService {
       status='own';
       fields=own.validated_parameters??[];
       chosen={id:own.id,revision:own.revision,sampled_on:own.sampled_on,locality:crop.name};
-      const published=admin?unwrap<Row|null>(await admin.from('coffee_programs').select('*').eq('crop_id',cropId)
-        .eq('analysis_id',own.id).eq('revision',own.revision).is('retired_at',null).maybeSingle()):null;
-      if(published&&published.program.area===Number(crop.area_ha)&&published.program.stage===crop.stage&&
-         (!plan?.details?.plants_per_ha||Number(plan.details.plants_per_ha)===published.settings.density)&&
-         (!plan?.details?.target_yield_qq_ha||Number(plan.details.target_yield_qq_ha)===published.settings.target)&&
-         (plan?.details?.application_history!=='previous'||Object.values(published.settings.applied??{}).some(n=>Number(n)>0))&&
-         (!mode||mode===published.settings.system)&&!await this.hasNewApplications(ctx,cropId,published.approved_at))
-        workbook=published.program;
-      if(!workbook)add('own_pending','Análisis propio validado','Las fórmulas del Drive se están incorporando. No se utiliza un cálculo anterior sin equivalencia comprobada.','Agrónomo');
+      if(crop.crop_type?.slug==='cafe'&&admin){
+        try{
+          if(!plan)throw new BadRequestException('Completa la configuración de tu plan.');
+          if(await this.hasNewApplications(ctx,cropId,plan.details?.application_history==='none'?plan.created_at:plan.updated_at))throw new BadRequestException('Actualiza los abonamientos realizados antes de consultar una nueva dosis.');
+          workbook=coffeeProgram191(own,crop,plan.details??{},today);
+        }catch(error){
+          if(!(error instanceof BadRequestException))throw error;
+          add('official_191_required','Completa tu plan de fertilización',error.message,'Agricultor y equipo técnico');
+        }
+      }else add('own_pending','Análisis propio validado','El programa oficial de este cultivo aún no está disponible.','Agrónomo');
     }else if(!mode) add('modality_missing','Datos incompletos','Selecciona la modalidad de fertilización en Aplicar.','Agricultor');
     else if(!admin) add('method_service_unavailable','Evaluación no disponible','El equipo debe revisar la configuración del servidor de cálculos.','Administración');
     else if(!method) add('method_unpublished','Método sin publicar','Publica un método operativo para el cultivo y modalidad.','Agrónomo con permiso técnico');
@@ -129,7 +131,7 @@ export class SoilParcelService {
     let interpretations;
     let inputs:Record<string,number|null>|undefined;
     const continuation=plan?.details?.application_history==='previous';
-    if(continuation&&!workbook) diagnostics.push(recalcIssue);
+    if(continuation&&!workbook&&!diagnostics.some(i=>i.code==='official_191_required')) diagnostics.push(recalcIssue);
     if(status!=='own'&&method?.stages.length && !method.stages.includes(crop.stage)) {
       add('stage_not_covered','Etapa sin método aplicable','Comprueba la etapa de la parcela y la cobertura de la versión publicada.','Agricultor y equipo técnico');
     }else if(method && allowed && chosen && !continuation) {
@@ -153,7 +155,7 @@ export class SoilParcelService {
       weak_reference_no_dose:'El equipo técnico debe revisar la referencia antes de recomendar cantidades.',
       recalculation_not_configured:'El equipo técnico debe revisar cómo continuar con las aplicaciones que registraste.',
     };
-    const farmerMessage=status==='own'?(workbook?'Programa de café aprobado con tu análisis de suelo.':'Tu análisis fue validado. El programa estará disponible cuando se complete la implementación de las fórmulas oficiales.'):farmerMessages[diagnostics[0]?.code]??messages.pending_criteria;
+    const farmerMessage=status==='own'?(workbook?'Tu plan de fertilización se calculó automáticamente con tu análisis de suelo validado.':diagnostics.find(i=>i.code==='official_191_required')?.message??'Tu análisis fue validado. Completa la configuración del plan.'):farmerMessages[diagnostics[0]?.code]??messages.pending_criteria;
     return {status:result?'calculated':'pending_configuration',result,interpretations,source:publicSource??null,source_status:status,
       source_message:messages[status],missing:diagnostics.map(item=>item.message),diagnostics,recalculation:recalcIssue,
       farmer_message:farmerMessage,parcel,plan_revision:planVersion?.revision??null,
@@ -189,7 +191,7 @@ export class SoilParcelService {
     const saved=latest && !requiresRecalculation && evaluation.result && this.sameInputs(latest,evaluation) &&
       latest.plan_revision===evaluation.plan_revision ? latest : null;
     const ready=!!evaluation.result && !saved && !requiresRecalculation;
-    const farmerMessage=requiresRecalculation ? 'El equipo técnico debe revisar cómo continuar con las aplicaciones que registraste.' :
+    const farmerMessage=requiresRecalculation ? evaluation.diagnostics.find(i=>i.code==='official_191_required')?.message??'Actualiza los abonamientos registrados para recalcular tu plan.' :
       saved ? 'Tu recomendación de fertilización está disponible.' : ready ? 'Tu recomendación está en preparación.' : evaluation.farmer_message;
     return {...evaluation,result:saved?.result??null,farmer_message:farmerMessage,
       proposed_result:null,

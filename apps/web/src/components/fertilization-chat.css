@@ -40,3 +40,7 @@
 .plan-chat-entry p{margin:.2rem 0 0;font-size:.9rem;line-height:1.45}
 @media(max-width:450px){.plan-chat-transcript{height:clamp(175px,32vh,270px);padding:.65rem}.plan-chat-bubble{max-width:94%}.plan-chat-header{padding:.6rem}.plan-chat-inputs input{flex-basis:95px}.plan-chat-footer .button{padding-inline:.65rem}.plan-chat-status{font-size:.72rem}}
 @media(prefers-reduced-motion:reduce){.plan-chat-typing i{animation:none}.plan-chat-progress span{transition:none}}
+
+.plan-chat-source-fields,.plan-chat-prior-fields{display:grid;grid-template-columns:minmax(0,1fr);gap:.65rem;width:min(100%,440px)}
+.plan-chat-source-fields label,.plan-chat-prior-fields label,.plan-chat-prior-fields>div{display:grid;gap:.3rem;min-width:0;font-size:.88rem}
+.plan-chat-source-fields select,.plan-chat-prior-fields select,.plan-chat-prior-fields input{width:100%;max-width:100%;box-sizing:border-box}

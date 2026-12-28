@@ -9,6 +9,7 @@ export function relatedOfficialGuides(entries:Row[],crop:Row,history:Row[]):Row[
 export function automaticRecommendationMessage(calculation:Row){
  if(calculation.workbook||calculation.saved_plan&&calculation.result)return calculation.farmer_message||"Tu recomendación está disponible.";
  const codes=new Set((calculation.diagnostics??[]).map((r:Row)=>r.code));
+ if(codes.has("official_191_required"))return calculation.farmer_message||"Completa los datos necesarios para calcular tu plan.";
  if(calculation.requires_recalculation||codes.has("recalculation_not_configured"))return "Aún no hay una fórmula oficial operativa para recalcular las dosis considerando tus aplicaciones anteriores. Tus datos se conservan; no necesitas enviar el plan a revisión.";
  if(codes.has("method_unpublished")||codes.has("own_pending")||codes.has("reference_criteria_pending"))return "Tus datos ya están guardados. Todavía no hay un cálculo oficial de dosis disponible para estas condiciones. No debes enviar el plan a revisión.";
  if(codes.has("reference_location_pending"))return "Ubica tu parcela para consultar las referencias oficiales de suelo de tu zona.";

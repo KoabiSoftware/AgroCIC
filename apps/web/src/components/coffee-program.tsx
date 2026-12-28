@@ -5,19 +5,19 @@ import type {Row} from "@/lib/types";
 
 const fmt=(value:number)=>value.toLocaleString("es-PE",{maximumFractionDigits:3});
 export function Readings({rows}:{rows:Row[]}){
- return <details><summary>Interpretación de suelo · AgroCIC 1.9.0</summary>
+ return <details><summary>Interpretación de suelo</summary>
   {rows.map(r=><p key={r.label}><strong>{r.label}</strong> · {r.value==null?"—":fmt(r.value)+" "+r.unit} · {r.reading}</p>)}
  </details>;
 }
 
 export function ProgramSummary({program}:{program:Row}){
  return <div className="coffee-program">
-  <h3>{program.system==="organic"?"Orgánico":"Convencional"} · {program.applications} abonamientos</h3>
+  <h3>{program.system==="organic"?"Orgánico":"Convencional"} · {program.applications} abonamientos{program.version==="AgroCIC 1.9.1"?" · versión 1.9.1":""}</h3>
   {program.warnings.map((text:string)=><p key={text}>{text}</p>)}
   {Array.from({length:program.applications},(_,index)=><details key={index} open={index===0}>
    <summary>Abonamiento {index+1}</summary>
-   {program.rows.filter((r:Row)=>index<r.rounds).map((r:Row)=><p key={r.name}>
-     <strong>{r.name}</strong> · {fmt(r.kgEach)} kg por parcela · {fmt(r.gramsPlant)} g/planta
+   {program.rows.filter((r:Row)=>Array.isArray(r.perApplication)?r.perApplication[index]>0:index<r.rounds).map((r:Row)=><p key={r.name}>
+     <strong>{r.name}</strong> · {fmt(r.perApplication?.[index]??r.kgEach)} kg por parcela · {fmt(r.perApplication? r.perApplication[index]*1000/(program.area*program.density):r.gramsPlant)} g/planta
    </p>)}
   </details>)}
   <details><summary>Totales del programa</summary>

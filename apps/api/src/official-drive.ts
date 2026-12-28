@@ -1,5 +1,6 @@
 // Fingerprints of the owner-designated AgroCIC Drive snapshot, not document contents.
 import {BadRequestException} from '@nestjs/common';
+import {coffee191SourceHash} from './coffee-191-catalog';
 import {measuredField,type SoilField} from './soil-methods';
 export const officialKnowledgeHash = '808554b83977e9373670366c39452530a2ceb08bc747986285d06f9f95851dcf';
 export const officialInterpretationHash = 'a4458d6116289eea22aef86a91389052b72774d8a2f81ad019b41c04c2aa8438';
@@ -28,6 +29,6 @@ export function officialSoilReadings(fields:SoilField[]) {
  ];
  return definitions.map(([code,label,unit,cell,classify])=>{
   const value=measuredField(fields,code,unit);
-  return {label,unit,value,reading:value==null?'Sin dato único en la unidad indicada':value<0?'Revisar valor':classify(value),source:'Interpretacion cafe AGROCIC 2.xlsx, Interpretación!'+cell,source_sha256:officialInterpretationHash};
+  return {label,unit,value,reading:value==null?'Sin dato único en la unidad indicada':value<0?'Revisar valor':classify(value),source:'AGROCIC-VERSION-1.9.1.xlsx, Interpretación!'+cell,source_sha256:coffee191SourceHash};
  });
 }

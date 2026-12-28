@@ -1,7 +1,8 @@
+import {coffee191Targets,coffee191Organic} from './coffee-191-catalog.ts';
 export type PlanChatValues=Record<string,string>;
 export type AnswerOption={value:string;label:string};
 export type PlanQuestion={
-  key:string; prompt:string; type:"number"|"text"|"date"|"choice"|"age"|"notes";
+  key:string; prompt:string; type:"number"|"text"|"date"|"choice"|"age"|"notes"|"sources"|"prior";
   hint?:string; min?:number; max?:number; step?:string; options?:AnswerOption[]; unit?:string;
 };
 export const planQuestions:PlanQuestion[]=[
@@ -14,16 +15,19 @@ export const planQuestions:PlanQuestion[]=[
   {key:"fertilization_mode",prompt:"¿Cómo piensas fertilizar tu cultivo?",type:"choice",options:[
     {value:"chemical",label:"Convencional"},{value:"organic",label:"Orgánica"},{value:"",label:"Todavía no lo sé"}]},
   {key:"plants_per_ha",prompt:"¿Cuántas plantas tienes por hectárea?",type:"number",min:1,step:"1",unit:"plantas/ha"},
-  {key:"target_yield_qq_ha",prompt:"¿Cuál es tu meta de producción por hectárea?",type:"number",min:0.01,step:"any",unit:"qq/ha",hint:"Un quintal equivale a 46 kg de café pergamino seco."},
+  {key:"target_yield_qq_ha",prompt:"¿Cuál es tu meta de producción por hectárea?",type:"choice",options:coffee191Targets.map(n=>({value:String(n),label:n+" qq/ha"})),unit:"qq/ha",hint:"Elige una meta de la tabla oficial."},
   {key:"transplanted_on",prompt:"¿Cuándo trasplantaste el café?",type:"date"},
   {key:"application_history",prompt:"¿Ya fertilizaste en esta campaña?",type:"choice",options:[
     {value:"none",label:"Todavía no"},{value:"previous",label:"Sí, quiero continuar"},{value:"",label:"Por confirmar"}]},
   {key:"last_application",prompt:"¿Cuándo fue la última vez que fertilizaste?",type:"date",hint:"Puede ser de una campaña anterior. Si no recuerdas, puedes omitirla."},
   {key:"last_preflowering_on",prompt:"¿Cuándo observaste la última prefloración?",type:"date",hint:"Si no corresponde o no recuerdas, puedes omitirla."},
   {key:"goal",prompt:"¿Qué nombre quieres darle a tu plan?",type:"text"},
-  {key:"notes",prompt:"¿Hay algo más que quieras contarme sobre tu cultivo?",type:"notes",hint:"Puedes contar qué aplicaste antes o agregar cualquier detalle."},
+  {key:"notes",prompt:"¿Hay algo más que quieras contarme sobre tu cultivo?",type:"notes",hint:"Puedes agregar cualquier detalle."},
+  {key:"application_count",prompt:"¿Cuántos abonamientos harás en toda la campaña?",type:"choice",options:[2,3,4,5].map(n=>({value:String(n),label:n===3?"3 · recomendado":String(n)}))},
+  {key:"fertilizer_sources",prompt:"¿Qué fertilizantes tienes disponibles?",type:"sources"},
+  {key:"applied_fertilizers",prompt:"¿Qué fertilizantes aplicaste anteriormente en esta campaña?",type:"prior"},
 ];
-export const valueKeys=[...planQuestions.map(q=>q.key),"age_unit","stage_questionnaire_id"];
+export const valueKeys=[...planQuestions.map(q=>q.key),"age_unit","stage_questionnaire_id","completed_applications"];
 const stringValue=(value:unknown)=>value==null?"":String(value);
 const dateValue=(value:unknown)=>stringValue(value).slice(0,10);
 export function initialPlanChat(crop:Record<string,unknown>,previous?:Record<string,any>):PlanChatValues {
@@ -34,24 +38,27 @@ export function initialPlanChat(crop:Record<string,unknown>,previous?:Record<str
     age:stringValue(d.age_months!=null&&Number(d.age_months)>0&&Number(d.age_months)%12===0?Number(d.age_months)/12:d.age_months),
     age_unit:d.age_months!=null&&Number(d.age_months)>0&&Number(d.age_months)%12===0?"years":"months",terrain:stringValue(d.terrain),
     stage,fertilization_mode:stringValue(d.fertilization_mode),
-    plants_per_ha:stringValue(d.plants_per_ha),target_yield_qq_ha:stringValue(d.target_yield_qq_ha),
+    plants_per_ha:stringValue(d.plants_per_ha),target_yield_qq_ha:coffee191Targets.includes(Number(d.target_yield_qq_ha))?stringValue(d.target_yield_qq_ha):"",
     transplanted_on:dateValue(d.transplanted_on),application_history:stringValue(d.application_history),
     last_application:dateValue(d.last_application),last_preflowering_on:dateValue(d.last_preflowering_on),
     goal:stringValue(d.goal||d.objective||"Plan de fertilización"),
     notes:stringValue(previous?.notes),stage_questionnaire_id:stringValue(d.stage_questionnaire_id),
+    application_count:stringValue(d.application_count),fertilizer_sources:JSON.stringify(d.fertilizer_sources??[]),applied_fertilizers:JSON.stringify(d.applied_fertilizers??[]),completed_applications:stringValue(d.completed_applications),
   };
 }
 export function answerText(question:PlanQuestion,values:PlanChatValues):string {
   const value=values[question.key]??"";
   const choice=question.options?.find(option=>option.value===value);
   if(choice)return choice.label;
+  if(question.type==="sources"){if(values.fertilization_mode==="organic")return coffee191Organic.join(", ");try{return JSON.parse(value||"[]").filter(Boolean).join(", ")||"Por confirmar"}catch{return "Por confirmar"}}
+  if(question.type==="prior"){if(values.application_history!=="previous")return "No corresponde";try{return JSON.parse(value||"[]").map((r:{name:string;kg:number})=>r.name+": "+r.kg+" kg").join(", ")||"Por confirmar"}catch{return "Por confirmar"}}
   if(!value)return "Sin registrar";
   if(question.type==="date")return /^\d{4}-\d{2}-\d{2}$/.test(value)?value.split("-").reverse().join("/"):value;
   if(question.type==="age")return value+" "+(values.age_unit==="years"?"años":"meses");
   return value+(question.unit?" "+question.unit:"");
 }
 export function updatePlanAnswer(values:PlanChatValues,key:string,value:string):PlanChatValues {
-  return {...values,[key]:value,...(key==="stage"&&values.stage!==value?{stage_questionnaire_id:""}:{})};
+  return {...values,[key]:value,...(key==="stage"&&values.stage!==value?{stage_questionnaire_id:""}:{}),...(key==="fertilization_mode"&&values.fertilization_mode!==value?{fertilizer_sources:"[]"}:{}),...(key==="application_history"&&value!=="previous"?{applied_fertilizers:"[]",completed_applications:""}:{})};
 }
 export function planDraftKey(userId:string,cropId:string,basePlanId:string):string {
   return "agrocic.plan-chat.v1."+JSON.stringify([userId,cropId,basePlanId]);

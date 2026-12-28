@@ -582,6 +582,10 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
           transplanted_on: d.get("transplanted_on") || null,
           last_preflowering_on: d.get("last_preflowering_on") || null,
           application_history: d.get("application_history") || null,
+          application_count:d.get("application_count")?Number(d.get("application_count")):null,
+          fertilizer_sources:JSON.parse(String(d.get("fertilizer_sources")||"[]")),
+          applied_fertilizers:JSON.parse(String(d.get("applied_fertilizers")||"[]")),
+          completed_applications:d.get("completed_applications")?Number(d.get("completed_applications")):null,
           stage_questionnaire_id: d.get("stage_questionnaire_id") || null,
         },
       };
