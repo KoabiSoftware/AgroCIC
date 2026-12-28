@@ -58,8 +58,12 @@ class ReportAssistantPage extends StatelessWidget {
               Text(stringOf(result['signal'])),
             gap,
             Surface(child: Text(stringOf(result['question']))),
-            if (asList(result['related_guides']).isNotEmpty) const SectionTitle('Fichas relacionadas (no constituyen diagnóstico)'),
-            for (final item in asList(result['related_guides'])) Text(stringOf(item['title'])),
+            if (asList(result['related_guides']).isNotEmpty)
+              const SectionTitle(
+                'Fichas relacionadas (no constituyen diagnóstico)',
+              ),
+            for (final item in asList(result['related_guides']))
+              Text(stringOf(item['title'])),
             if (result['review_requested'] == true)
               const Text(
                 'La observación quedó en la lista de revisión agronómica.',
@@ -162,7 +166,6 @@ class ReportFormPage extends StatefulWidget {
 
 class _ReportFormPageState extends State<ReportFormPage> {
   final form = GlobalKey<FormState>();
-  late final TextEditingController title;
   final notes = TextEditingController();
   final sector = TextEditingController();
   final rainMinutes = TextEditingController();
@@ -184,6 +187,16 @@ class _ReportFormPageState extends State<ReportFormPage> {
   final List<Json> photos = [];
   bool picking = false;
   bool reviewing = false;
+  String get observationTitle =>
+      kind == 'visit'
+          ? 'Visita sin novedades'
+          : widget.initialTitle ??
+              switch (kind) {
+                'plot' => 'Estado de mi parcela',
+                'crop' => 'Estado de mi cultivo',
+                _ => 'Incidencia en mi parcela',
+              };
+
   @override
   void initState() {
     super.initState();
@@ -193,16 +206,6 @@ class _ReportFormPageState extends State<ReportFormPage> {
         app.crops.where((entry) => entry['id'] == parentCrop).firstOrNull ??
         app.crop!;
     kind = widget.kind;
-    title = TextEditingController(
-      text:
-          widget.initialTitle ??
-          switch (widget.kind) {
-            'plot' => 'Estado de la parcela',
-            'crop' => 'Observación del cultivo',
-            'visit' => 'Visita sin novedades',
-            _ => 'Problema observado',
-          },
-    );
     if (widget.openCamera) {
       WidgetsBinding.instance.addPostFrameCallback(
         (_) => pick(
@@ -214,7 +217,6 @@ class _ReportFormPageState extends State<ReportFormPage> {
 
   @override
   void dispose() {
-    title.dispose();
     notes.dispose();
     sector.dispose();
     rainMinutes.dispose();
@@ -272,7 +274,7 @@ class _ReportFormPageState extends State<ReportFormPage> {
     final body = <String, dynamic>{
       'id': const Uuid().v4(),
       'kind': kind,
-      'title': title.text.trim(),
+      'title': observationTitle,
       'notes': notes.text.trim(),
       'observed_at': observed.toUtc().toIso8601String(),
       'severity': severity,
@@ -502,7 +504,10 @@ class _ReportFormPageState extends State<ReportFormPage> {
             ),
             gap,
           ] else
-            formField('Título', title, required: true),
+            Text(
+              observationTitle,
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
           if (kind == 'plot') ...[
             const SectionTitle('¿Cómo está el suelo?'),
             Wrap(

@@ -56,6 +56,7 @@ import { CourseRewardAction, LearningProgress } from "./learning-progress";
 import { ApiRequestError } from "@/lib/scoped-request";
 import { cachedResource, invalidateResource, resourceKey } from "@/lib/resource-cache";
 import { createUuid } from "@/lib/uuid";
+import { observationTitle, observationTitles } from "@/lib/observation-title";
 import { listPendingRecords, prepareOfflineShell, removeOfflineParcel, removePendingRecord, saveOfflineDownload, savePendingRecord, sendFieldRecord, type PendingFieldRecord } from "@/lib/farmer-offline";
 import { supabase } from "@/lib/supabase";
 import { Crop, CropType, Row, cropImage, date, label } from "@/lib/types";
@@ -472,7 +473,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
     const record:PendingFieldRecord={id:modal.recordId,userId:scope.userId,cropId:selected.id,collection:"reports",createdAt:Date.now(),body:{
         id: modal.recordId,
         kind,
-        title: String(d.get("title")).trim(),
+        title: observationTitle(kind, modal.row?.title),
         notes: d.get("notes") || "",
         severity: d.get("severity"),
         observed_at: observedAt.toISOString(),
@@ -1535,9 +1536,6 @@ function modalTitle(m: ModalState) {
   );
 }
 
-const observationTitles: Record<string,string> = {
-  plot:"Estado de mi parcela", crop:"Estado de mi cultivo", incident:"Incidencia en mi parcela", visit:"Visita sin novedades",
-};
 const incidentLabels = {
   waterlogging:"Suelo encharcado", standing_water:"Acumulación de agua", physical_damage:"Daños físicos",
   frost:"Helada", strong_wind:"Viento fuerte", other:"Otro problema",
@@ -1558,10 +1556,12 @@ function FarmerReportForm({kind: initialKind, entryTitle, fromGuide, cameraPhoto
       </select>
     </label>}
     {kind === "visit" ? <>
-      <input type="hidden" name="title" value={observationTitles.visit}/>
       <input type="hidden" name="severity" value="unknown"/>
       <p>Guarda que hoy visitaste la parcela y no observaste cambios importantes.</p>
-    </> : <Input key={kind} label="Título de la observación" name="title" value={entryTitle || observationTitles[kind]} required/>}
+    </> : <div className="field">
+      <span>Título de la observación</span>
+      <strong>{observationTitle(kind, entryTitle)}</strong>
+    </div>}
     {fromGuide && <p>Registra las señales que observaste. El reporte quedará en el historial como observación de campo.</p>}
     <label className="field">Fecha y hora de observación (Perú)<input type="datetime-local" name="observed_at" defaultValue={limaDateTime()} step="1" required/></label>
     {followup && <Select name="location_match" label="¿Dónde lo observaste?" options={choices({same_plant:"En la misma planta",same_sector:"En el mismo sector",different:"En otro lugar"})} required={false}/>}
