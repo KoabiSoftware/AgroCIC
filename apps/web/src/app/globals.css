@@ -2182,7 +2182,7 @@ textarea {
   margin-top: 10px;
 }
 .review-card {
-  border-left: 2px solid var(--brand-highlight);
+  border-left: 2px solid var(--app-border);
   padding: 12px 15px;
   background: var(--app-raised);
   margin-top: 14px;

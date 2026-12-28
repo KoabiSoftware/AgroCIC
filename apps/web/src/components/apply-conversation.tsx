@@ -29,8 +29,9 @@ export function ApplyConversation({crop,crops,onSelect,active,menu,actions,child
   const lastOpener=useRef<HTMLButtonElement|null>(null);
   const profileId=useId();
   const [profileOpen,setProfileOpen]=useState(false);
+  const [profileTab,setProfileTab]=useState<"options"|"parcel">("options");
   const closeProfile=useCallback(()=>{setProfileOpen(false);lastOpener.current?.focus({preventScroll:true});},[]);
-  const openProfile=(opener:HTMLButtonElement|null)=>{lastOpener.current=opener;setProfileOpen(true);};
+  const openProfile=(opener:HTMLButtonElement|null)=>{lastOpener.current=opener;if(opener===optionsTrigger.current)setProfileTab("options");setProfileOpen(true);};
   const scrollToLatest=()=>{const el=transcript.current;if(el)el.scrollTop=el.scrollHeight;};
   const greeting=<div className="plan-chat-bubble bot apply-intro-bubble"><strong>¡Hola!</strong><p>¿Qué te gustaría hacer hoy en <b>{crop.name}</b>?</p></div>;
   const [initialMessages,setInitialMessages]=useState<ReactNode[]>(()=>flattenChatMessages(menu));
@@ -101,12 +102,9 @@ export function ApplyConversation({crop,crops,onSelect,active,menu,actions,child
             {error&&<div className="plan-chat-bubble bot apply-chat-error" role="alert">{error}</div>}
           </div>
         </div>
-        {actions&&<footer className="apply-options-footer">
-          <button type="button" ref={optionsTrigger} className="apply-open-options" aria-expanded={profileOpen} aria-controls={profileId} onClick={()=>profileOpen?closeProfile():openProfile(optionsTrigger.current)}><span>Abrir opciones</span><ChevronRight size={18} aria-hidden="true"/></button>
-        </footer>}
+        {actions&&<button type="button" ref={optionsTrigger} className="apply-open-options" aria-expanded={profileOpen} aria-controls={profileId} onClick={()=>profileOpen?closeProfile():openProfile(optionsTrigger.current)}><span>{profileOpen?"Ocultar opciones":"Abrir opciones"}</span><ChevronRight size={18} aria-hidden="true"/></button>}
       </div>
       {profileOpen&&<>
-      <button type="button" className="apply-profile-backdrop" aria-label="Cerrar perfil" tabIndex={-1} onClick={closeProfile}/>
       <aside id={profileId} className="apply-assistant-profile" aria-label="Perfil del asistente">
         <div className="apply-profile-tools">
           <div className="apply-profile-identity">
@@ -115,14 +113,13 @@ export function ApplyConversation({crop,crops,onSelect,active,menu,actions,child
           </div>
           <button type="button" ref={closeButton} onClick={closeProfile} aria-label="Cerrar perfil del asistente"><X size={19}/></button>
         </div>
-        {actions&&<section className="apply-profile-section apply-profile-options" aria-label="Opciones del chat" onClick={event=>{
-          if(event.target instanceof Element&&event.target.closest("button.apply-action:not(:disabled)"))closeProfile();
-        }}>
-          <h3><MessagesSquare size={17} aria-hidden="true"/> Opciones</h3>
-          {actions}
-        </section>}
-        <div className="apply-profile-section">
-          <h3><MapPin size={17} aria-hidden="true"/> Mi parcela</h3>
+        <nav className="apply-profile-tabs" aria-label="Secciones del asistente">
+          {actions&&<button type="button" aria-pressed={profileTab==="options"} onClick={()=>setProfileTab("options")}><MessagesSquare size={16} aria-hidden="true"/> Opciones</button>}
+          <button type="button" aria-pressed={profileTab==="parcel"||!actions} onClick={()=>setProfileTab("parcel")}><MapPin size={16} aria-hidden="true"/> Mi parcela</button>
+        </nav>
+        <div className="apply-profile-panel-content">
+          {actions&&profileTab==="options"?<section className="apply-profile-section apply-profile-options" aria-label="Opciones del chat">{actions}</section>:
+          <section className="apply-profile-section" aria-label="Mi parcela">
           <label className="apply-conversation-parcel"><span className="apply-visually-hidden">Seleccionar parcela</span><select aria-label="Seleccionar parcela" value={crop.id} disabled={busy} onChange={e=>{const next=crops.find(c=>c.id===e.target.value);if(next)onSelect(next);}}>{crops.map(c=><option value={c.id} key={c.id}>{c.name}</option>)}</select></label>
           <dl className="apply-profile-details">
             <div><dt>Cultivo</dt><dd>{crop.crop_type?.name||"Cultivo registrado"}</dd></div>
@@ -130,6 +127,7 @@ export function ApplyConversation({crop,crops,onSelect,active,menu,actions,child
             <div><dt>Etapa</dt><dd>{label(crop.stage||"unknown")}</dd></div>
             {crop.location_label&&<div><dt>Localidad</dt><dd>{crop.location_label}</dd></div>}
           </dl>
+          </section>}
         </div>
       </aside>
       </>}

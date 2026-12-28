@@ -1,24 +1,24 @@
 :root {
-  --app-bg: #f1f3ee;
-  --app-surface: #fcfdf9;
-  --app-raised: #e9ede4;
+  --app-bg: #f2f3f4;
+  --app-surface: #fff;
+  --app-raised: #e9ebed;
   --app-input: #fff;
-  --app-border: #d5dbd2;
-  --app-control-border: #87968b;
-  --app-text: #16271c;
-  --app-muted: #4d584f;
+  --app-border: #cdd0d3;
+  --app-control-border: #7e8389;
+  --app-text: #17191c;
+  --app-muted: #50555b;
   --app-accent: #007a07;
   --app-on-accent: #fff;
   --app-green-soft: #e1f5e2;
-  --app-green-border: #9ac5a0;
+  --app-green-border: var(--app-border);
   --app-orange: #9c410b;
   --app-orange-soft: #ffedde;
   --app-orange-border: #d1a17d;
   --app-error: #a12826;
   --app-error-soft: #fce9e7;
   --app-error-border: #d99c98;
-  --app-backdrop: rgb(12 26 15 / 43%);
-  --app-shadow: 0 8px 28px rgb(26 51 30 / 14%);
+  --app-backdrop: rgb(15 18 22 / 43%);
+  --app-shadow: 0 8px 28px rgb(21 25 29 / 12%);
 }
 
 [data-appearance="dark"] {
@@ -33,7 +33,7 @@
   --app-accent: #7dda8c;
   --app-on-accent: #101d12;
   --app-green-soft: #1c3923;
-  --app-green-border: #476f51;
+  --app-green-border: var(--app-border);
   --app-orange: #ffb589;
   --app-orange-soft: #462c20;
   --app-orange-border: #997359;

@@ -131,7 +131,7 @@
 .field-guide-mark { display: inline-grid; place-items: center; width: 42px; height: 42px; border-radius: 11px; background: var(--app-green-soft); color: var(--brand-highlight); }
 .field-guide-mark-incident { background: var(--app-orange-soft); color: var(--app-orange); }
 .field-guide-groups { margin-top: 1rem; }
-.field-guide-group h3 { margin: 1rem 0 .55rem; padding-left: .65rem; border-left: 3px solid var(--brand-highlight); font-size: 1rem; }
+.field-guide-group h3 { margin: 1rem 0 .55rem; padding-left: .65rem; border-left: 3px solid var(--app-border); font-size: 1rem; }
 .farmer-workspace .field-guide-group .field-guide { margin-block: 0 .6rem; }
 .farmer-workspace .field-guide-group .field-guide summary { display: flex; align-items: center; gap: .7rem; list-style: none; }
 .field-guide-group summary::-webkit-details-marker { display: none; }

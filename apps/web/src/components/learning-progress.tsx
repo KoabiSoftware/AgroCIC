@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { BookOpen, Check, CircleHelp, Coins, Lock, Sprout } from "lucide-react";
+import { BookOpen, Check, CircleHelp, Coins, Lock, Sprout, MapPin, ClipboardList, CalendarCheck, GraduationCap, TrendingUp, Gift, Wrench } from "lucide-react";
 import type { Row } from "@/lib/types";
 import { Modal } from "./workspace-ui";
 import "./learning-progress.css";
@@ -44,7 +44,7 @@ export function LearningProgress({data,courses,onRedeem,onOpen,onCatalog}:{
       </div>
       <dl className="reward-balance">
         <div><dt><Coins size={19} aria-hidden="true"/> Monedas disponibles</dt><dd>{count(Number(data.available_coins??points))}</dd></div>
-        <div><dt>Puntos acumulados</dt><dd>{count(points)}</dd></div>
+        <div><dt><TrendingUp size={19} aria-hidden="true"/> Puntos acumulados</dt><dd>{count(points)}</dd></div>
       </dl>
       {next ? <div className="reward-distance">
         <progress value={Math.min(target-floor,Math.max(0,points-floor))} max={Math.max(1,target-floor)} aria-label="Avance al siguiente nivel"/>
@@ -53,13 +53,13 @@ export function LearningProgress({data,courses,onRedeem,onOpen,onCatalog}:{
     </section>
     {data.totals&&<section className="card progress-activity">
       <h2>Mi actividad</h2>
-      <dl>{[["plots","Parcelas registradas"],["reports","Reportes"],["activities","Labores"],["lessons","Lecciones completadas"]].map(([id,name])=>
-        <div key={id}><dt>{name}</dt><dd>{count(Number(data.totals[id]))}</dd></div>)}</dl>
+      <dl>{[{id:"plots",name:"Parcelas registradas",Icon:MapPin},{id:"reports",name:"Reportes",Icon:ClipboardList},{id:"activities",name:"Labores",Icon:CalendarCheck},{id:"lessons",name:"Lecciones completadas",Icon:GraduationCap}].map(({id,name,Icon})=>
+        <div key={id}><span className="progress-metric-icon"><Icon size={18} aria-hidden="true"/></span><dt>{name}</dt><dd>{count(Number(data.totals[id]??0))}</dd></div>)}</dl>
       <button type="button" className="button button-outline" onClick={onCatalog}>Ir a capacitaciones</button>
     </section>}
     <nav className="profile-panes" aria-label="Detalles de progreso">
-      {[["levels","Niveles"],["courses","Canjes"],["tools","Herramientas"]].map(([id,name])=>
-        <button key={id} type="button" aria-pressed={tab===id} onClick={()=>setTab(id)}>{name}</button>)}
+      {[{id:"levels",name:"Niveles",Icon:Sprout},{id:"courses",name:"Canjes",Icon:Gift},{id:"tools",name:"Herramientas",Icon:Wrench}].map(({id,name,Icon})=>
+        <button key={id} type="button" aria-pressed={tab===id} onClick={()=>setTab(id)}><Icon size={16} aria-hidden="true"/>{name}</button>)}
     </nav>
     <section className="card" aria-labelledby="reward-levels">
       <h2 id="reward-levels">Niveles</h2>
@@ -67,7 +67,7 @@ export function LearningProgress({data,courses,onRedeem,onOpen,onCatalog}:{
         {levels.map(level=><li key={level.id} aria-current={level.tier===current?.tier ? "step" : undefined}>
           <span className="reward-level-icon">{level.tier===1 ? <Sprout size={17} aria-hidden="true"/> : level.tier}</span>
           <div><strong>{level.label}</strong><small>{count(Number(level.minimum_points))} puntos</small></div>
-          {points>=level.minimum_points && <Check size={17} aria-label="Alcanzado"/>}
+          {points>=level.minimum_points && <Check className="reward-level-check" size={17} aria-label="Alcanzado"/>}
         </li>)}
       </ol>
     </section>
