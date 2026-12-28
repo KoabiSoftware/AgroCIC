@@ -2,6 +2,7 @@
 import "./farmer-workspace.css";
 import {FieldGuidance} from "./field-guidance";
 import {FertilizationChat} from "./fertilization-chat";
+import {ApplyConversation} from "./apply-conversation";
 import {MessageCircle} from "lucide-react";
 import { landingImage, useLandingStatus } from "./platform-status";
 import { useState, useEffect, useCallback, useId, useRef, FormEvent, type ReactNode } from "react";
@@ -99,7 +100,7 @@ export function resolveFieldSection(section?:string) {
 type TaskResult = "completed" | "partial" | "skipped";
 type ParcelCapacity = { code:"free"|"premium"; parcel_limit:number|null; active_parcels:number };
 type ParcelLimit = { code:ParcelLimitCode; plan:"free"|"premium"; checkedLimit?:number|null };
-type ModalState = { type: string; row?: Row; kind?: string; recordId?: string; photoIds?: string[]; cameraPhoto?: File };
+type ModalState = { type: string; row?: Row; kind?: string; recordId?: string; photoIds?: string[]; cameraPhoto?: File; inlineApply?: boolean; inlineCropId?: string };
 type WorkspaceProps = {
   initialSection?:string;
   accountPage?:boolean;
@@ -141,6 +142,10 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
   const selected = crops.data?.find((c) => c.id === selectedId)??crops.data?.[0];
   const warm=useResourceWarmup();
   const activeCropId=selected?.id;
+  const inlineApply=!!modal?.inlineApply;
+  useEffect(()=>{
+    if(modal?.inlineApply&&(view!=="tasks"||modal.inlineCropId!==activeCropId))setModal(null);
+  },[view,activeCropId,modal?.inlineApply,modal?.inlineCropId]);
   const navAttempt=useRef(0);
   const [preparing,setPreparing]=useState("");
   const [profilePane,setProfilePane]=useState("parcel");
@@ -260,7 +265,8 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
   const closeParcelLimit = useCallback(() => setParcelLimit(null), []);
   const open = (type: string, row?: Row, kind?: string, cameraPhoto?: File) => {
     setFailure("");
-    setModal({ type, row, kind, cameraPhoto, recordId: ['task-guide','report','plan'].includes(type) ? createUuid() : undefined,
+    const inlineApply=view==="tasks"&&["plan","plan-detail","parcel-service","task-guide","apply-agenda","apply-recommendation","apply-followup"].includes(type);
+    setModal({ type, row, kind, cameraPhoto, inlineApply, inlineCropId:inlineApply?activeCropId:undefined, recordId: ['task-guide','report','plan'].includes(type) ? createUuid() : undefined,
       photoIds: type === 'report' ? Array.from({length:3}, createUuid) : undefined });
   };
   async function addParcel() {
@@ -570,6 +576,95 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
       if (outcome.calculation_status === "calculated") message = "Tu plan de fertilización está listo.";
     }, ()=>message);
   }
+  const sharedApplyContent=modal&&selected?<>
+          {modal.type === "plan" && selected && (
+            <FertilizationChat key={modal.recordId} crop={selected} previous={modal.row ?? latestPlan ?? undefined} userId={scope.userId || auth.profile.id} recordId={modal.recordId!} busy={busy} inline={inlineApply} onClose={closeModal} onSubmit={submitPlan} />
+          )}
+          {modal.type === "task-guide" && modal.row && <TaskGuide key={modal.row.id} task={modal.row} busy={busy} onRecord={(status,steps)=>recordTaskResult(modal.row!,status,steps)} />}
+          {modal.type === "plan-detail" && modal.row && (
+            <>
+              <div className="detail-meta">
+                <Badge value={modal.row.status} />
+                <span className="badge">{date(modal.row.created_at)}</span>
+              </div>
+              <h3>
+                {modal.row.details?.goal ||
+                  modal.row.details?.objective ||
+                  "Plan de fertilización"}
+              </h3>
+              <p className="detail-notes">
+                {modal.row.notes || "Sin observaciones adicionales."}
+              </p>
+              {modal.row.details && (
+                <div className="guidance-box">
+                  <h3>Datos para la revisión</h3>
+                  <p>
+                    Etapa:{" "}
+                    {label(
+                      modal.row.details.stage || selected?.stage || "unknown",
+                    )}
+                  </p>
+                  <p>
+                    Superficie:{" "}
+                    {modal.row.details.area_ha ||
+                      selected?.area_ha ||
+                      "Por completar"}{" "}
+                    ha
+                  </p>
+                  {modal.row.details.last_application && (
+                    <p>
+                      Última aplicación:{" "}
+                      {date(modal.row.details.last_application)}
+                    </p>
+                  )}
+                </div>
+              )}
+              {modal.row.soil_analysis_path && (
+                <SignedDocument path={modal.row.soil_analysis_path} />
+              )}
+              {modal.row.review_notes && (
+                <div className="review-card">
+                  <h4>Revisión del agrónomo</h4>
+                  <p>{modal.row.review_notes}</p>
+                </div>
+              )}
+              {modal.row.reviewed_at && (
+                <p className="notice-small">
+                  Revisado el {date(modal.row.reviewed_at)}.
+                </p>
+              )}
+              {["draft", "changes_requested"].includes(modal.row.status) && (
+                <div className="modal-actions">
+                  <button
+                    className="button button-outline"
+                    onClick={() => open("plan", modal.row)}
+                  >
+                    Editar borrador
+                  </button>
+                  <button
+                    className="button button-green"
+                    disabled={busy}
+                    onClick={() =>
+                      action(
+                        () => post(`/plans/${modal.row!.id}/request-review`),
+                        "Plan enviado a revisión.",
+                      )
+                    }
+                  >
+                    Solicitar revisión
+                  </button>
+                </div>
+              )}
+              <p className="notice-small">
+                El estado de revisión acompaña al plan. No se generan dosis a
+                partir de una fotografía o del número de registros.
+              </p>
+            </>
+          )}
+          {modal.type === 'parcel-service' && selected && (
+            <ParcelServices cropId={selected.id} professional={false} initialTab={modal.kind as "calculations"|"soil"|"messages"} onOpenPlan={()=>open("plan",editablePlan)} onSoilSubmitted={()=>{if(!scope.isCurrent())return;setModal(current=>current===modal?null:current);reload();setNotice("Tu análisis se envió correctamente. El equipo técnico lo revisará.");}} />
+          )}
+</>:null;
   const useFarmerBar = !embedded;
   const fieldExperience = !accountPage || useFarmerBar;
   const firstName = auth.profile.full_name?.trim().split(/\s+/)[0];
@@ -653,7 +748,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
           {auth.error && (
             <ErrorNotice message={auth.error} onRetry={() => { void auth.refreshProfile(); reload(); }} />
           )}
-          {notice && (
+          {notice && !(view==="tasks"&&selected) && (
             <div className="alert alert-success" role="status">
               <CheckCircle2 size={18} />
               <span style={{ flex: 1 }}>{notice}</span>
@@ -662,7 +757,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
               </button>
             </div>
           )}
-          {failure && !modal && (
+          {failure && !modal && !(view==="tasks"&&selected) && (
             <ErrorNotice message={failure} onRetry={reload} />
           )}
           {crops.error && crops.error !== auth.error && (
@@ -851,81 +946,61 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
           {view === "tasks" && (
             <>
               {crops.loading ? <Loading /> : crops.data && !selected && <EmptyParcel apply onAdd={addParcel} />}
-              {selected && (
-                <>
-                  <ParcelHero crop={selected} crops={crops.data??[]} mode="apply" onSelect={crop=>selectCrop(crop,"tasks")}>
-                    <details className="parcel-hero-details">
-                      <summary>Ver datos de mi parcela</summary>
-                      <dl>
-                        <div><dt>Trasplante</dt><dd>{latestPlan?.details?.transplanted_on ? date(latestPlan.details.transplanted_on) : "Por completar"}</dd></div>
-                        <div><dt>Densidad</dt><dd>{latestPlan?.details?.plants_per_ha ? `${latestPlan.details.plants_per_ha} plantas/ha` : "Por completar"}</dd></div>
-                        <div><dt>Modalidad</dt><dd>{({chemical:"Convencional",organic:"Orgánica"} as Row)[latestPlan?.details?.fertilization_mode] || "Por completar"}</dd></div>
-                        <div><dt>Última prefloración</dt><dd>{latestPlan?.details?.last_preflowering_on ? date(latestPlan.details.last_preflowering_on) : "Por completar"}</dd></div>
-                      </dl>
-                    </details>
-                  </ParcelHero>
-                  <div className={`field-apply-grid${pending.length || taskResults.length ? " has-agenda" : ""}`}>
-                    <section className="card field-apply-plan">
-                      <div className="field-card-title"><Leaf size={23} aria-hidden="true"/><h2>Mi plan de fertilización</h2></div>
-                      <div className="plan-chat-entry"><MessageCircle size={28} aria-hidden="true"/><div><strong>Preparemos tu plan juntos</strong><p>Responde una pregunta a la vez. Avanza sin conexión y envía tu plan cuando vuelva la señal.</p></div></div>
-                      {plans.error && <ErrorNotice message={plans.error} onRetry={reload} />}
-                      {!planReady && plans.loading ? <Loading /> : planReady && <>
-                        {latestPlan ? <div className="field-plan-current">
-                          <Badge value={latestPlan.status}/>
-                          <button className="button button-outline" type="button" onClick={()=>open("plan-detail",latestPlan)}>Ver mi plan</button>
-                        </div> : <p>Completa los datos de tu cultivo para empezar.</p>}
-                        <button type="button" className="button button-green" onClick={()=>open("plan",editablePlan)}>
-                          <MessageCircle size={18} aria-hidden="true"/> {latestPlan ? "Actualizar mi plan paso a paso" : "Comenzar mi plan"}
-                        </button>
-                        {(plans.data?.length ?? 0) > 1 && <details>
-                          <summary>Planes anteriores</summary>
-                          <div className="list-stack">
-                            {(plans.data ?? []).filter(plan=>plan.id!==latestPlan?.id).map(plan=><button type="button" className="list-row" key={plan.id} onClick={()=>open("plan-detail",plan)}>
-                              <span className="list-copy"><strong>{plan.details?.goal || plan.details?.objective || "Plan de fertilización"}</strong><small>{date(plan.created_at)}</small></span>
-                              <Badge value={plan.status}/><ChevronRight size={16} aria-hidden="true"/>
-                            </button>)}
-                          </div>
-                        </details>}
-                      </>}
-                      <button className="button button-outline" type="button" onClick={()=>open("parcel-service",undefined,"soil")}><FileText size={17}/> Subir análisis de suelo</button>
-                      {fullTasks.error && <ErrorNotice message="No se pudo consultar la recomendación." onRetry={reload} />}
-                      {fullTasks.data?.calculation ? <RegionalRecommendation calculation={fullTasks.data.calculation}
-                        onLocate={()=>open("crop",selected)} /> : planReady && !latestPlan?.details?.fertilization_mode && <div className="fertilization-status">
-                          <h3>Recomendación para tu parcela</h3>
-                          <p>Elige cómo vas a fertilizar en la configuración del plan.</p>
-                        </div>}
-                    </section>
-                    {(pending.length > 0 || taskResults.length > 0) && <section className="card field-apply-agenda">
-                      <div className="field-card-title"><CalendarDays size={23} aria-hidden="true"/><h2>Agenda de la parcela</h2></div>
-                      <ul className="list-stack field-apply-tasks">
-                        {pending.map(task=><li key={task.id} className="list-row">
-                          <span className="list-icon"><CalendarDays size={19} aria-hidden="true"/></span>
-                          <div className="list-copy">
-                            <strong>{task.title}</strong>
-                            <small>{date(task.due_at)} · {label(task.category)}</small>
-                            {task.blocked_reason && <p>{task.blocked_reason}</p>}
-                            {task.rule?.explanation && <p>{task.rule.explanation}</p>}
-                            <Badge value={task.status}/>
-                          </div>
-                          <button type="button" className="button button-outline" onClick={()=>open("task-guide",task)}>{task.blocked_reason ? "Ver detalle" : "Comenzar"}</button>
-                        </li>)}
-                      </ul>
-                      {taskResults.length > 0 && <details>
-                        <summary>Resultados de tareas</summary>
-                        <ul className="list-stack">{taskResults.map(task=><li key={task.id} className="list-row">
-                          <span className="list-copy"><strong>{task.title}</strong><small>{date(task.due_at)}</small></span>
-                          <Badge value={task.status}/>
-                        </li>)}</ul>
-                      </details>}
-                      {((fullTasks.data?.missing?.length ?? 0) > 0 || (fullTasks.data?.review_count ?? 0) > 0) && <ul className="field-agenda-notes">
-                        {fullTasks.data?.missing?.map((message:string)=><li key={message}>{message}</li>)}
-                        {(fullTasks.data?.review_count ?? 0) > 0 && <li>Hay tareas que requieren revisión del agrónomo.</li>}
-                      </ul>}
-                    </section>}
+              {selected && <ApplyConversation key={selected.id} crop={selected} crops={crops.data??[]} onSelect={crop=>{closeModal();selectCrop(crop,"tasks");}} busy={busy}
+                notice={notice} error={failure}
+                active={inlineApply&&modal?{key:modal.recordId||modal.type+":"+(modal.row?.id??modal.kind??""),label:({
+                  plan:latestPlan?"Actualizar mi plan":"Preparar mi plan",
+                  "plan-detail":"Ver mi plan",
+                  "parcel-service":modal.kind==="soil"?"Subir análisis de suelo":"Consultar servicios de mi parcela",
+                  "task-guide":modal.row?.title||"Ver labor",
+                  "apply-agenda":"Consultar mis labores",
+                  "apply-recommendation":"Ver recomendación",
+                  "apply-followup":"Consultar seguimiento"
+                } as Row)[modal.type]||"Continuar"}:undefined}
+                onBack={()=>{closeModal();setFailure("");}}
+                menu={<>
+                  <div className="plan-chat-bubble bot">
+                    <strong>Tu plan de fertilización</strong>
+                    {latestPlan?<p>Tu plan está {label(latestPlan.status).toLowerCase()}. Puedes revisarlo o actualizar tus datos.</p>:<p>Empecemos con los datos de tu cultivo. Te haré una pregunta a la vez.</p>}
+                    {plans.error&&!planReady&&<ErrorNotice message="No se pudo cargar tu plan. Intenta de nuevo." onRetry={reload}/>}
+                    {!planReady&&plans.loading?<Loading/>:<div className="apply-chat-actions">
+                      <button className="button button-green" type="button" disabled={!planReady||busy} onClick={()=>open("plan",editablePlan)}><MessageCircle size={17}/>{latestPlan?"Actualizar mi plan":"Comenzar mi plan"}</button>
+                      {latestPlan&&<button className="button button-outline" type="button" disabled={busy} onClick={()=>open("plan-detail",latestPlan)}>Ver mi plan</button>}
+                    </div>}
+                    {(plans.data?.length??0)>1&&<details><summary>Planes anteriores</summary><div className="apply-chat-actions">
+                      {(plans.data??[]).filter(plan=>plan.id!==latestPlan?.id).map(plan=><button type="button" key={plan.id} className="button button-outline" disabled={busy} onClick={()=>open("plan-detail",plan)}>{plan.details?.goal||"Plan anterior"} · {date(plan.created_at)}</button>)}
+                    </div></details>}
                   </div>
-                  <FieldGuidance key={selected.id} selected={selected.id} data={fullTasks.data??undefined} queue={pendingRecords} results={taskResults} refresh={reload} open={task=>open("task-guide",task)}/>
-                </>
-              )}
+                  <div className="plan-chat-bubble bot"><strong>¿Tienes un análisis de suelo?</strong><p>Envíalo para que el equipo técnico pueda revisarlo.</p><div className="apply-chat-actions"><button type="button" className="button button-outline" disabled={busy} onClick={()=>open("parcel-service",undefined,"soil")}><FileText size={17}/> Subir o consultar análisis</button></div></div>
+                  <div className="plan-chat-bubble bot"><strong>Recomendación y labores</strong>
+                    <p>{fullTasks.data?.calculation?.farmer_message||"Consulta el estado de tu parcela y las tareas disponibles."}</p>
+                    {fullTasks.data?.guidance?.note&&<p>{fullTasks.data.guidance.note}</p>}
+                    <div className="apply-chat-actions">
+                      <button type="button" className="button button-outline" disabled={busy} onClick={()=>open("apply-recommendation")}>Ver recomendación</button>
+                      <button type="button" className="button button-outline" disabled={busy} onClick={()=>open("apply-agenda")}><CalendarDays size={17}/> Mis labores{pending.length?" ("+pending.length+")":""}</button>
+                      <button type="button" className="button button-outline" disabled={busy} onClick={()=>open("apply-followup")}>Seguimiento</button>
+                    </div>
+                  </div>
+                </>}>
+                {inlineApply&&modal?.type==="plan"?sharedApplyContent:inlineApply&&modal&&["plan-detail","parcel-service","task-guide"].includes(modal.type)?<div className="plan-chat-bubble bot apply-chat-rich">{sharedApplyContent}</div>:null}
+                {inlineApply&&modal?.type==="apply-recommendation"&&<div className="plan-chat-bubble bot apply-chat-rich">
+                  {fullTasks.error?<ErrorNotice message="No se pudo consultar la recomendación." onRetry={reload}/>:fullTasks.loading&&!fullTasks.data?<Loading/>:fullTasks.data?.calculation?<RegionalRecommendation calculation={fullTasks.data.calculation} onLocate={()=>open("crop",selected)}/>:<p>Completa los datos de tu cultivo para consultar el estado de tu plan.</p>}
+                </div>}
+                {inlineApply&&modal?.type==="apply-agenda"&&<div className="plan-chat-bubble bot apply-chat-rich">
+                  <strong>Estas son tus labores</strong>
+                  {fullTasks.loading&&!fullTasks.data?<Loading/>:fullTasks.error&&!fullTasks.data?<ErrorNotice message="No se pudo consultar la agenda." onRetry={reload}/>:<>
+                    {!pending.length&&<p>No tienes labores pendientes.</p>}
+                    {pending.map(task=><div key={task.id} className="apply-chat-task"><strong>{task.title}</strong><small>{date(task.due_at)} · {label(task.category)}</small>{task.blocked_reason&&<p>{task.blocked_reason}</p>}<Badge value={task.status}/><button type="button" disabled={busy} className="button button-outline" onClick={()=>open("task-guide",task)}>{task.blocked_reason?"Ver detalle":"Comenzar"}</button></div>)}
+                    {taskResults.length>0&&<details><summary>Resultados de tareas</summary>{taskResults.map(task=><p key={task.id}>{task.title} · {label(task.status)}</p>)}</details>}
+                    {fullTasks.data?.missing?.map((message:string)=><p key={message}>{message}</p>)}
+                    {(fullTasks.data?.review_count??0)>0&&<p>Hay tareas que requieren revisión del agrónomo.</p>}
+                  </>}
+                </div>}
+                {inlineApply&&modal?.type==="apply-followup"&&<div className="plan-chat-bubble bot apply-chat-rich">
+                  <strong>Seguimiento de tu parcela</strong>
+                  {fullTasks.error&&!fullTasks.data?<ErrorNotice message="No se pudo consultar el seguimiento." onRetry={reload}/>:fullTasks.loading&&!fullTasks.data?<Loading/>:!fullTasks.data?.guidance&&!taskResults.some(t=>t.status==="completed"&&!t.followup)&&!pendingRecords.some(r=>r.collection==="reports"&&r.cropId===selected.id)?<p>Todavía no hay novedades de seguimiento.</p>:<FieldGuidance key={selected.id} selected={selected.id} data={fullTasks.data??undefined} queue={pendingRecords} results={taskResults} refresh={reload} open={task=>open("task-guide",task)}/>}
+                </div>}
+              </ApplyConversation>}
             </>
           )}
           {view === "progress" && <>
@@ -1194,7 +1269,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
           if(photo && selected)open("report",undefined,"incident",photo);
         }}/>
       </>}
-      {modal && (
+      {modal && !inlineApply && (
         <Modal
           title={modalTitle(modal)}
           subtitle={
@@ -1206,6 +1281,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
           suspended={parcelLimit !== null}
         >
           {failure && <ErrorNotice message={failure} />}
+          {sharedApplyContent}
           {modal.type === "crop" && (
             <form className="form-stack crop-form" onSubmit={submitCrop}>
               {!modal.row && types.error && <ErrorNotice message={types.error} />}
@@ -1275,10 +1351,6 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
           {modal.type === "report" && (
             <FarmerReportForm key={modal.recordId} kind={modal.kind} entryTitle={modal.row?.title} fromGuide={!!modal.row?.library_entry_id} cameraPhoto={modal.cameraPhoto} followup={!!modal.row?.parent_report_id} busy={busy} onClose={closeModal} onSubmit={submitReport} />
           )}
-          {modal.type === "plan" && selected && (
-            <FertilizationChat key={modal.recordId} crop={selected} previous={modal.row ?? latestPlan ?? undefined} userId={scope.userId || auth.profile.id} recordId={modal.recordId!} busy={busy} onClose={closeModal} onSubmit={submitPlan} />
-          )}
-          {modal.type === "task-guide" && modal.row && <TaskGuide key={modal.row.id} task={modal.row} busy={busy} onRecord={(status,steps)=>recordTaskResult(modal.row!,status,steps)} />}
           {modal.type === "report-detail" && modal.row && (
             <ReportDetail
               key={modal.row.id}
@@ -1292,86 +1364,6 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
               }
               busy={busy}
             />
-          )}
-          {modal.type === "plan-detail" && modal.row && (
-            <>
-              <div className="detail-meta">
-                <Badge value={modal.row.status} />
-                <span className="badge">{date(modal.row.created_at)}</span>
-              </div>
-              <h3>
-                {modal.row.details?.goal ||
-                  modal.row.details?.objective ||
-                  "Plan de fertilización"}
-              </h3>
-              <p className="detail-notes">
-                {modal.row.notes || "Sin observaciones adicionales."}
-              </p>
-              {modal.row.details && (
-                <div className="guidance-box">
-                  <h3>Datos para la revisión</h3>
-                  <p>
-                    Etapa:{" "}
-                    {label(
-                      modal.row.details.stage || selected?.stage || "unknown",
-                    )}
-                  </p>
-                  <p>
-                    Superficie:{" "}
-                    {modal.row.details.area_ha ||
-                      selected?.area_ha ||
-                      "Por completar"}{" "}
-                    ha
-                  </p>
-                  {modal.row.details.last_application && (
-                    <p>
-                      Última aplicación:{" "}
-                      {date(modal.row.details.last_application)}
-                    </p>
-                  )}
-                </div>
-              )}
-              {modal.row.soil_analysis_path && (
-                <SignedDocument path={modal.row.soil_analysis_path} />
-              )}
-              {modal.row.review_notes && (
-                <div className="review-card">
-                  <h4>Revisión del agrónomo</h4>
-                  <p>{modal.row.review_notes}</p>
-                </div>
-              )}
-              {modal.row.reviewed_at && (
-                <p className="notice-small">
-                  Revisado el {date(modal.row.reviewed_at)}.
-                </p>
-              )}
-              {["draft", "changes_requested"].includes(modal.row.status) && (
-                <div className="modal-actions">
-                  <button
-                    className="button button-outline"
-                    onClick={() => open("plan", modal.row)}
-                  >
-                    Editar borrador
-                  </button>
-                  <button
-                    className="button button-green"
-                    disabled={busy}
-                    onClick={() =>
-                      action(
-                        () => post(`/plans/${modal.row!.id}/request-review`),
-                        "Plan enviado a revisión.",
-                      )
-                    }
-                  >
-                    Solicitar revisión
-                  </button>
-                </div>
-              )}
-              <p className="notice-small">
-                El estado de revisión acompaña al plan. No se generan dosis a
-                partir de una fotografía o del número de registros.
-              </p>
-            </>
           )}
           {modal.type === "redeem-course" && modal.row && (()=>{
             const course=modal.row;
@@ -1486,9 +1478,6 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
           )}
           {modal.type === "course" && modal.row && (
             <CourseDetail courseId={modal.row.id} onComplete={() => reload()} />
-          )}
-          {modal.type === 'parcel-service' && selected && (
-            <ParcelServices cropId={selected.id} professional={false} initialTab={modal.kind as "calculations"|"soil"|"messages"} onOpenPlan={()=>open("plan",editablePlan)} onSoilSubmitted={()=>{if(!scope.isCurrent())return;setModal(current=>current===modal?null:current);reload();setNotice("Tu análisis se envió correctamente. El equipo técnico lo revisará.");}} />
           )}
         </Modal>
       )}

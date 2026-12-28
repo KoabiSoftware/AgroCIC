@@ -7,8 +7,8 @@ import {answerText,initialPlanChat,planDraftKey,planQuestions,readPlanDraft,upda
 
 const today=()=>new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Lima",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
 
-export function FertilizationChat({crop,previous,userId,recordId,busy,onClose,onSubmit}:{
-  crop:Crop;previous?:Row;userId:string;recordId:string;busy:boolean;onClose:()=>void;onSubmit:(event:FormEvent<HTMLFormElement>)=>Promise<boolean>;
+export function FertilizationChat({crop,previous,userId,recordId,busy,onClose,onSubmit,inline=false}:{
+  crop:Crop;previous?:Row;userId:string;recordId:string;busy:boolean;onClose:()=>void;onSubmit:(event:FormEvent<HTMLFormElement>)=>Promise<boolean>;inline?:boolean;
 }){
   const [storageKey]=useState(()=>planDraftKey(userId,crop.id,previous?.id??"new"));
   const [initial]=useState(()=>initialPlanChat({...crop},previous));
@@ -43,8 +43,8 @@ export function FertilizationChat({crop,previous,userId,recordId,busy,onClose,on
     return ()=>window.clearTimeout(timer);
   },[draft.step]);
   useEffect(()=>{
-    const el=viewport.current;if(el)el.scrollTop=el.scrollHeight;
-  },[draft.step,typing]);
+    const el=inline?viewport.current?.closest(".apply-chat-transcript"):viewport.current;if(el)el.scrollTop=el.scrollHeight;
+  },[draft.step,typing,inline]);
   const advance=(chosen?:string)=>{
     if(!question||typing||busy||sending)return;
     if(chosen===undefined&&editor.current&&Array.from(editor.current.querySelectorAll<HTMLInputElement|HTMLTextAreaElement|HTMLSelectElement>("input,textarea,select")).some(el=>!el.reportValidity()))return;
@@ -65,14 +65,15 @@ export function FertilizationChat({crop,previous,userId,recordId,busy,onClose,on
       }
     }finally{setSending(false);}
   };
-  return <form className="plan-chat" onSubmit={submit}>
+  return <form className={"plan-chat"+(inline?" plan-chat-inline":"")} onSubmit={submit}>
     {valueKeys.map(key=><input key={key} type="hidden" name={key} value={draft.values[key]??""}/>)}
     <input type="hidden" name="plan_record_id" value={draft.recordId}/>
-    <header className="plan-chat-header">
+    {!inline&&<header className="plan-chat-header">
       <span className="plan-chat-avatar"><Sprout size={23}/></span>
       <div><strong>Asistente de campo</strong><small>Guía automática · Sin IA</small></div>
       <span className="plan-chat-count">{Math.min(draft.step+1,planQuestions.length)} de {planQuestions.length}</span>
-    </header>
+    </header>}
+    {inline&&<small className="plan-chat-count">Pregunta {Math.min(draft.step+1,planQuestions.length)} de {planQuestions.length}</small>}
     <div className="plan-chat-progress" role="progressbar" aria-label="Avance del plan" aria-valuemin={0} aria-valuemax={planQuestions.length} aria-valuenow={draft.step}><span style={{width:(draft.step/planQuestions.length*100)+"%"}}/></div>
     <div className="plan-chat-status">
       {!online?<><WifiOff size={15}/> Sin conexión. {localSaved?"Tu borrador se guarda en este dispositivo.":"No se pudo guardar el borrador."}</>:localSaved?"Puedes continuar después: tus respuestas se guardan en este dispositivo.":"No se pudo guardar localmente. Mantén abierto el formulario."}
@@ -84,9 +85,8 @@ export function FertilizationChat({crop,previous,userId,recordId,busy,onClose,on
         <div className="plan-chat-bubble farmer"><span>{answerText(q,draft.values)}</span><button type="button" className="plan-chat-edit" disabled={busy||sending} onClick={()=>back(index)} aria-label={"Editar: "+q.prompt}>Editar</button></div>
       </div>)}
       {typing?<div className="plan-chat-bubble bot plan-chat-typing" aria-label="Preparando la siguiente pregunta"><i/><i/><i/><small>Escribiendo…</small></div>:question?<div className="plan-chat-bubble bot" key={question.key}><strong>{question.prompt}</strong>{question.hint&&<p>{question.hint}</p>}</div>:<div className="plan-chat-bubble bot"><CheckCircle2 size={19}/><strong>¡Ya tenemos tus datos!</strong><p>Revisa tus respuestas y guarda la configuración. El equipo técnico revisará los datos; no se generan dosis sin una base validada.</p></div>}
-    </div>
     <div className="plan-chat-composer">
-      {!typing&&question&&<div ref={editor} className="plan-chat-editor">
+      {!typing&&question&&<div ref={editor} className="plan-chat-editor plan-chat-bubble bot">
         {question.options?<div className="plan-chat-options">{question.options.map(option=><button key={option.value} type="button" className={"plan-chat-option"+(draft.values[question.key]===option.value?" selected":"")} onClick={()=>advance(option.value)}>{option.label}</button>)}</div>:
         <div className="plan-chat-inputs">
           {question.type==="notes"?<textarea aria-label={question.prompt} rows={3} maxLength={10000} value={draft.values[question.key]} onChange={e=>setValue(question.key,e.target.value)} placeholder="Escribe tu respuesta…"/>:
@@ -100,8 +100,9 @@ export function FertilizationChat({crop,previous,userId,recordId,busy,onClose,on
       {final&&!typing&&<button className="button button-green plan-chat-save" disabled={!online||busy||sending} type="submit">{busy||sending?"Guardando…":online?"Guardar mi plan":"Esperando conexión para guardar"}</button>}
       <div className="plan-chat-footer">
         {draft.step>0?<button className="button button-outline" type="button" disabled={busy||sending} onClick={()=>back(draft.step-1)}><ChevronLeft size={16}/> Atrás</button>:<span/>}
-        <button type="button" className="button button-outline" disabled={busy||sending} onClick={onClose}>Continuar después</button>
+        {!inline&&<button type="button" className="button button-outline" disabled={busy||sending} onClick={onClose}>Continuar después</button>}
       </div>
+    </div>
     </div>
   </form>;
 }
