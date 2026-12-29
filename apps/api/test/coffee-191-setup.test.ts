@@ -41,10 +41,10 @@ test('actual recommendation endpoint reports prior legacy plan and pending soil 
   const db2=fixtureDb({id:'plan',details:current},false);
   const svc2=new SoilParcelService({crop:async()=>({id:'test',name:'Finca ficticia',crop_type:{slug:'cafe'},stage:'productive',area_ha:2.5})} as any,{admin:()=>db2} as any);
   const status2=await svc2.runs({db:db2,user:{id:'tester'}} as any,'test');
-  assert.equal(status2.workbook,null);assert.match(status2.farmer_message,/guías oficiales/);assert.equal(status2.guidance_basis?.kind,"official_guides");assert.ok(!status2.diagnostics.some(d=>d.code==='official_191_setup'));
+  assert.equal(status2.workbook,null);assert.match(status2.farmer_message,/ubicación/);assert.equal(status2.guidance_basis?.kind,"official_guides");assert.ok(!status2.diagnostics.some(d=>d.code==='official_191_setup'));
   const db3=fixtureDb({id:'plan',details:current},false,[{id:'official',revision:1,sample_type:'reference',review_status:'validated',source_sha256:officialSoilSourceHashes[0],latitude:-6,longitude:-77,altitude_m:900,sampled_on:null,validated_parameters:[{code:'sample_crop',unit:'texto',value:'Café',kind:'reported'},{code:'ph',unit:'pH',value:5.4,kind:'reported'}]}]);
   const svc3=new SoilParcelService({crop:async()=>({id:'test',name:'Finca ficticia',crop_type:{slug:'cafe'},stage:'productive',area_ha:2.5,latitude:-6,longitude:-77,soil_altitude_m:null})} as any,{admin:()=>db3} as any);
-  const status3=await svc3.runs({db:db3,user:{id:'tester'}} as any,'test');assert.equal(status3.guidance_basis?.kind,'regional_observations');assert.equal(status3.workbook,null);assert.equal(status3.regional_summary?.ranges[0].min,5.4);
+  const status3=await svc3.runs({db:db3,user:{id:'tester'}} as any,'test');assert.equal(status3.guidance_basis?.kind,'regional_observations');assert.equal(status3.workbook,null);assert.equal(status3.regional_summary?.ranges[0].min,5.4);assert.match(status3.farmer_message,/altitud de tu parcela/);assert.equal(status3.source_status,'missing_data');
  }finally{if(previous===undefined)delete process.env.SUPABASE_SERVICE_ROLE_KEY;else process.env.SUPABASE_SERVICE_ROLE_KEY=previous}
 });
 
@@ -76,7 +76,7 @@ test('endpoint automatically calculates a complete compatible regional sample wi
   const db2=fixtureDb(plan,false,[{...ref,validated_parameters:ref.validated_parameters.filter(f=>f.code!=='phosphorus')}]);
   const svc2=new SoilParcelService({crop:async()=>crop} as any,{admin:()=>db2} as any);
   const status2=await svc2.runs({db:db2,user:{id:'tester'}} as any,'test');
-  assert.equal(status2.workbook,null);assert.equal(status2.regional_summary?.sampleCount,1);assert.ok(status2.diagnostics.some(d=>d.code==='reference_compatibility_pending'));
+  assert.equal(status2.workbook,null);assert.equal(status2.regional_summary?.sampleCount,1);assert.ok(status2.diagnostics.some(d=>d.code==='reference_compatibility_pending'));assert.match(status2.farmer_message,/resultados válidos/);
   assert.equal(plan.id,'existing-plan');
   const organic={...plan,details:{...details,fertilization_mode:'organic'}};
   const db3=fixtureDb(organic,false,[ref]);

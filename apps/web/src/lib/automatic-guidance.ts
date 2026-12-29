@@ -15,10 +15,12 @@ export function automaticRecommendationMessage(calculation:Row){
  if(calculation.workbook||calculation.saved_plan&&calculation.result)return calculation.farmer_message||"Tu recomendación está disponible.";
  const codes=new Set((calculation.diagnostics??[]).map((r:Row)=>r.code));
  const soilIssue=(calculation.diagnostics??[]).find((r:Row)=>["own_soil_pending","own_soil_draft","own_soil_required"].includes(r.code));
- if(calculation.guidance_basis){const setup=(calculation.diagnostics??[]).find((r:Row)=>r.code==='official_191_setup');return setup?.message??calculation.guidance_basis.message;}
+ const regionalBlock=(calculation.diagnostics??[]).find((r:Row)=>["reference_calculation_blocked","reference_location_pending","reference_altitude_pending","reference_compatibility_pending","reference_no_match"].includes(r.code)&&typeof r.message==="string"&&r.message.trim());
+ if(calculation.guidance_basis){const setup=(calculation.diagnostics??[]).find((r:Row)=>r.code==='official_191_setup');return setup?.message??regionalBlock?.message??calculation.guidance_basis.message;}
  if(soilIssue)return soilIssue.message;
  const setup=(calculation.diagnostics??[]).find((r:Row)=>r.code==="official_191_setup");
  if(setup)return setup.message;
+ if(regionalBlock)return regionalBlock.message;
  if(codes.has("official_191_required"))return calculation.farmer_message||"Completa los datos necesarios para calcular tu plan.";
  if(calculation.requires_recalculation||codes.has("recalculation_not_configured"))return "Actualiza los fertilizantes y cantidades que ya aplicaste. Tus datos se conservan; no necesitas volver a crear tu plan.";
  if(codes.has("method_unpublished")||codes.has("own_pending")||codes.has("reference_criteria_pending"))return "Tus datos ya están guardados. Todavía no hay un cálculo oficial de dosis disponible para estas condiciones. No debes enviar el plan a revisión.";

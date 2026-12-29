@@ -20,3 +20,14 @@ test("organic pending message wins over regional orientation and previous conven
  const organic={code:"organic_pending",message:"Tu plan orgánico está guardado."};
  assert.equal(automaticRecommendationMessage({diagnostics:[organic],guidance_basis:{message:"Regional"},saved_plan:{id:"old"},result:{}}),organic.message);
 });
+
+test("a regional orientation does not hide the exact missing requirement",()=>{
+ const basis={message:"Consulta los rangos observados de la zona."};
+ for(const code of ["reference_location_pending","reference_altitude_pending","reference_compatibility_pending","reference_no_match","reference_calculation_blocked"]){
+  const issue={code,message:`Motivo preciso: ${code}`};
+  assert.equal(automaticRecommendationMessage({diagnostics:[issue],guidance_basis:basis}),issue.message);
+  assert.equal(automaticRecommendationMessage({diagnostics:[issue]}),issue.message);
+ }
+ const setup={code:"official_191_setup",message:"Completa tu meta."};
+ assert.equal(automaticRecommendationMessage({diagnostics:[{code:"reference_no_match",message:"No hay muestra."},setup],guidance_basis:basis}),setup.message);
+});

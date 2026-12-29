@@ -64,7 +64,7 @@ test('official pH catalog retains aliases, cautions, and does not invent a borde
  const p=coffeeProgram191(acid,crop,{...base,fertilizer_sources:['Urea','Super fosfato triple','Cloruro de potasio']},'2026-12-28');
  assert.ok(p.warnings.some(w=>w.includes('Urea')));
 });
-import {coffeeReferenceCandidates,automaticCoffeeReferenceEligible,coffeeReferencePolicy} from '../src/regional-observations';
+import {coffeeReferenceCandidates,automaticCoffeeReferenceEligible,coffeeReferenceMissingReason,coffeeReferencePolicy} from '../src/regional-observations';
 import {sampleReview} from '../src/soil-review';
 test('automatic regional doses use complete official non-rice references without individual authorization',()=>{
  const point={...crop,latitude:-6,longitude:-77,soil_altitude_m:940};
@@ -95,4 +95,16 @@ test('automatic regional doses use complete official non-rice references without
   {...ref,id:'near-complete',latitude:-6.02}
  ]);
  assert.equal(candidates[0].item.id,'near-complete');assert.equal(candidates[1].item.id,'far');assert.equal(candidates[2].canCalculate,false);
+});
+
+test('validated regional source reports precise calculation blocker without changing eligibility',()=>{
+ const point={latitude:-6,longitude:-77,altitude_m:940};
+ const ref={...sample,id:'reference',revision:1,crop_id:null,owner_id:null,sample_type:'reference',source_sha256:officialSoilSourceHashes[0],latitude:-6,longitude:-77};
+ assert.equal(coffeeReferenceMissingReason(point,[ref]),null);
+ assert.match(coffeeReferenceMissingReason({...point,altitude_m:null},[ref])!,/altitud de tu parcela/);
+ assert.match(coffeeReferenceMissingReason({...point,latitude:null},[ref])!,/ubicación/);
+ assert.match(coffeeReferenceMissingReason(point,[{...ref,altitude_m:null}])!,/registro de altitud/);
+ assert.match(coffeeReferenceMissingReason(point,[{...ref,altitude_m:1141}])!,/200 m/);
+ assert.match(coffeeReferenceMissingReason(point,[{...ref,latitude:-6.15}])!,/15 km/);
+ assert.match(coffeeReferenceMissingReason(point,[{...ref,validated_parameters:ref.validated_parameters.filter(f=>f.code!=='phosphorus')}])!,/resultados válidos/);
 });

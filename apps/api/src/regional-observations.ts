@@ -45,6 +45,18 @@ export function coffeeReferenceCandidates(point:Point,rows:OfficialReference[]){
   return tier?[{item,distance_km,difference_m,tier,canCalculate:automaticCoffeeReferenceEligible(item)}]:[];
  }).sort((a,b)=>Number(b.canCalculate)-Number(a.canCalculate)||a.tier-b.tier||a.distance_km-b.distance_km||a.difference_m-b.difference_m||a.item.id.localeCompare(b.item.id));
 }
+/** Explain why a validated regional sample can still fail the approved dose criteria. */
+export function coffeeReferenceMissingReason(point:Point,rows:OfficialReference[]){
+ if(!validPoint(point))return 'Marca la ubicación de tu parcela para buscar muestras en tu zona.';
+ if(!validAltitude(point.altitude_m))return 'Registra o confirma la altitud de tu parcela para calcular el plan con una referencia regional.';
+ const nearby=rows.filter(isOfficialCoffeeReference).filter(row=>coffeeDistance(point,row)<=coffeeReferencePolicy.maxKm);
+ if(!nearby.length)return 'No hay muestras oficiales compatibles dentro del radio de 15 km.';
+ const elevationMatches=nearby.filter(row=>validAltitude(row.altitude_m)&&Math.abs(point.altitude_m!-row.altitude_m!)<=coffeeReferencePolicy.maxAltitudeDifferenceM);
+ if(elevationMatches.some(automaticCoffeeReferenceEligible))return null;
+ if(elevationMatches.length)return 'Las muestras cercanas que coinciden en altitud no tienen todos los resultados válidos para calcular las dosis.';
+ if(nearby.some(row=>!validAltitude(row.altitude_m)))return 'Hay muestras cercanas cuyo registro de altitud está incompleto. Se necesita confirmarlo antes de calcular dosis.';
+ return 'Las muestras oficiales cercanas superan la diferencia máxima de altitud de 200 m.';
+}
 const fields=[['ph','pH','pH'],['organic_matter','Materia orgánica','%'],['cec','CIC','meq/100 g']] as const;
 // Regional descriptive context only. Never feeds a dose or replaces a verified analysis.
 // Official technical Reglas C7/C9/C11: 15 km and 200 m is outer bound; unknown altitude is geographical context only.
