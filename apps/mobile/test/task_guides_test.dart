@@ -160,7 +160,8 @@ void main() {
     await tester.drag(find.byType(Scrollable).first, const Offset(0, -350));
     await tester.pumpAndSettle();
     expect(find.text('Agenda de la parcela'), findsNothing);
-    expect(find.text('Plan de fertilización'), findsOneWidget);
+    expect(find.text('Personalizar mi plan'), findsOneWidget);
+    expect(find.text('Abrir opciones'), findsOneWidget);
   });
 
   testWidgets(

@@ -424,6 +424,19 @@ void main() {
         tester.getTopLeft(find.text('Revisar parcela actualizada')).dy,
         lessThan(tester.getTopLeft(find.text('Tarea futura')).dy),
       );
+      expect(find.text('Asistente de campo'), findsOneWidget);
+      await tester.ensureVisible(find.text('Crear mi plan'));
+      await tester.tap(find.text('Crear mi plan'));
+      await tester.pumpAndSettle();
+      expect(find.byType(NavigationRail), findsOneWidget);
+      expect(find.text('¿Cuántas hectáreas tiene tu parcela?'), findsOneWidget);
+      await tester.tap(find.text('Confirmar'));
+      await tester.pumpAndSettle();
+      expect(find.text('¿Qué variedad de café cultivas?'), findsOneWidget);
+      await tester.tap(find.text('Continuar después'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Abrir opciones'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Consultar al agrónomo'));
       await tester.pumpAndSettle();
       expect(find.text('Reportar un problema'), findsOneWidget);
@@ -509,6 +522,7 @@ void main() {
             const CropOverviewPage(),
             const CropDetailsPage(),
             const Scaffold(body: WorkTab()),
+            const PlanFormPage(),
             const TaskDetailPage(
               task: {
                 'id': 'tarea-prueba',
