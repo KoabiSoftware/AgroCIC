@@ -128,7 +128,7 @@ export function SoilWorkspace() {
         </tr></thead><tbody>{list.data?.rows.map(row=><tr key={row.id}>
           <td><button type="button" onClick={()=>open(row.id)}>{row.sample_code??row.id.slice(0,8)}</button></td>
           <td>{localityLabel(row.location)||"Pendiente"}</td><td>{row.crop?.name??"—"}</td><td>{row.sampled_on?row.sampled_on.split("-").reverse().join("/"):"—"}</td><td>{row.source??"—"}</td>
-          <td>{row.sample_type==="own"?(row.origin==="upload"?"Enviado por agricultor":"Propio"):row.retired_at?"Referencia retirada":row.reference_authorized_at?"Referencia habilitada":row.review_status==="validated"?"Solo consulta":"Referencia"}</td><td><span className="ag-state" data-live={row.review_status==="validated"}>{statuses[row.review_status]}</span></td>
+          <td>{row.sample_type==="own"?(row.origin==="upload"?"Enviado por agricultor":"Propio"):row.retired_at?"Referencia retirada":row.reference_authorized_at?"Referencia habilitada":row.review_status==="validated"?"Orientativa · sin dosis":"Referencia"}</td><td><span className="ag-state" data-live={row.review_status==="validated"}>{statuses[row.review_status]}</span></td>
           <td>{row.latitude==null?"Sin punto":row.review_status==="validated"?"Registrada":"Por verificar"}</td><td>{new Date(row.updated_at).toLocaleString("es-PE")}</td>
         </tr>)}</tbody></table></div>}
         <div className="soil-inline"><button type="button" disabled={page<=1} onClick={()=>setPage(value=>value-1)}>Anterior</button>

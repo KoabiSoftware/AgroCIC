@@ -2,6 +2,8 @@ import { BadRequestException } from '@nestjs/common';
 import { coffee191SourceHash, extraction191, sources191, coffee191Organic, supplements191, young191 } from './coffee-191-catalog';
 import { measuredField, type SoilField } from './soil-methods';
 import { coffeeFields, sampleAge } from './coffee-program';
+import {coffeeAnswersSourceHash,coffeePhBand,coffeePhProduct} from './coffee-ph-guidance';
+import {coffeeReferenceCandidates,type OfficialReference} from './regional-observations';
 
 type Row=Record<string,any>;
 type Source=typeof sources191[number][number];
@@ -50,24 +52,26 @@ export function blend191(selected:Source[],need:number[],organic:boolean){
 const labels=Object.fromEntries(coffeeFields.map(f=>[f[0],f[1]]));
 const units=Object.fromEntries(coffeeFields.map(f=>[f[0],f[2]]));
 // Require all numerical results in Interpretación used by the classifications/plan. Units must be verified, not inferred.
-const needed=['ph','conductivity','carbonate','organic_matter','nitrogen','phosphorus','potassium_available','cec','calcium_exchangeable','magnesium_exchangeable','potassium_exchangeable','sodium_exchangeable','aluminium_exchangeable','acidity_saturation','bulk_density'];
-export function coffeeProgram191(sample:Row,crop:Row,details:Row,today:string) {
- if(sample.review_status!=='validated'||sample.retired_at||sample.crop_id!==crop.id||sample.sample_type!=='own'||crop.archived_at||crop.crop_type?.slug!=='cafe')
+export const needed191=['ph','conductivity','organic_matter','nitrogen','phosphorus','potassium_available','cec','calcium_exchangeable','magnesium_exchangeable','potassium_exchangeable','sodium_exchangeable','aluminium_exchangeable','acidity_saturation','bulk_density'];
+export function coffeeProgram191(sample:Row,crop:Row,details:Row,today:string,reference=false) {
+ if(reference && !coffeeReferenceCandidates({latitude:crop.latitude??null,longitude:crop.longitude??null,altitude_m:crop.soil_altitude_m??null},[sample as OfficialReference]).some(c=>c.canCalculate))invalid('La referencia requiere autorización técnica para calcular dosis.');
+ if(sample.review_status!=='validated'||sample.retired_at||(!reference&&(sample.crop_id!==crop.id||sample.sample_type!=='own'))||crop.archived_at||crop.crop_type?.slug!=='cafe')
   invalid('Se necesita un análisis propio de café validado.');
- if(sampleAge(sample.sampled_on,today)!=='current')invalid('El análisis debe estar vigente o actualizado por el equipo técnico.');
+ if(!reference&&sampleAge(sample.sampled_on,today)!=='current')invalid('El análisis debe estar vigente o actualizado por el equipo técnico.');
  if(!['productive','harvest','growing'].includes(crop.stage))invalid('Esta etapa no cuenta con un plan de abonamiento validado.');
  const area=num(Number(crop.area_ha)), density=num(details.plants_per_ha), target=num(details.target_yield_qq_ha);
  const years=typeof details.age_months==='number'?Math.floor(details.age_months/12):null;
  const applications=num(details.application_count), system=details.fertilization_mode;
  if(area===null||area<=0||density===null||density<=0||density>100000||years===null||years<1||years>20||target===null||!extraction191[target]||
     applications===null||!Number.isInteger(applications)||applications<2||applications>5||!['chemical','organic'].includes(system))invalid('Completa la superficie, edad (1–20 años), densidad, meta oficial, sistema y 2–5 abonamientos.');
+ if(system==='organic')invalid('El cálculo orgánico está en preparación por el equipo agronómico. Tus datos están guardados.');
  const fields:SoilField[]=sample.validated_parameters??[];
  const get=(code:string)=>measuredField(fields,code,units[code]);
- const missing=needed.filter(k=>get(k)==null||!Number.isFinite(get(k))||get(k)!<0);
+ const missing=needed191.filter(k=>get(k)==null||!Number.isFinite(get(k))||get(k)!<0);
  if(missing.length)invalid('Faltan resultados verificados: '+missing.map(k=>labels[k]).join(', ')+'.');
- const depth=num(sample.depth_cm),altitude=num(sample.altitude_m);
- if(depth===null||![15,20].includes(depth)||altitude===null||!Number.isFinite(altitude)||get('bulk_density')!<=0||get('cec')!<=0||
-    get('ph')!>14||get('organic_matter')!>100)invalid('Verifica profundidad (15 o 20 cm), altitud, densidad aparente y resultados del laboratorio.');
+ const depth=20,altitude=num(sample.altitude_m);
+ if(altitude===null||!Number.isFinite(altitude)||get('bulk_density')!<=0||get('cec')!<=0||
+    get('ph')!>14||get('organic_matter')!>100)invalid('Verifica altitud, densidad aparente y resultados del laboratorio.');
  const mass=10000*depth!/100*get('bulk_density')!*1000;
  const mineralization=get('ph')!-.5-altitude!*.002;
  if(mineralization<=0)invalid('Coeficiente de mineralización fuera del rango operativo; solicita evaluación.');
@@ -77,6 +81,10 @@ export function coffeeProgram191(sample:Row,crop:Row,details:Row,today:string) {
  if(!Array.isArray(selectedNames)||selectedNames.length!==3||selectedNames.some(n=>typeof n!=='string'))invalid('Selecciona las tres fuentes de fertilizantes del catálogo.');
  const selected=(selectedNames as string[]).map((name:string,i:number)=>sources191[i].find(s=>canonical(s.name)===canonical(name)));
  if(selected.some(s=>!s)||new Set(selectedNames.map(canonical)).size!==3)invalid('Selecciona tres fuentes distintas, una por cada grupo del catálogo.');
+ const band=coffeePhBand(get('ph'));
+ if(band!=='undetermined'){
+  for(const name of selectedNames){const fit=coffeePhProduct(name);if(fit?.[band]==='no')invalid('La guía de pH no recomienda '+name+' para este suelo. Cambia esa fuente en tu plan.');}
+ }
  const credited=[0,0,0];const prior=details.application_history;
  let remainingApplications=applications!;
  const priorSupplements:Record<string,number>={};
@@ -103,11 +111,19 @@ export function coffeeProgram191(sample:Row,crop:Row,details:Row,today:string) {
  const balance=need.map((n,i)=>Math.max(0,n-credited[i]));
  const {amounts,remaining}=blend191(selected as Source[],balance,system==='organic');
  const warnings:string[]=[];
+ if(reference)warnings.push('Plan referencial: utiliza una muestra regional autorizada, no una medición de tu parcela.');
+ if(band==='undetermined')warnings.push('La guía de pH no define una elección automática para este valor. Verifica las fuentes según el análisis.');
  if(credited.some((n,i)=>n>need[i]+eps))warnings.push('Hay nutrientes ya aportados por encima del requerimiento. No se agregan dosis para ellos.');
  const rows:Array<{name:string;kgHa:number;kgPlot:number;kgEach:number;gramsPlant:number;rounds:number;perApplication:number[];bagKg:number|null}>=[];
  function line(name:string,kgHa:number,rounds:number,bagKg:number|null){
   if(!Number.isFinite(kgHa)||kgHa<0||rounds<1)invalid('El Excel no define una dosis válida para estas condiciones.');
   if(kgHa<=eps)return;
+  const fit=coffeePhProduct(name);
+  if(fit&&band!=='undetermined'){
+   if(fit[band]==='no')invalid('La guía de pH no recomienda '+name+' para este suelo. Cambia las fuentes o consulta al agrónomo antes de calcular.');
+   if(fit[band]==='review')invalid('Confirma la composición de '+name+' antes de calcular.');
+   if(fit[band]==='caution')warnings.push(name+': usar con cuidado. '+fit.note);
+  }
   const kgPlot=kgHa*area!,kgEach=kgPlot/rounds;
   rows.push({name,kgHa,kgPlot,kgEach,gramsPlant:kgEach*1000/(area!*density!),rounds,perApplication:Array.from({length:remainingApplications},(_,i)=>i<rounds?kgEach:0),bagKg});
  }
@@ -121,6 +137,6 @@ export function coffeeProgram191(sample:Row,crop:Row,details:Row,today:string) {
   const rounds=name==='Ulexita'?(years===3?Math.min(remainingApplications,applications!-1):years!>=4?remainingApplications:1):1;
   line(name,left,rounds,supplement.bagKg);
  }
- return {version:coffee191Version,source_sha256:coffee191SourceHash,area,density,target,years,system,applications:remainingApplications,
+ return {version:coffee191Version,source_sha256:coffee191SourceHash,criteria_sha256:coffeeAnswersSourceHash,calculation_depth_cm:depth,measured_depth_cm:sample.depth_cm??null,area,density,target,years,system,applications:remainingApplications,
   campaignApplications:applications,stage:crop.stage,mass,mineralization,available,need,credited,balance,remaining,rows,warnings};
 }

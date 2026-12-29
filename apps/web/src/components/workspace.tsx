@@ -601,7 +601,7 @@ function WorkspaceSession({ embedded,accountPage,initialSection,activeSection,on
   }
   const sharedApplyContent=modal&&selected?<>
           {modal.type === "plan" && selected && (
-            <FertilizationChat key={modal.recordId} crop={selected} previous={modal.row ?? latestPlan ?? undefined} userId={scope.userId || auth.profile.id} recordId={modal.recordId!} busy={busy} inline={inlineApply} onClose={closeModal} onSubmit={submitPlan} />
+            <FertilizationChat key={modal.recordId} crop={selected} previous={modal.row ?? latestPlan ?? undefined} userId={scope.userId || auth.profile.id} recordId={modal.recordId!} busy={busy} inline={inlineApply} phGuidance={fullTasks.data?.calculation?.ph_guidance} onClose={closeModal} onSubmit={submitPlan} />
           )}
           {modal.type === "task-guide" && modal.row && (agendaChecking||!currentTask?<p role="status">{fullTasks.error?"No se pudo comprobar si esta labor sigue vigente.":agendaChecking||fullTasks.loading?"Comprobando la labor…":"Esta labor ya no está disponible."}</p>:<TaskGuide key={currentTask.id} task={currentTask} busy={busy} onRecord={(status,steps)=>recordTaskResult(currentTask,status,steps)} />)}
           {modal.type === "plan-detail" && modal.row && (
@@ -1583,6 +1583,17 @@ function OfficialObservationGuidance({crop,guidance}:{crop:Crop;guidance?:Row|nu
 }
 
 const fmtRegional=(n:number)=>n.toLocaleString("es-PE",{maximumFractionDigits:2});
+function FertilizerPhGuidance({guidance}:{guidance:Row}) {
+  const labels:Record<string,string>={yes:"Compatible",caution:"Con cuidado",no:"No recomendado",review:"Por verificar"};
+  const groups=[...new Set<string>((guidance.products??[]).map((p:Row)=>p.group))];
+  return <details className="regional-orientation"><summary>Fertilizantes según el pH</summary>
+    <p>{guidance.basis==="own"?"Según tu análisis de suelo validado.":guidance.basis==="reference"?"Según la muestra regional de referencia, no una medición de tu parcela.":"Guía general del equipo agronómico. No conocemos el pH de tu parcela."}</p>
+    {guidance.ph!=null&&<p>pH: {fmtRegional(guidance.ph)}{guidance.band==="acid"?" · Ácido":guidance.band==="alkaline"?" · Alcalino":""}</p>}
+    <small>{guidance.note} No indica cantidades ni certifica que un producto sea orgánico.</small>
+    {groups.map(group=><details key={group}><summary>{group}</summary>{guidance.products.filter((p:Row)=>p.group===group).map((p:Row)=><p key={p.name}><strong>{p.name}</strong><br/>{p.fit?labels[p.fit]:("Ácido: "+labels[p.acid]+" · Alcalino: "+labels[p.alkaline])}<br/><small>{p.note}</small></p>)}</details>)}
+  </details>;
+}
+
 function RegionalRecommendation({calculation,onLocate,onEditPlan,onSoil,onAltitude,checking=false}:{calculation:Row;onLocate:()=>void;onEditPlan:()=>void;onSoil:()=>void;onAltitude:(value:number)=>Promise<unknown>;checking?:boolean}) {
   const [altitude,setAltitude]=useState("");
   const source=calculation.source;
@@ -1595,7 +1606,7 @@ function RegionalRecommendation({calculation,onLocate,onEditPlan,onSoil,onAltitu
   return <div className="fertilization-status">
     <h3>Recomendación para tu parcela</h3>
     <p role="status">{checking&&(calculation.workbook||calculation.saved_plan&&calculation.result)?"Comprobando si tu recomendación sigue vigente…":automaticRecommendationMessage(calculation)}</p>
-    {!calculation.workbook&&setup&&<button className="button button-green" type="button" disabled={checking} onClick={onEditPlan}>Completar mi plan</button>}
+    {!calculation.workbook&&(setup||issues.some((i:Row)=>['official_191_required','reference_calculation_blocked'].includes(i.code)))&&<button className="button button-green" type="button" disabled={checking} onClick={onEditPlan}>Completar mi plan</button>}
     {basis&&!calculation.workbook&&<div className="regional-orientation"><strong>{basis.label}</strong>{setup&&<p>{basis.message}</p>}
       {basis.own_analysis_status==="pending"&&<p>Tu análisis propio sigue en revisión. La orientación continúa con las fuentes oficiales.</p>}
       {source&&basis.kind==="regional"&&<p>Referencia regional autorizada, no es una medición de tu parcela.{source.distance_km!=null&&" · "+source.distance_km.toFixed(1)+" km"}</p>}
@@ -1606,13 +1617,15 @@ function RegionalRecommendation({calculation,onLocate,onEditPlan,onSoil,onAltitu
     {calculation.diagnostics?.some((issue:Row)=>issue.code==="reference_location_pending") &&
       <button className="button button-outline" type="button" disabled={checking} onClick={onLocate}>Ubicar mi parcela</button>}
     {!checking&&calculation.workbook&&<ProgramSummary program={calculation.workbook}/>}
+    {!calculation.workbook&&issues.some((i:Row)=>i.code==="reference_calculation_blocked")&&<p>{issues.find((i:Row)=>i.code==="reference_calculation_blocked").message}</p>}
+    {calculation.ph_guidance&&<FertilizerPhGuidance guidance={calculation.ph_guidance}/>}
     {source&&!calculation.saved_plan&&!basis&&<p>{source.type==="own"?"Análisis propio":source.message} · {source.sampled_on}{source.distance_km!=null&&" · "+source.distance_km.toFixed(2)+" km"}</p>}
     {!checking && calculation.saved_plan && source && <>
       <p>Referencia de suelo de {source.locality}{source.sampled_on ? ` · Muestreo del ${date(source.sampled_on)}` : ""}</p>
       {source.type==="weak_reference" && <p>{source.message}</p>}
       <CalculationAmounts result={calculation.result}/>
     </>}
-    {history.length>0 && <details><summary>Recomendaciones anteriores</summary>
+    {history.length>0 && <details><summary>Recomendaciones anteriores (historial)</summary>
       {history.map(run=><details key={run.id}><summary>{date(run.created_at)}</summary>
         {run.result && <CalculationAmounts result={run.result}/>}
       </details>)}

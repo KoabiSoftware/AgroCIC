@@ -15,3 +15,8 @@ test("the plan stays saved without a fabricated dose or a required manual review
  assert.equal(automaticRecommendationMessage({requires_recalculation:true,guidance_basis:{message:"Orientación oficial disponible."},diagnostics:[issue]}),"Orientación oficial disponible.");
  assert.deepEqual(generalOfficialGuides([guide,{...guide,published:false},{...guide,official_drive_package_id:null}],crop),[guide]);
 });
+
+test("organic pending message wins over regional orientation and previous conventional results",()=>{
+ const organic={code:"organic_pending",message:"Tu plan orgánico está guardado."};
+ assert.equal(automaticRecommendationMessage({diagnostics:[organic],guidance_basis:{message:"Regional"},saved_plan:{id:"old"},result:{}}),organic.message);
+});

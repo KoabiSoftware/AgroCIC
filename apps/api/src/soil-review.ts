@@ -1,3 +1,4 @@
+import {officialSoilSourceHashes} from './official-drive';
 export type SoilIssue = {code:string;title:string;message:string;responsible:string};
 
 export const lamasWorkbookHash='b825af941c30120be31bee3c021ef32ec16c93f1898bf48c5aa1b6d97a26c8f3';
@@ -30,7 +31,8 @@ export function sampleReview(sample:Record<string,any>) {
     ? 'Confirmar el punto, la zona, el hemisferio y el datum antes de registrar WGS84. El original y los resultados se pueden consultar y revisar.'
     : 'Registrar latitud y longitud verificadas para ubicar el punto. El original y los resultados se pueden consultar y revisar.');
   if(sample.sample_type==='reference' && !sample.retired_at) {
-    const pending=[!validated?'revisión de resultados':null,!sample.sampled_on?'fecha de muestreo':null,!hasPoint?'coordenadas verificadas':null,
+    const officialDateWaived=!sample.owner_id&&!sample.crop_id&&officialSoilSourceHashes.includes(sample.source_sha256);
+    const pending=[!validated?'revisión de resultados':null,!sample.sampled_on&&!officialDateWaived?'fecha de muestreo':null,!hasPoint?'coordenadas verificadas':null,
       sample.altitude_m==null?'altitud':null,sample.owner_id && !sample.reference_consent_at?'consentimiento del propietario':null,
       !sample.reference_authorized_at?'habilitación de la muestra':null].filter(Boolean);
     if(pending.length) add('reference_not_evaluable',documentary?'Uso limitado a consulta':'Referencia no evaluable',

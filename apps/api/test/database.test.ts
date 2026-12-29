@@ -1032,5 +1032,20 @@ test('PostgreSQL migrations, tenant isolation, permissions and atomic workflows'
   await rejectsAs(fieldOwner,review,params,'42501');
   assert.equal((await asUser(ADMIN,()=>scalar(review,params))).review_status,'validated');
  });
+ await runSql('202612290001_official_reference_date_waiver.sql');
+ await t.test('Official regional references can be explicitly enabled without dates, but never without coordinates, altitude or permission',async()=>{
+  const hash='3f6ebdc4c0de28b689bfd945c3cd10495ee3edaf84052405c2143db09aefec7c';
+  await db.query("insert into soil_sources(sha256,filename,object_path) values($1,'QA.geojson',$1) on conflict do nothing",[hash]);
+  const make=async(code:string,source:string|null,altitude:number|null)=>scalar(`insert into soil_analyses(sample_code,created_by,origin,sample_type,review_status,latitude,longitude,altitude_m,source_sha256) values($1,$2,'manual','reference','validated',-6,-77,$3,$4) returning id,revision`,[code,ADMIN,altitude,source]);
+  const official=await make('OFFICIAL-DATE-WAIVER',hash,940);
+  const untrusted=await make('UNOFFICIAL-DATE-WAIVER',null,940);
+  const missingAltitude=await make('MISSING-ALTITUDE-WAIVER',hash,null);
+  const query="select * from review_soil_sample($1,$2,'[]','QA explicit authorization','enable')";
+  await rejectsAs(F1,query,[official.id,official.revision],'42501');
+  await rejectsAs(ADMIN,query,[untrusted.id,untrusted.revision],'22023');
+  await rejectsAs(ADMIN,query,[missingAltitude.id,missingAltitude.revision],'22023');
+  const enabled=await asUser(ADMIN,()=>scalar(query,[official.id,official.revision]));
+  assert.ok(enabled.reference_authorized_at);assert.equal(enabled.sampled_on,null);assert.equal(enabled.depth_cm,null);
+ });
  }finally{await db.close();}
 });

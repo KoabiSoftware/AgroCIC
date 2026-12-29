@@ -9,9 +9,9 @@ const base={plants_per_ha:5000,target_yield_qq_ha:50,age_months:60,application_c
 const approximate=(actual:number,expected:number)=>assert.ok(Math.abs(actual-expected)<1e-6,`${actual} != ${expected}`);
 const run=(d={})=>coffeeProgram191(sample,crop,{...base,...d},'2026-12-28');
 test('1.9.1 recalculated Excel after corrected BM17; 50 qq/ha, 4 applications',()=>{
- const p=run();assert.equal(p.version,'AgroCIC 1.9.1');
- [126.84687177142857,72.41112319999999,212.5].forEach((v,i)=>approximate(p.need[i],v));
- const expected:Record<string,number>={'Yaramila complex':658.282938181818,Urea:98.30388573235462,'Cloruro de potasio':156.68178521212127,Magnocal:100,Ulexita:50,'Sulfato de Cobre':2.4,'Sulfato de Zinc':2.4,'Sulfato de Manganeso':2.4};
+ const p=run();assert.equal(p.version,'AgroCIC 1.9.1');assert.equal(p.calculation_depth_cm,20);assert.equal(p.measured_depth_cm,15);assert.equal(p.mass,2560000);
+ [117.938686171429,69.8814976,212.5].forEach((v,i)=>approximate(p.need[i],v));
+ const expected:Record<string,number>={'Yaramila complex':635.286341818182,Urea:85.1373473608131,'Cloruro de potasio':163.580764121212,Magnocal:100,Ulexita:50,'Sulfato de Cobre':2.4,'Sulfato de Zinc':2.4,'Sulfato de Manganeso':2.4};
  assert.equal(p.rows.length,Object.keys(expected).length);
  for(const row of p.rows){approximate(row.kgHa,expected[row.name]);approximate(row.perApplication.reduce((a,b)=>a+b,0),row.kgPlot)}
  assert.deepEqual(p.rows.find(r=>r.name==='Sulfato de Manganeso')!.perApplication,[4.8,0,0,0]);
@@ -19,17 +19,17 @@ test('1.9.1 recalculated Excel after corrected BM17; 50 qq/ha, 4 applications',(
 test('Excel recalculated with alternate yield, age and application endpoints',()=>{
  const sources=['Urea','Super fosfato triple','Cloruro de potasio'];
  const p=run({fertilizer_sources:sources,target_yield_qq_ha:20,age_months:36,application_count:2});
- const expected:Record<string,number>={'Cloruro de potasio':141.66666666666666,Urea:75.4435100621118,'Super fosfato triple':53.06765913043477,Magnocal:140,Ulexita:40,'Sulfato de Cobre':2.3,'Sulfato de Zinc':2.3,'Sulfato de Manganeso':2.3};
+ const expected:Record<string,number>={'Cloruro de potasio':141.66666666666666,Urea:56.0778891925466,'Super fosfato triple':47.5684730434782,Magnocal:140,Ulexita:40,'Sulfato de Cobre':2.3,'Sulfato de Zinc':2.3,'Sulfato de Manganeso':2.3};
  for(const r of p.rows)approximate(r.kgHa,expected[r.name]);assert.equal(p.rows.length,8);assert.deepEqual(p.rows.find(r=>r.name==='Ulexita')!.perApplication,[80,0]);
  const q=run({fertilizer_sources:sources,target_yield_qq_ha:30,application_count:5});
- const expected2:Record<string,number>={'Cloruro de potasio':212.5,Urea:142.2136963975155,'Super fosfato triple':87.85026782608695,Magnocal:60,Ulexita:30,'Sulfato de Cobre':1.8,'Sulfato de Zinc':1.8,'Sulfato de Manganeso':1.8};
+ const expected2:Record<string,number>={'Cloruro de potasio':212.5,Urea:122.84807552795,'Super fosfato triple':82.3510817391304,Magnocal:60,Ulexita:30,'Sulfato de Cobre':1.8,'Sulfato de Zinc':1.8,'Sulfato de Manganeso':1.8};
  for(const r of q.rows)approximate(r.kgHa,expected2[r.name]);assert.equal(q.rows.length,8);assert.deepEqual(q.rows.find(r=>r.name==='Ulexita')!.perApplication,[12,12,12,12,12]);
 });
 test('never interpolate, guess missing readings, or silently add conventional correction to organic plan',()=>{
  assert.throws(()=>run({target_yield_qq_ha:25}),/meta oficial/);
  assert.throws(()=>coffeeProgram191({...sample,validated_parameters:sample.validated_parameters.filter(v=>v.code!=='phosphorus')},crop,base,'2026-12-28'),/Faltan resultados/);
  assert.throws(()=>coffeeProgram191({...sample,review_status:'pending'},crop,base,'2026-12-28'),/validado/);
- assert.throws(()=>run({fertilization_mode:'organic',target_yield_qq_ha:40,age_months:48,application_count:3}),/déficit/);
+ assert.throws(()=>run({fertilization_mode:'organic',target_yield_qq_ha:40,age_months:48,application_count:3}),/orgánico está en preparación/);
  assert.throws(()=>run({application_history:'previous'}),/cuántos abonamientos/);
  assert.throws(()=>run({fertilizer_sources:[]}),/tres fuentes/);
 });
@@ -37,4 +37,36 @@ test('known prior amounts credit nutrients, with completed first-application sup
  const p=run({application_history:'previous',completed_applications:1,applied_fertilizers:[{name:'Urea',kg:40},{name:'Magnocal',kg:200},{name:'Sulfato de Cobre',kg:4.8},{name:'Sulfato de Zinc',kg:4.8},{name:'Sulfato de Manganeso',kg:4.8}]});
  approximate(p.credited[0],9.2);assert.equal(p.applications,3);assert.equal(p.rows.some(r=>r.name==='Magnocal'),false);
  assert.throws(()=>run({application_history:'previous',completed_applications:1,applied_fertilizers:[{name:'Urea',kg:40}]}),/complementos pendientes/);
+});
+
+import {coffeePhGuidance,coffeePhProduct,coffeePhBand} from '../src/coffee-ph-guidance';
+import {officialSoilSourceHashes} from '../src/official-drive';
+test('agronomist reply: optional carbonate and fixed calculation depth never fill source measurements',()=>{
+ const input={...sample,depth_cm:null,validated_parameters:sample.validated_parameters.filter(f=>f.code!=='carbonate')};
+ const p=coffeeProgram191(input,crop,base,'2026-12-28');
+ assert.equal(p.measured_depth_cm,null);assert.equal(p.calculation_depth_cm,20);assert.equal(p.mass,run().mass);
+ assert.equal(input.depth_cm,null);assert.ok(!input.validated_parameters.some(f=>f.code==='carbonate'));
+ assert.throws(()=>coffeeProgram191({...input,altitude_m:null},crop,base,'2026-12-28'),/altitud/);
+});
+test('organic mode never emits conventional doses even when its mixture could cover all nutrients',()=>{
+ assert.throws(()=>run({fertilization_mode:'organic'}),/orgánico está en preparación/);
+ assert.throws(()=>run({fertilization_mode:'other'}),/sistema/);
+});
+test('official pH catalog retains aliases, cautions, and does not invent a borderline rule',()=>{
+ assert.equal(coffeePhProduct('Sullfato de amonio')?.acid,'no');
+ assert.equal(coffeePhProduct('Super fosfato triple')?.acid,'caution');
+ assert.equal(coffeePhProduct('Magnocal')?.alkaline,'no');
+ assert.equal(coffeePhProduct('Sulfato de Manganeso')?.acid,'caution');
+ assert.equal(coffeePhBand(5.4),'acid');assert.equal(coffeePhBand(5.96),'undetermined');assert.equal(coffeePhBand(7.6),'alkaline');
+ assert.equal(coffeePhGuidance(null,'general').products.length,26);
+ const acid={...sample,validated_parameters:sample.validated_parameters.map(f=>f.code==='ph'?{...f,value:5.4}:f)};
+ assert.throws(()=>coffeeProgram191(acid,crop,{...base,fertilizer_sources:['Sullfato de amonio','Super fosfato triple','Cloruro de potasio']},'2026-12-28'),/no recomienda/);
+ const p=coffeeProgram191(acid,crop,{...base,fertilizer_sources:['Urea','Super fosfato triple','Cloruro de potasio']},'2026-12-28');
+ assert.ok(p.warnings.some(w=>w.includes('Urea')));
+});
+test('regional doses require official ownerless, authorized close references with altitude, no rice, no date requirement',()=>{
+ const point={...crop,latitude:-6,longitude:-77,soil_altitude_m:940};
+ const ref={...sample,id:'reference',crop_id:null,owner_id:null,sample_type:'reference',source_sha256:officialSoilSourceHashes[0],reference_authorized_at:'2026-12-28',sampled_on:null,depth_cm:null,latitude:-6,longitude:-77,validated_parameters:sample.validated_parameters.filter(f=>f.code!=='carbonate')};
+ assert.equal(coffeeProgram191(ref,point,base,'2026-12-28',true).calculation_depth_cm,20);
+ for(const invalid of [{...ref,reference_authorized_at:null},{...ref,altitude_m:null},{...ref,altitude_m:991},{...ref,latitude:-6.1},{...ref,source_sha256:'not-official'},{...ref,owner_id:'private'},{...ref,validated_parameters:[...ref.validated_parameters,{code:'sample_crop',unit:'texto',value:'Arroz',kind:'reported',label:'Cultivo',table:'test'}]}])assert.throws(()=>coffeeProgram191(invalid,point,base,'2026-12-28',true),/autorización técnica/);
 });
