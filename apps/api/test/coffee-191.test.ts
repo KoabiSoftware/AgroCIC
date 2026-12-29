@@ -3,7 +3,7 @@ import test from 'node:test';
 import {coffeeProgram191} from '../src/coffee-191';
 import {coffeeFields} from '../src/coffee-program';
 const values:Record<string,number>={ph:5.96,conductivity:144.36,carbonate:0,organic_matter:2.16,nitrogen:.1,phosphorus:8.63,potassium_available:145.23,cec:11,calcium_exchangeable:9.63,magnesium_exchangeable:.63,potassium_exchangeable:.4,sodium_exchangeable:.2,aluminium_exchangeable:0,acidity_saturation:0,bulk_density:1.28};
-const sample={crop_id:'test',sample_type:'own',review_status:'validated',sampled_on:'2026-12-01',depth_cm:15,altitude_m:940,validated_parameters:coffeeFields.filter(f=>f[0] in values).map(([code,label,unit])=>({code,label,unit,value:values[code],kind:'reported',table:'test'}))};
+const sample={crop_id:'test',sample_type:'own',review_status:'validated',sampled_on:'2026-12-01',depth_cm:15,altitude_m:940,validated_parameters:coffeeFields.filter(f=>f[0] in values).map(([code,label,unit])=>({code,label,unit,value:values[code],kind:'reported' as const,table:'test'}))};
 const crop={id:'test',stage:'productive',area_ha:2,crop_type:{slug:'cafe'}};
 const base={plants_per_ha:5000,target_yield_qq_ha:50,age_months:60,application_count:4,fertilization_mode:'chemical',fertilizer_sources:['Yaramila complex','Molimax frutales','Compomaster'],application_history:'none'};
 const approximate=(actual:number,expected:number)=>assert.ok(Math.abs(actual-expected)<1e-6,`${actual} != ${expected}`);
@@ -64,9 +64,35 @@ test('official pH catalog retains aliases, cautions, and does not invent a borde
  const p=coffeeProgram191(acid,crop,{...base,fertilizer_sources:['Urea','Super fosfato triple','Cloruro de potasio']},'2026-12-28');
  assert.ok(p.warnings.some(w=>w.includes('Urea')));
 });
-test('regional doses require official ownerless, authorized close references with altitude, no rice, no date requirement',()=>{
+import {coffeeReferenceCandidates,automaticCoffeeReferenceEligible,coffeeReferencePolicy} from '../src/regional-observations';
+import {sampleReview} from '../src/soil-review';
+test('automatic regional doses use complete official non-rice references without individual authorization',()=>{
  const point={...crop,latitude:-6,longitude:-77,soil_altitude_m:940};
- const ref={...sample,id:'reference',crop_id:null,owner_id:null,sample_type:'reference',source_sha256:officialSoilSourceHashes[0],reference_authorized_at:'2026-12-28',sampled_on:null,depth_cm:null,latitude:-6,longitude:-77,validated_parameters:sample.validated_parameters.filter(f=>f.code!=='carbonate')};
- assert.equal(coffeeProgram191(ref,point,base,'2026-12-28',true).calculation_depth_cm,20);
- for(const invalid of [{...ref,reference_authorized_at:null},{...ref,altitude_m:null},{...ref,altitude_m:991},{...ref,latitude:-6.1},{...ref,source_sha256:'not-official'},{...ref,owner_id:'private'},{...ref,validated_parameters:[...ref.validated_parameters,{code:'sample_crop',unit:'texto',value:'Arroz',kind:'reported',label:'Cultivo',table:'test'}]}])assert.throws(()=>coffeeProgram191(invalid,point,base,'2026-12-28',true),/autorización técnica/);
+ const ref={...sample,id:'reference',revision:1,crop_id:null,owner_id:null,sample_type:'reference',source_sha256:officialSoilSourceHashes[0],reference_authorized_at:null,sampled_on:null,depth_cm:null,latitude:-6,longitude:-77,validated_parameters:sample.validated_parameters.filter(f=>f.code!=='carbonate')};
+ const regional=coffeeProgram191(ref,point,base,'2026-12-28',true);
+ assert.equal(regional.calculation_depth_cm,20);assert.equal(regional.reference_policy,coffeeReferencePolicy.version);assert.equal(regional.reference_distance_km,0);
+ assert.equal(ref.reference_authorized_at,null);
+ assert.equal(automaticCoffeeReferenceEligible(ref),true);
+ assert.equal(sampleReview(ref).automatic_coffee_reference,true);
+ assert.ok(!sampleReview(ref).issues.some(i=>i.code==='reference_not_evaluable'));
+ const distant={...ref,latitude:-6.13,altitude_m:1140};
+ const p=coffeeProgram191(distant,point,base,'2026-12-28',true);
+ assert.ok(p.reference_distance_km!>14&&p.reference_distance_km!<15);assert.equal(p.reference_altitude_difference_m,200);assert.ok(p.warnings.some(w=>w.includes('alcance ampliado')));
+ const cacao={...ref,validated_parameters:[...ref.validated_parameters,{code:'sample_crop',unit:'texto',value:'Cacao',kind:'reported' as const,label:'Cultivo',table:'test'}]};
+ assert.equal(coffeeProgram191(cacao,point,base,'2026-12-28',true).calculation_depth_cm,20);
+ for(const invalid of [
+   {...ref,altitude_m:null},{...ref,altitude_m:1141},{...ref,latitude:-6.14},{...ref,longitude:null},{...ref,source_sha256:'not-official'},
+   {...ref,owner_id:'private'},{...ref,crop_id:'other'},{...ref,retired_at:'2026-12-28'},{...ref,review_status:'pending'},
+   {...ref,validated_parameters:ref.validated_parameters.filter(v=>v.code!=='phosphorus')},
+   {...ref,validated_parameters:ref.validated_parameters.map(v=>v.code==='phosphorus'?{...v,unit:'unknown'}:v)},
+   {...ref,validated_parameters:[...ref.validated_parameters,ref.validated_parameters.find(v=>v.code==='ph')!]},
+   {...ref,validated_parameters:[...ref.validated_parameters,{code:'sample_crop',unit:'texto',value:'Arroz',kind:'reported',label:'Cultivo',table:'test'}]}
+ ])assert.throws(()=>coffeeProgram191(invalid,point,base,'2026-12-28',true),/referencia oficial compatible/);
+ assert.throws(()=>coffeeProgram191(ref,{...point,soil_altitude_m:null},base,'2026-12-28',true),/referencia oficial compatible/);
+ assert.throws(()=>coffeeProgram191(ref,point,{...base,fertilization_mode:'organic'},'2026-12-28',true),/orgánico está en preparación/);
+ const candidates=coffeeReferenceCandidates({latitude:-6,longitude:-77,altitude_m:940},[
+  {...distant,id:'far'},{...ref,id:'close-but-incomplete',validated_parameters:ref.validated_parameters.filter(v=>v.code!=='phosphorus')},
+  {...ref,id:'near-complete',latitude:-6.02}
+ ]);
+ assert.equal(candidates[0].item.id,'near-complete');assert.equal(candidates[1].item.id,'far');assert.equal(candidates[2].canCalculate,false);
 });

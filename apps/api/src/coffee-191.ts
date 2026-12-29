@@ -3,7 +3,7 @@ import { coffee191SourceHash, extraction191, sources191, coffee191Organic, suppl
 import { measuredField, type SoilField } from './soil-methods';
 import { coffeeFields, sampleAge } from './coffee-program';
 import {coffeeAnswersSourceHash,coffeePhBand,coffeePhProduct} from './coffee-ph-guidance';
-import {coffeeReferenceCandidates,type OfficialReference} from './regional-observations';
+import {coffeeReferenceCandidates,coffeeReferencePolicy,needed191,type OfficialReference} from './regional-observations';
 
 type Row=Record<string,any>;
 type Source=typeof sources191[number][number];
@@ -52,9 +52,10 @@ export function blend191(selected:Source[],need:number[],organic:boolean){
 const labels=Object.fromEntries(coffeeFields.map(f=>[f[0],f[1]]));
 const units=Object.fromEntries(coffeeFields.map(f=>[f[0],f[2]]));
 // Require all numerical results in Interpretación used by the classifications/plan. Units must be verified, not inferred.
-export const needed191=['ph','conductivity','organic_matter','nitrogen','phosphorus','potassium_available','cec','calcium_exchangeable','magnesium_exchangeable','potassium_exchangeable','sodium_exchangeable','aluminium_exchangeable','acidity_saturation','bulk_density'];
+export {needed191} from './regional-observations';
 export function coffeeProgram191(sample:Row,crop:Row,details:Row,today:string,reference=false) {
- if(reference && !coffeeReferenceCandidates({latitude:crop.latitude??null,longitude:crop.longitude??null,altitude_m:crop.soil_altitude_m??null},[sample as OfficialReference]).some(c=>c.canCalculate))invalid('La referencia requiere autorización técnica para calcular dosis.');
+ const regionalMatch=reference?coffeeReferenceCandidates({latitude:crop.latitude??null,longitude:crop.longitude??null,altitude_m:crop.soil_altitude_m??null},[sample as OfficialReference]).find(c=>c.canCalculate):undefined;
+ if(reference&&!regionalMatch)invalid('No hay una referencia oficial compatible con ubicación, altitud y resultados completos.');
  if(sample.review_status!=='validated'||sample.retired_at||(!reference&&(sample.crop_id!==crop.id||sample.sample_type!=='own'))||crop.archived_at||crop.crop_type?.slug!=='cafe')
   invalid('Se necesita un análisis propio de café validado.');
  if(!reference&&sampleAge(sample.sampled_on,today)!=='current')invalid('El análisis debe estar vigente o actualizado por el equipo técnico.');
@@ -111,7 +112,10 @@ export function coffeeProgram191(sample:Row,crop:Row,details:Row,today:string,re
  const balance=need.map((n,i)=>Math.max(0,n-credited[i]));
  const {amounts,remaining}=blend191(selected as Source[],balance,system==='organic');
  const warnings:string[]=[];
- if(reference)warnings.push('Plan referencial: utiliza una muestra regional autorizada, no una medición de tu parcela.');
+ if(regionalMatch){
+  warnings.push('Plan referencial: muestra oficial a '+regionalMatch.distance_km.toFixed(1)+' km, con '+Math.round(regionalMatch.difference_m)+' m de diferencia de altitud. No es una medición de tu parcela.');
+  if(regionalMatch.tier>1)warnings.push('Referencia de alcance ampliado. Si dispones de un análisis propio, podrás obtener un cálculo más representativo.');
+ }
  if(band==='undetermined')warnings.push('La guía de pH no define una elección automática para este valor. Verifica las fuentes según el análisis.');
  if(credited.some((n,i)=>n>need[i]+eps))warnings.push('Hay nutrientes ya aportados por encima del requerimiento. No se agregan dosis para ellos.');
  const rows:Array<{name:string;kgHa:number;kgPlot:number;kgEach:number;gramsPlant:number;rounds:number;perApplication:number[];bagKg:number|null}>=[];
@@ -137,6 +141,6 @@ export function coffeeProgram191(sample:Row,crop:Row,details:Row,today:string,re
   const rounds=name==='Ulexita'?(years===3?Math.min(remainingApplications,applications!-1):years!>=4?remainingApplications:1):1;
   line(name,left,rounds,supplement.bagKg);
  }
- return {version:coffee191Version,source_sha256:coffee191SourceHash,criteria_sha256:coffeeAnswersSourceHash,calculation_depth_cm:depth,measured_depth_cm:sample.depth_cm??null,area,density,target,years,system,applications:remainingApplications,
+ return {version:coffee191Version,source_sha256:coffee191SourceHash,criteria_sha256:coffeeAnswersSourceHash,reference_policy:regionalMatch?coffeeReferencePolicy.version:null,reference_distance_km:regionalMatch?.distance_km??null,reference_altitude_difference_m:regionalMatch?.difference_m??null,calculation_depth_cm:depth,measured_depth_cm:sample.depth_cm??null,area,density,target,years,system,applications:remainingApplications,
   campaignApplications:applications,stage:crop.stage,mass,mineralization,available,need,credited,balance,remaining,rows,warnings};
 }

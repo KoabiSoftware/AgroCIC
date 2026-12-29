@@ -1,4 +1,5 @@
 import {officialSoilSourceHashes} from './official-drive';
+import {automaticCoffeeReferenceEligible,coffeeReferenceReadingsComplete,compatibleCoffeeCrop,type OfficialReference} from './regional-observations';
 export type SoilIssue = {code:string;title:string;message:string;responsible:string};
 
 export const lamasWorkbookHash='b825af941c30120be31bee3c021ef32ec16c93f1898bf48c5aa1b6d97a26c8f3';
@@ -15,6 +16,7 @@ export function sampleReview(sample:Record<string,any>) {
   const issues:SoilIssue[]=[];
   const add=(code:string,title:string,message:string,responsible=reviewer)=>issues.push({code,title,message,responsible});
   const validated=sample.review_status==='validated';
+  const autoReference=automaticCoffeeReferenceEligible(sample as OfficialReference);
   const documentary=validated && sample.sample_type==='reference' && !sample.retired_at &&
     !sample.owner_id && !sample.crop_id && !sample.reference_authorized_at;
   const parameters=validated ? sample.validated_parameters : sample.proposed_parameters;
@@ -34,7 +36,7 @@ export function sampleReview(sample:Record<string,any>) {
     const officialDateWaived=!sample.owner_id&&!sample.crop_id&&officialSoilSourceHashes.includes(sample.source_sha256);
     const pending=[!validated?'revisión de resultados':null,!sample.sampled_on&&!officialDateWaived?'fecha de muestreo':null,!hasPoint?'coordenadas verificadas':null,
       sample.altitude_m==null?'altitud':null,sample.owner_id && !sample.reference_consent_at?'consentimiento del propietario':null,
-      !sample.reference_authorized_at?'habilitación de la muestra':null].filter(Boolean);
+      officialDateWaived?(compatibleCoffeeCrop(fields)?(sample.altitude_m!=null&&!coffeeReferenceReadingsComplete(sample as OfficialReference)?'resultados numéricos y unidades verificadas':null):'cultivo incompatible con café (arroz)'):!sample.reference_authorized_at?'habilitación de la muestra':null].filter(Boolean);
     if(pending.length) add('reference_not_evaluable',documentary?'Uso limitado a consulta':'Referencia no evaluable',
       documentary?`Para usarla en un cálculo se requiere ${pending.join(', ')}.`:`Pendiente: ${pending.join(', ')}.`,
       sample.owner_id && !sample.reference_consent_at ? 'Propietario para el consentimiento y equipo técnico para la revisión' : reviewer);
@@ -42,5 +44,5 @@ export function sampleReview(sample:Record<string,any>) {
   const source=Object.hasOwn(sources,sample.source_sha256??'') ? sources[sample.source_sha256] : null;
   if(source && !sample.crop_id && !documentary) add('unverified_link','Vinculación pendiente','Confirmar por separado la cuenta propietaria y la parcela antes de asociar el informe.',
     'Administración, con confirmación del titular de la parcela');
-  return {issues,source_identity:source,documentary};
+  return {issues,source_identity:source,documentary,automatic_coffee_reference:autoReference};
 }

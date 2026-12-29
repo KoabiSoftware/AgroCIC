@@ -14,6 +14,7 @@ import {officialCalculationUnavailable,officialInterpretationHash,officialSoilSo
 import { extractSoilText } from './soil-extraction';
 import { checked, measuredField, methodChecks, methodDraft, number, soilField, verifyMethod } from './soil-methods';
 import { lamasWorkbookHash, sampleReview } from './soil-review';
+import {automaticCoffeeReferenceEligible,type OfficialReference} from './regional-observations';
 import { checkCoffeePilotPublication, coffeePilotDefinition, coffeePilotProposal, coffeePilotVersion, compareCoffeePilotInputs } from './coffee-pilot';
 import { coffeeForm, fieldCatalog, hashOriginal, mappedWorkbookRow, metadataColumns, readSoilWorkbook, soilWorkbookTemplate, workbookMethodPreview, workbookRows, xlsxMime } from './soil-workbook';
 
@@ -179,7 +180,7 @@ export class SoilWorkspaceController {
 
   private query(ctx:AuthRequest,filters:Filters,details=false) {
     let query=ctx.db.from('soil_analyses').select(details ? '*,location:soil_localities(*),crop:crops(id,name)' :
-      'id,sample_code,report_code,source,owner_id,crop_id,created_at,updated_at,validated_at,sampled_on,origin,sample_type,review_status,reference_authorized_at,latitude,longitude,altitude_m,retired_at,location:soil_localities(*),crop:crops(id,name)',{count:'exact'});
+      'id,sample_code,report_code,source,owner_id,crop_id,created_at,updated_at,validated_at,sampled_on,origin,sample_type,review_status,reference_authorized_at,source_sha256,validated_parameters,latitude,longitude,altitude_m,retired_at,location:soil_localities(*),crop:crops(id,name)',{count:'exact'});
     if(filters.location) query=query.eq('location_id',filters.location);
     if(filters.channel==='farmer')query=query.like('original_path','farmer/%');
     if(filters.status) query=query.eq('review_status',filters.status);
@@ -201,7 +202,7 @@ export class SoilWorkspaceController {
     const start=(filters.page-1)*filters.size;
     const response=await this.query(ctx,filters).range(start,start+filters.size-1);
     const rows=unwrap<Row[]>(response);
-    return {rows,total:response.count??0,page:filters.page,size:filters.size};
+    return {rows:rows.map(row=>{const {validated_parameters,source_sha256,...rest}=row;return {...rest,automatic_coffee_reference:automaticCoffeeReferenceEligible(row as OfficialReference)};}),total:response.count??0,page:filters.page,size:filters.size};
   }
 
   @Get('samples/:id')

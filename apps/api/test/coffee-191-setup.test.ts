@@ -61,11 +61,11 @@ test('existing conventional history cannot become an active organic recommendati
 });
 
 import {coffeeFields} from '../src/coffee-program';
-test('endpoint returns current reference plan from an authorized compatible sample with missing date and crop',async()=>{
+test('endpoint automatically calculates a complete compatible regional sample with missing date and crop',async()=>{
  const previous=process.env.SUPABASE_SERVICE_ROLE_KEY;process.env.SUPABASE_SERVICE_ROLE_KEY='test-fixture';
  try{
   const values:Record<string,number>={ph:5.96,conductivity:144.36,organic_matter:2.16,nitrogen:.1,phosphorus:8.63,potassium_available:145.23,cec:11,calcium_exchangeable:9.63,magnesium_exchangeable:.63,potassium_exchangeable:.4,sodium_exchangeable:.2,aluminium_exchangeable:0,acidity_saturation:0,bulk_density:1.28};
-  const ref={id:'official',revision:1,sample_type:'reference',review_status:'validated',source_sha256:officialSoilSourceHashes[0],reference_authorized_at:'2026-12-28',latitude:-6,longitude:-77,altitude_m:940,sampled_on:null,depth_cm:null,validated_parameters:coffeeFields.filter(f=>f[0] in values).map(([code,label,unit])=>({code,label,unit,value:values[code],kind:'reported',table:'QA'}))};
+  const ref={id:'official',revision:1,sample_type:'reference',review_status:'validated',source_sha256:officialSoilSourceHashes[0],reference_authorized_at:null,latitude:-6.12,longitude:-77,altitude_m:940,sampled_on:null,depth_cm:null,validated_parameters:coffeeFields.filter(f=>f[0] in values).map(([code,label,unit])=>({code,label,unit,value:values[code],kind:'reported',table:'QA'}))};
   const details={target_yield_qq_ha:30,application_history:'none',age_months:48,plants_per_ha:3333,fertilization_mode:'chemical',application_count:3,fertilizer_sources:['Urea','Super fosfato triple','Cloruro de potasio']};
   const plan={id:'existing-plan',details};
   const crop={id:'test',name:'Finca ficticia',crop_type:{slug:'cafe'},stage:'productive',area_ha:2.5,latitude:-6,longitude:-77,soil_altitude_m:940};
@@ -73,10 +73,20 @@ test('endpoint returns current reference plan from an authorized compatible samp
   const svc=new SoilParcelService({crop:async()=>crop} as any,{admin:()=>db} as any);
   const status=await svc.runs({db,user:{id:'tester'}} as any,'test');
   assert.equal(status.status,'calculated');assert.equal(status.source_status,'reference');assert.equal(status.source?.sampled_on,null);assert.equal(status.workbook?.calculation_depth_cm,20);assert.match(status.farmer_message,/referencial/);assert.equal(status.ph_guidance?.basis,'reference');
-  const db2=fixtureDb(plan,false,[{...ref,reference_authorized_at:null}]);
+  const db2=fixtureDb(plan,false,[{...ref,validated_parameters:ref.validated_parameters.filter(f=>f.code!=='phosphorus')}]);
   const svc2=new SoilParcelService({crop:async()=>crop} as any,{admin:()=>db2} as any);
   const status2=await svc2.runs({db:db2,user:{id:'tester'}} as any,'test');
   assert.equal(status2.workbook,null);assert.equal(status2.regional_summary?.sampleCount,1);assert.ok(status2.diagnostics.some(d=>d.code==='reference_compatibility_pending'));
   assert.equal(plan.id,'existing-plan');
+  const organic={...plan,details:{...details,fertilization_mode:'organic'}};
+  const db3=fixtureDb(organic,false,[ref]);
+  const svc3=new SoilParcelService({crop:async()=>crop} as any,{admin:()=>db3} as any);
+  const status3=await svc3.runs({db:db3,user:{id:'tester'}} as any,'test');
+  assert.equal(status3.workbook,null);assert.equal(status3.result,null);assert.match(status3.farmer_message,/orgánico está guardado/);
+  const db4=fixtureDb({id:'new-plan',details},false,[ref]);
+  const svc4=new SoilParcelService({crop:async()=>({...crop,id:'new-parcel'})} as any,{admin:()=>db4} as any);
+  const status4=await svc4.runs({db:db4,user:{id:'tester'}} as any,'new-parcel');
+  assert.equal(status4.status,'calculated');assert.deepEqual(status4.workbook?.rows,status.workbook?.rows);
+
  }finally{if(previous===undefined)delete process.env.SUPABASE_SERVICE_ROLE_KEY;else process.env.SUPABASE_SERVICE_ROLE_KEY=previous}
 });
